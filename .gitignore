@@ -13,3 +13,4 @@ DerivedData/
 .DS_Store
 .tumwater/
 tumwater.json
+.build/

@@ -7,47 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
-### Implement SynthKit procedural drum kit (planned 2026-12-08 by the plan role)
-
-**Goal.** Generate the app's entire default sound kit in code (PLAN.md §9): 16 procedural
-one-shots — 8 drums and 8 fun/melodic sounds — as pure, unit-tested DSP in the existing
-`DrumPadCore` package. Zero licensing, zero download, playable on first launch. This is the
-sound source the later AudioEngine milestone plays; no AVFoundation import here — pure
-`[Float]` buffers only, so it builds and tests with `swift test` on any machine.
-
-**Approach.**
-- Add `Sources/DrumPadCore/SynthKit.swift`:
-  - `struct SynthSpec { let name: String; let duration: Double; let render: (Double) -> [Float] }`
-    — `render` receives the sample rate and returns mono samples in −1…1.
-  - `enum KitSound: CaseIterable, Sendable` with the 16 cases from PLAN.md §9: drums
-    `kick, snare, closedHat, openHat, clap, tomLow, tomHigh, rim`; fun/melodic
-    `xylophone, bubblePop, laser, shaker, toyPiano, marimba, thunder, animalBlip`.
-    Each case carries its `SynthSpec` (name, duration, render closure).
-  - `enum SynthKit { static func render(_ sound: KitSound, sampleRate: Double) -> [Float] }`
-    — runs the spec's render closure; deterministic (no `Random` — use a small seeded
-    `SplitMix64`-style PRNG inside the noise-based renders so tests are reproducible).
-  - Every render ends with a short fade-out (last ~5 ms ramped to zero) so no one-shot clicks.
-  - Durations: drums 0.1–0.5 s; `openHat` ~0.6 s; `thunder` ~1.5 s; melodic blips 0.2–0.8 s.
-- Add `Tests/DrumPadCoreTests/SynthKitTests.swift` (XCTest).
-
-**Files touched.**
-- `Sources/DrumPadCore/SynthKit.swift` (new)
-- `Tests/DrumPadCoreTests/SynthKitTests.swift` (new)
-
-**Acceptance criteria.**
-- `swift build` and `swift test` succeed with no Xcode project present.
-- `KitSound.allCases.count == 16`, and the 16 `name` values are distinct.
-- For every case and sample rates 44100 and 48000: `render` returns exactly
-  `Int(duration * sampleRate)` samples (±1), all finite, and every sample within −1.0…1.0.
-- Every render's final 5 ms ramp monotonically to |sample| ≤ 0.01 (no click at the end).
-- Every render's peak absolute sample ≥ 0.5 (audible, not near-silent).
-- `kick` at 48 kHz: the dominant frequency of the first 20 ms (via a simple Goertzel or
-  zero-crossing count in the test) is below 130 Hz and the render contains at least one
-  sample with absolute value ≥ 0.9 (the click transient).
-- Rendering the same sound twice returns byte-identical arrays (determinism).
-
 ### Implement MIDIService endpoint-discovery core as pure logic (planned 2026-12-08 by the plan role)
 
 **Goal.** Build the MIDI layer's decision logic (PLAN.md §6 `MIDIService.swift`, §7 filtering and
