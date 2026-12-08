@@ -4,6 +4,17 @@ import XCTest
 final class SynthKitTests: XCTestCase {
     let sampleRates: [Double] = [44100, 48000]
 
+    /// Runs `body` for every kit sound at every sample rate, rendering the
+    /// buffer once per (sound, rate) pair. Used by the whole-kit property
+    /// tests (sample count, finiteness, range, fade-out, audibility).
+    private func forEachRender(_ body: (_ sound: KitSound, _ sampleRate: Double, _ buffer: [Float]) -> Void) {
+        for sound in KitSound.allCases {
+            for sr in sampleRates {
+                body(sound, sr, SynthKit.render(sound, sampleRate: sr))
+            }
+        }
+    }
+
     func testKitSoundCount() {
         XCTAssertEqual(KitSound.allCases.count, 16)
     }
@@ -14,40 +25,31 @@ final class SynthKitTests: XCTestCase {
     }
 
     func testRenderSampleCount() {
-        for sound in KitSound.allCases {
-            for sr in sampleRates {
-                let buffer = SynthKit.render(sound, sampleRate: sr)
-                let expected = Int(sound.duration * sr)
-                // Allow ±1 sample tolerance
-                XCTAssertTrue(
-                    abs(buffer.count - expected) <= 1,
-                    "\(sound.name) at \(sr) Hz: expected \(expected) samples (±1), got \(buffer.count)"
-                )
-            }
+        forEachRender { sound, sr, buffer in
+            let expected = Int(sound.duration * sr)
+            // Allow ±1 sample tolerance
+            XCTAssertTrue(
+                abs(buffer.count - expected) <= 1,
+                "\(sound.name) at \(sr) Hz: expected \(expected) samples (±1), got \(buffer.count)"
+            )
         }
     }
 
     func testRenderAllFinite() {
-        for sound in KitSound.allCases {
-            for sr in sampleRates {
-                let buffer = SynthKit.render(sound, sampleRate: sr)
-                for (i, sample) in buffer.enumerated() {
-                    XCTAssertTrue(sample.isFinite, "\(sound.name) at \(sr) Hz: sample \(i) is not finite")
-                }
+        forEachRender { sound, sr, buffer in
+            for (i, sample) in buffer.enumerated() {
+                XCTAssertTrue(sample.isFinite, "\(sound.name) at \(sr) Hz: sample \(i) is not finite")
             }
         }
     }
 
     func testRenderWithinRange() {
-        for sound in KitSound.allCases {
-            for sr in sampleRates {
-                let buffer = SynthKit.render(sound, sampleRate: sr)
-                for (i, sample) in buffer.enumerated() {
-                    XCTAssertTrue(
-                        sample >= -1.0 && sample <= 1.0,
-                        "\(sound.name) at \(sr) Hz: sample \(i) = \(sample) out of range [-1, 1]"
-                    )
-                }
+        forEachRender { sound, sr, buffer in
+            for (i, sample) in buffer.enumerated() {
+                XCTAssertTrue(
+                    sample >= -1.0 && sample <= 1.0,
+                    "\(sound.name) at \(sr) Hz: sample \(i) = \(sample) out of range [-1, 1]"
+                )
             }
         }
     }
@@ -108,50 +110,41 @@ final class SynthKitTests: XCTestCase {
 
     func testRenderFadeOutEndsAtExactlyZero() {
         // applyFadeOut's contract: the final sample is exactly 0.
-        for sound in KitSound.allCases {
-            for sr in sampleRates {
-                let buffer = SynthKit.render(sound, sampleRate: sr)
-                guard !buffer.isEmpty else { continue }
-                XCTAssertEqual(
-                    buffer[buffer.count - 1], 0.0,
-                    "\(sound.name) at \(sr) Hz: last sample = \(buffer[buffer.count - 1]), expected exactly 0"
-                )
-            }
+        forEachRender { sound, sr, buffer in
+            guard !buffer.isEmpty else { return }
+            XCTAssertEqual(
+                buffer[buffer.count - 1], 0.0,
+                "\(sound.name) at \(sr) Hz: last sample = \(buffer[buffer.count - 1]), expected exactly 0"
+            )
         }
     }
 
     func testRenderFadeOut() {
-        for sound in KitSound.allCases {
-            for sr in sampleRates {
-                let buffer = SynthKit.render(sound, sampleRate: sr)
-                guard !buffer.isEmpty else { continue }
-                // Check last 5 ms ramp to |sample| ≤ 0.01
-                let fadeSamples = Int(0.005 * sr)
-                let startFade = max(0, buffer.count - fadeSamples)
-                let fadeLength = buffer.count - startFade
-                // Check the last 10% of the fade region (where envelope should be very small)
-                let checkStart = startFade + Int(Double(fadeLength) * 0.9)
-                for i in checkStart..<buffer.count {
-                    let sample = buffer[i]
-                    XCTAssertTrue(
-                        abs(sample) <= 0.01,
-                        "\(sound.name) at \(sr) Hz: fade-out sample \(i) = \(sample) exceeds 0.01"
-                    )
-                }
+        forEachRender { sound, sr, buffer in
+            guard !buffer.isEmpty else { return }
+            // Check last 5 ms ramp to |sample| ≤ 0.01
+            let fadeSamples = Int(0.005 * sr)
+            let startFade = max(0, buffer.count - fadeSamples)
+            let fadeLength = buffer.count - startFade
+            // Check the last 10% of the fade region (where envelope should be very small)
+            let checkStart = startFade + Int(Double(fadeLength) * 0.9)
+            for i in checkStart..<buffer.count {
+                let sample = buffer[i]
+                XCTAssertTrue(
+                    abs(sample) <= 0.01,
+                    "\(sound.name) at \(sr) Hz: fade-out sample \(i) = \(sample) exceeds 0.01"
+                )
             }
         }
     }
 
     func testRenderPeakAudible() {
-        for sound in KitSound.allCases {
-            for sr in sampleRates {
-                let buffer = SynthKit.render(sound, sampleRate: sr)
-                let peak = buffer.map { abs($0) }.max() ?? 0
-                XCTAssertTrue(
-                    peak >= 0.5,
-                    "\(sound.name) at \(sr) Hz: peak = \(peak) < 0.5 (not audible)"
-                )
-            }
+        forEachRender { sound, sr, buffer in
+            let peak = buffer.map { abs($0) }.max() ?? 0
+            XCTAssertTrue(
+                peak >= 0.5,
+                "\(sound.name) at \(sr) Hz: peak = \(peak) < 0.5 (not audible)"
+            )
         }
     }
 
