@@ -565,16 +565,25 @@ final class SynthKitTests: XCTestCase {
         XCTAssertGreaterThan(latePeak, 0.02,
             "Thunder late peak \(latePeak) too quiet for exp(-2t) decay")
 
-        // The 40 Hz rumble must be present: within any 25 ms window early
-        // on (one rumble period is 25 ms), the signal must cross zero at
-        // least twice — a pure noise burst would cross far more often,
-        // but the contract here is that the low rumble exists, so assert
-        // the crossing count is consistent with a sub-100 Hz component:
-        // at least 2 crossings per 25 ms window.
-        let window = Int(0.025 * sr)
-        let crossings = zeroCrossings(buffer, from: 0, to: window)
-        XCTAssertGreaterThanOrEqual(crossings, 2,
-            "Thunder first 25 ms has \(crossings) zero crossings; expected the 40 Hz rumble")
+        // The 40 Hz rumble must be present. Zero crossings cannot detect
+        // it: white noise crosses zero far more often than any bound that
+        // a 40 Hz component implies, so a crossing count passes with or
+        // without the rumble. Instead measure autocorrelation at the
+        // rumble period (25 ms = 1200 samples at 48 kHz) over the first
+        // 0.5 s: the deterministic 40 Hz sine correlates with itself at
+        // that lag (≈0.33 with the noise mixed in), while pure noise does
+        // not (≈0.01). A dead rumble drops rho far below the bound.
+        let lag = Int(sr / 40.0)
+        let corrSamples = Int(0.5 * sr) - lag
+        var num: Double = 0
+        var den: Double = 0
+        for i in 0..<corrSamples {
+            num += Double(buffer[i]) * Double(buffer[i + lag])
+            den += Double(buffer[i]) * Double(buffer[i])
+        }
+        let rho = num / den
+        XCTAssertGreaterThan(rho, 0.1,
+            "Thunder autocorrelation at the 40 Hz period is \(rho); expected the rumble")
     }
 
     func testRenderDeterminism() {
