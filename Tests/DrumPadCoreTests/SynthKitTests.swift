@@ -52,6 +52,36 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
+    func testKitSoundDisplayNames() {
+        // The display names are the kit's user-facing contract (pad labels).
+        let expected: [(KitSound, String)] = [
+            (.kick, "Kick"), (.snare, "Snare"), (.closedHat, "Closed Hat"),
+            (.openHat, "Open Hat"), (.clap, "Clap"), (.tomLow, "Tom Low"),
+            (.tomHigh, "Tom High"), (.rim, "Rim"), (.xylophone, "Xylophone"),
+            (.bubblePop, "Bubble Pop"), (.laser, "Laser"), (.shaker, "Shaker"),
+            (.toyPiano, "Toy Piano"), (.marimba, "Marimba"), (.thunder, "Thunder"),
+            (.animalBlip, "Animal Blip"),
+        ]
+        XCTAssertEqual(expected.count, KitSound.allCases.count)
+        for (sound, name) in expected {
+            XCTAssertEqual(sound.name, name)
+        }
+    }
+
+    func testRenderFadeOutEndsAtExactlyZero() {
+        // applyFadeOut's contract: the final sample is exactly 0.
+        for sound in KitSound.allCases {
+            for sr in sampleRates {
+                let buffer = SynthKit.render(sound, sampleRate: sr)
+                guard !buffer.isEmpty else { continue }
+                XCTAssertEqual(
+                    buffer[buffer.count - 1], 0.0,
+                    "\(sound.name) at \(sr) Hz: last sample = \(buffer[buffer.count - 1]), expected exactly 0"
+                )
+            }
+        }
+    }
+
     func testRenderFadeOut() {
         for sound in KitSound.allCases {
             for sr in sampleRates {
