@@ -1,0 +1,12 @@
+# Xcode
+xcuserdata/
+*.xcuserstate
+build/
+DerivedData/
+*.moved-aside
+
+# SwiftPM (keep Package.resolved for apps)
+.swiftpm/
+
+# macOS
+.DS_Store
