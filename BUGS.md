@@ -24,6 +24,10 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   must be freed (the unbind path exists but is untested — see the coverage tests added 2026-12-08,
   which currently document the throwing behavior only pre-auto-map).
 
+## Verified
+
+- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
+
 ## Fixed
 
 _None yet._
