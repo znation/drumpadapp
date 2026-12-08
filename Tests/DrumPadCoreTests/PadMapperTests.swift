@@ -72,6 +72,28 @@ final class PadMapperTests: XCTestCase {
         }
     }
 
+    func testGainClampsOutOfRangeVelocities() {
+        let mapper = PadMapper()
+        // Negative velocities clamp to 0, which returns 0.3.
+        XCTAssertEqual(mapper.gain(for: -1), 0.3, accuracy: 1e-9)
+        XCTAssertEqual(mapper.gain(for: -5), 0.3, accuracy: 1e-9)
+        XCTAssertEqual(mapper.gain(for: -1000), 0.3, accuracy: 1e-9)
+        // Velocities above 127 clamp to 127, which returns 1.0.
+        XCTAssertEqual(mapper.gain(for: 128), 1.0, accuracy: 1e-9)
+        XCTAssertEqual(mapper.gain(for: 200), 1.0, accuracy: 1e-9)
+        XCTAssertEqual(mapper.gain(for: 1000), 1.0, accuracy: 1e-9)
+    }
+
+    func testNoteAcceptsVelocityAbove127() {
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+        // note() guards on velocity > 0; any positive value should work.
+        XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 200)), 4)
+        XCTAssertEqual(mapper.note(PadEvent(note: 10, velocity: 128)), 9)
+    }
+
     func testRemapOverridesAutoMap() throws {
         let mapper = PadMapper()
         // Only 15 notes so far — auto-map has not completed, so pads are free.
