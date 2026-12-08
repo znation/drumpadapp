@@ -216,6 +216,32 @@ final class SynthKitTests: XCTestCase {
         XCTAssertLessThan(lateFreq, earlyFreq, "Tom Low sweep did not descend")
     }
 
+    func testTomHighSweepsDownward() {
+        // Tom High contract: sine sweep 200→120 Hz, settling at 120 Hz after 0.08 s.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.tomHigh, sampleRate: sr)
+
+        // First 10 ms: the sweep runs 200→120 Hz over 0.08 s, so the mean
+        // frequency here is ~180 Hz — above the 120 Hz settled end frequency.
+        // (The phase=2π·f(t)·t form inflates the instantaneous frequency,
+        // so the measured early mean can exceed 180 Hz; only the lower
+        // bound is asserted.)
+        let earlyEnd = Int(0.01 * sr)
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 130.0,
+            "Tom High early frequency \(earlyFreq) Hz, expected above the 120 Hz end")
+
+        // 150–190 ms: sweep has settled at the 120 Hz end frequency.
+        let lateStart = Int(0.15 * sr)
+        let lateEnd = Int(0.19 * sr)
+        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        XCTAssertLessThan(abs(lateFreq - 120.0), 20.0,
+            "Tom High late frequency \(lateFreq) Hz, expected ~120 Hz end")
+
+        // The sweep must actually descend: late frequency below early frequency.
+        XCTAssertLessThan(lateFreq, earlyFreq, "Tom High sweep did not descend")
+    }
+
     func testLaserSweepsDownward() {
         // Laser contract: downward sweep 1000→100 Hz over its 0.3 s duration.
         let sr = 48000.0
