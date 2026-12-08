@@ -156,13 +156,6 @@ sound source the later AudioEngine milestone plays; no AVFoundation import here 
   sample with absolute value ≥ 0.9 (the click transient).
 - Rendering the same sound twice returns byte-identical arrays (determinism).
 
-# Done plans
-
-Finished plans, newest first, moved here by tumwater from PLANS.md's `## Done`. This file
-only grows: search it with grep, or read one entry by its line range. Never read it whole.
-
-## Done
-
 ### Scaffold SwiftPM package and implement PadMapper auto-map (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** Create the project's first code: a SwiftPM package skeleton matching PLAN.md §6's
