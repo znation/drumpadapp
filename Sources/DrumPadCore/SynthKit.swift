@@ -157,6 +157,55 @@ private func applyFadeOut(_ buffer: inout [Float], sampleRate: Double) {
     buffer[buffer.count - 1] = 0.0
 }
 
+// MARK: - Shared render helpers
+
+/// Renders a constant-frequency sine tone with an exponential decay envelope.
+/// Used by the pure-tone kit sounds (rim, xylophone, toy piano) and the snare's tone layer.
+private func renderTone(
+    sampleRate: Double,
+    duration: Double,
+    frequency: Double,
+    decayRate: Double,
+    amplitude: Double = 1.0
+) -> [Float] {
+    let count = Int(duration * sampleRate)
+    var buffer = [Float](repeating: 0, count: count)
+    for i in 0..<count {
+        let t = Double(i) / sampleRate
+        let phase = 2.0 * .pi * frequency * t
+        let tone = sin(phase)
+        let decay = exp(-t * decayRate)
+        buffer[i] = Float(tone * decay * amplitude)
+    }
+    return buffer
+}
+
+/// Renders a sine tone whose frequency sweeps linearly from `startFreq` to
+/// `endFreq` over `sweepDuration` seconds, then holds `endFreq`, with an
+/// exponential decay envelope. Used by the sweep-style kit sounds (bubble
+/// pop, laser, animal blip, toms).
+private func renderSweep(
+    sampleRate: Double,
+    duration: Double,
+    startFreq: Double,
+    endFreq: Double,
+    sweepDuration: Double,
+    decayRate: Double
+) -> [Float] {
+    let count = Int(duration * sampleRate)
+    var buffer = [Float](repeating: 0, count: count)
+    for i in 0..<count {
+        let t = Double(i) / sampleRate
+        let progress = min(1.0, t / sweepDuration)
+        let freq = startFreq + (endFreq - startFreq) * progress
+        let phase = 2.0 * .pi * freq * t
+        let sine = sin(phase)
+        let decay = exp(-t * decayRate)
+        buffer[i] = Float(sine * decay)
+    }
+    return buffer
+}
+
 // MARK: - Render functions
 
 private func renderKick(sampleRate: Double) -> [Float] {
@@ -217,13 +266,12 @@ private func renderSnare(sampleRate: Double) -> [Float] {
     }
 
     // 180 Hz tone
-    let toneFreq = 180.0
+    let tone = renderTone(
+        sampleRate: sampleRate, duration: 0.2,
+        frequency: 180.0, decayRate: 15.0, amplitude: 0.3
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let phase = 2.0 * .pi * toneFreq * t
-        let tone = sin(phase)
-        let decay = exp(-t * 15.0)
-        buffer[i] += Float(tone * decay * 0.3)
+        buffer[i] += tone[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -296,16 +344,12 @@ private func renderTomLow(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Sine sweep 100→60 Hz
-    let startFreq = 100.0
-    let endFreq = 60.0
+    let swept = renderSweep(
+        sampleRate: sampleRate, duration: 0.3,
+        startFreq: 100.0, endFreq: 60.0, sweepDuration: 0.1, decayRate: 10.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let progress = min(1.0, t / 0.1)
-        let freq = startFreq + (endFreq - startFreq) * progress
-        let phase = 2.0 * .pi * freq * t
-        let sine = sin(phase)
-        let decay = exp(-t * 10.0)
-        buffer[i] = Float(sine * decay)
+        buffer[i] = swept[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -317,16 +361,12 @@ private func renderTomHigh(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Sine sweep 200→120 Hz
-    let startFreq = 200.0
-    let endFreq = 120.0
+    let swept = renderSweep(
+        sampleRate: sampleRate, duration: 0.25,
+        startFreq: 200.0, endFreq: 120.0, sweepDuration: 0.08, decayRate: 12.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let progress = min(1.0, t / 0.08)
-        let freq = startFreq + (endFreq - startFreq) * progress
-        let phase = 2.0 * .pi * freq * t
-        let sine = sin(phase)
-        let decay = exp(-t * 12.0)
-        buffer[i] = Float(sine * decay)
+        buffer[i] = swept[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -338,13 +378,12 @@ private func renderRim(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Short click with high-frequency tone
-    let toneFreq = 800.0
+    let tone = renderTone(
+        sampleRate: sampleRate, duration: 0.05,
+        frequency: 800.0, decayRate: 80.0, amplitude: 0.9
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let phase = 2.0 * .pi * toneFreq * t
-        let tone = sin(phase)
-        let decay = exp(-t * 80.0)
-        buffer[i] = Float(tone * decay * 0.9)
+        buffer[i] = tone[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -356,13 +395,12 @@ private func renderXylophone(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Pentatonic note (C5 = 523.25 Hz)
-    let freq = 523.25
+    let tone = renderTone(
+        sampleRate: sampleRate, duration: 0.5,
+        frequency: 523.25, decayRate: 6.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let phase = 2.0 * .pi * freq * t
-        let tone = sin(phase)
-        let decay = exp(-t * 6.0)
-        buffer[i] = Float(tone * decay)
+        buffer[i] = tone[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -374,16 +412,12 @@ private func renderBubblePop(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Fast upward sweep
-    let startFreq = 200.0
-    let endFreq = 800.0
+    let swept = renderSweep(
+        sampleRate: sampleRate, duration: 0.15,
+        startFreq: 200.0, endFreq: 800.0, sweepDuration: 0.15, decayRate: 20.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let progress = t / 0.15
-        let freq = startFreq + (endFreq - startFreq) * progress
-        let phase = 2.0 * .pi * freq * t
-        let sine = sin(phase)
-        let decay = exp(-t * 20.0)
-        buffer[i] = Float(sine * decay)
+        buffer[i] = swept[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -395,16 +429,12 @@ private func renderLaser(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Downward sweep 1000→100 Hz
-    let startFreq = 1000.0
-    let endFreq = 100.0
+    let swept = renderSweep(
+        sampleRate: sampleRate, duration: 0.3,
+        startFreq: 1000.0, endFreq: 100.0, sweepDuration: 0.3, decayRate: 8.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let progress = t / 0.3
-        let freq = startFreq + (endFreq - startFreq) * progress
-        let phase = 2.0 * .pi * freq * t
-        let sine = sin(phase)
-        let decay = exp(-t * 8.0)
-        buffer[i] = Float(sine * decay)
+        buffer[i] = swept[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -433,13 +463,12 @@ private func renderToyPiano(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Simple tone (A4 = 440 Hz)
-    let freq = 440.0
+    let tone = renderTone(
+        sampleRate: sampleRate, duration: 0.6,
+        frequency: 440.0, decayRate: 4.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let phase = 2.0 * .pi * freq * t
-        let tone = sin(phase)
-        let decay = exp(-t * 4.0)
-        buffer[i] = Float(tone * decay)
+        buffer[i] = tone[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
@@ -489,16 +518,12 @@ private func renderAnimalBlip(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
 
     // Quick upward blip
-    let startFreq = 400.0
-    let endFreq = 1200.0
+    let swept = renderSweep(
+        sampleRate: sampleRate, duration: 0.2,
+        startFreq: 400.0, endFreq: 1200.0, sweepDuration: 0.2, decayRate: 15.0
+    )
     for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let progress = t / 0.2
-        let freq = startFreq + (endFreq - startFreq) * progress
-        let phase = 2.0 * .pi * freq * t
-        let sine = sin(phase)
-        let decay = exp(-t * 15.0)
-        buffer[i] = Float(sine * decay)
+        buffer[i] = swept[i]
     }
 
     applyFadeOut(&buffer, sampleRate: sampleRate)
