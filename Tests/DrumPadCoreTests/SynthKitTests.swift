@@ -68,6 +68,44 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
+    func testKitSoundDurations() {
+        // The per-sound durations are the kit's contract: they size each pad's
+        // one-shot voice and bound the plan's bands (drums 0.1–0.5 s, openHat
+        // ~0.6 s, thunder ~1.5 s, melodic blips 0.2–0.8 s). testRenderSampleCount
+        // derives its expectation from `duration` itself, so a wrong duration
+        // would pass there silently — this test pins the values.
+        let expected: [(KitSound, Double)] = [
+            (.kick, 0.4), (.snare, 0.2), (.closedHat, 0.05),
+            (.openHat, 0.6), (.clap, 0.3), (.tomLow, 0.3),
+            (.tomHigh, 0.25), (.rim, 0.05), (.xylophone, 0.5),
+            (.bubblePop, 0.15), (.laser, 0.3), (.shaker, 0.1),
+            (.toyPiano, 0.6), (.marimba, 0.5), (.thunder, 1.5),
+            (.animalBlip, 0.2),
+        ]
+        XCTAssertEqual(expected.count, KitSound.allCases.count)
+        for (sound, duration) in expected {
+            XCTAssertEqual(sound.duration, duration, accuracy: 1e-9,
+                           "\(sound.name) duration changed")
+        }
+        // The plan's bands, checked independently of the exact values.
+        for sound in KitSound.allCases {
+            switch sound {
+            case .openHat:
+                XCTAssertEqual(sound.duration, 0.6, accuracy: 0.05)
+            case .thunder:
+                XCTAssertEqual(sound.duration, 1.5, accuracy: 0.05)
+            case .closedHat, .rim:
+                XCTAssertGreaterThan(sound.duration, 0.0, "\(sound.name) must be positive")
+            case .kick, .snare, .clap, .tomLow, .tomHigh:
+                XCTAssertTrue((0.1...0.5).contains(sound.duration),
+                              "\(sound.name) duration \(sound.duration) outside drum band 0.1–0.5 s")
+            case .xylophone, .bubblePop, .laser, .shaker, .toyPiano, .marimba, .animalBlip:
+                XCTAssertTrue((0.1...0.8).contains(sound.duration),
+                              "\(sound.name) duration \(sound.duration) outside melodic band")
+            }
+        }
+    }
+
     func testRenderFadeOutEndsAtExactlyZero() {
         // applyFadeOut's contract: the final sample is exactly 0.
         for sound in KitSound.allCases {
