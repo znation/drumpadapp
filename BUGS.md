@@ -21,8 +21,8 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   resolves conflicts" but no caller-side API exists to free a pad.
   Fix direction (bugfix role's call): either let `remap` displace the destination pad's existing
   note (leaving it unmapped) or add an explicit unbind API; either way the moved note's old pad
-  must be freed (the unbind path exists but is untested — see the coverage tests added 2026-12-08,
-  which currently document the throwing behavior only pre-auto-map).
+  must be freed (the unbind path exists and the coverage tests added 2026-12-08 cover it, but only
+  pre-auto-map — post-auto-map the destination check throws before the unbind can run).
 
 ## Verified
 
