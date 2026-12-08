@@ -36,7 +36,7 @@ PLAN.md in this repo holds the detailed engineering plan (architecture, mileston
 ## Status
 
 <!-- tumwater:status:start -->
-Planning stage: the repo holds the brief and the engineering plan ([PLAN.md](PLAN.md)) — no app code yet.
+Early development: a SwiftPM package with the DrumPadCore library — PadMapper auto-maps the SMC-PAD's incoming MIDI notes to the 16 pads in order — with tests; no app UI yet. The engineering plan is [PLAN.md](PLAN.md).
 
 Open work lives in [PLANS.md](PLANS.md), [BUGS.md](BUGS.md) and [QUESTIONS.md](QUESTIONS.md).
 <!-- tumwater:status:end -->
