@@ -93,6 +93,52 @@ sound source the later AudioEngine milestone plays; no AVFoundation import here 
   sample with absolute value ≥ 0.9 (the click transient).
 - Rendering the same sound twice returns byte-identical arrays (determinism).
 
+### Implement MIDIService endpoint-discovery core as pure logic (planned 2026-12-08 by the plan role)
+
+**Goal.** Build the MIDI layer's decision logic (PLAN.md §6 `MIDIService.swift`, §7 filtering and
+port selection) as pure, unit-tested code in the existing `DrumPadCore` package — no CoreMIDI
+import, so it builds and tests with `swift test` on any machine. The later app milestone wraps
+CoreMIDI endpoints around this core; the discovery rules themselves are decided and tested here.
+
+**Approach.**
+- Add `Sources/DrumPadCore/MIDIService.swift`:
+  - `struct MIDIEndpointInfo { let id: String; let name: String; let isSource: Bool }` — a
+    value-type snapshot of one discovered endpoint (CoreMIDI object id rendered as String).
+  - `struct MIDIConnection { let endpoint: MIDIEndpointInfo; let notes: [Int] }` — note numbers
+    observed from one endpoint, deduplicated, ascending.
+  - `final class EndpointRegistry` — tracks endpoints as they appear/disappear:
+    - `func endpointAppeared(_ info: MIDIEndpointInfo)` / `func endpointDisappeared(id: String)`
+      — reappearance of the same id updates in place; disappearing an unknown id is a no-op.
+    - `func currentEndpoints() -> [MIDIEndpointInfo]` — stable order: first-seen order.
+  - `enum PortSelector` — picks the endpoint(s) that carry pad notes (PLAN.md §7: "prefer the
+    port that emits pad notes, else merge all"):
+    - `static func select(from connections: [MIDIConnection]) -> [MIDIConnection]` — an
+      endpoint qualifies when its deduplicated note set contains at least 16 distinct notes;
+      if any qualify, return exactly those (first-seen order); if none qualify, return all
+      connections (merged fallback); empty input returns empty.
+  - `enum MIDIFilter` — turns raw events into pad-relevant ones (PLAN.md §7 filtering):
+    - `static func isPadNote(_ event: PadEvent, mappedNotes: Set<Int>) -> Bool` — true only
+      for note-on with velocity > 0 whose note is in `mappedNotes` (encoder CCs and function
+      notes never reach here as `PadEvent`, but unmapped notes are dropped).
+- Add `Tests/DrumPadCoreTests/MIDIServiceTests.swift` (XCTest).
+- Depends on `PadEvent` and `PadMapper` from the scaffold plan; if that plan has not merged
+  when this one is claimed, implement it first in the same run (it is small: one struct).
+
+**Files touched.**
+- `Sources/DrumPadCore/MIDIService.swift` (new)
+- `Tests/DrumPadCoreTests/MIDIServiceTests.swift` (new)
+
+**Acceptance criteria.**
+- `swift build` and `swift test` succeed with no Xcode project present.
+- Registering endpoints A, B, C then removing B: `currentEndpoints()` returns A, C in that
+  order; removing an unknown id changes nothing.
+- `PortSelector.select` with connections carrying 16 distinct notes (A), 3 notes (B), and 16
+  distinct notes (C) returns A and C only, in first-seen order.
+- `PortSelector.select` with connections carrying 5 and 7 distinct notes returns both
+  connections (merged fallback); empty input returns empty.
+- `MIDIFilter.isPadNote` returns false for a velocity-0 event, false for a note not in
+  `mappedNotes`, and true for a velocity-127 event whose note is in `mappedNotes`.
+
 **Note (steward 2026-12-08) — queue vs. PLAN.md milestones.** Both planned entries are
 milestone-independent pure-logic work: PadMapper (PLAN.md §7, M3) and SynthKit (PLAN.md §9,
 part of M2). The queue is consistent with the brief — no drift found. But the queue is now
