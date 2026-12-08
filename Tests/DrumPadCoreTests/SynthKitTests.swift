@@ -169,14 +169,7 @@ final class SynthKitTests: XCTestCase {
         // Skip the first 5 ms (click transient) to analyze the tonal part
         let skipSamples = Int(0.005 * sr)
         let analysisStart = min(skipSamples, first20ms)
-        var crossings = 0
-        for i in (analysisStart + 1)..<first20ms {
-            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
-                crossings += 1
-            }
-        }
-        let analysisDuration = Double(first20ms - analysisStart) / sr
-        let estimatedFreq = Double(crossings) / (2.0 * analysisDuration)
+        let estimatedFreq = estimatedFrequency(buffer, from: analysisStart, to: first20ms, sampleRate: sr)
 
         XCTAssertLessThan(
             estimatedFreq,
@@ -191,17 +184,40 @@ final class SynthKitTests: XCTestCase {
 
     // MARK: - Per-sound character
 
-    /// Estimates the dominant frequency of a buffer segment via zero-crossing
-    /// counting: crossings / (2 * duration). Valid for a single dominant tone.
-    private func estimatedFrequency(_ buffer: [Float], from start: Int, to end: Int, sampleRate: Double) -> Double {
+    /// Counts zero crossings (negative-to-positive or positive-to-negative
+    /// transitions) in `buffer[start..<end]`.
+    private func zeroCrossings(_ buffer: [Float], from start: Int, to end: Int) -> Int {
         var crossings = 0
         for i in (start + 1)..<end {
             if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
                 crossings += 1
             }
         }
+        return crossings
+    }
+
+    /// Estimates the dominant frequency of a buffer segment via zero-crossing
+    /// counting: crossings / (2 * duration). Valid for a single dominant tone.
+    private func estimatedFrequency(_ buffer: [Float], from start: Int, to end: Int, sampleRate: Double) -> Double {
+        let crossings = zeroCrossings(buffer, from: start, to: end)
         let duration = Double(end - start) / sampleRate
         return Double(crossings) / (2.0 * duration)
+    }
+
+    /// Peak absolute amplitude of `buffer[start..<end]` (0 if empty).
+    private func peakAmplitude(_ buffer: [Float], from start: Int, to end: Int) -> Float {
+        buffer[start..<end].map { abs($0) }.max() ?? 0
+    }
+
+    /// Asserts a segment contains both a sample at or above `threshold` and
+    /// one at or below `-threshold` — the signature of a bipolar (noise-like)
+    /// signal rather than a single-polarity one.
+    private func assertBipolarExcursion(
+        _ buffer: [Float], from start: Int, to end: Int, threshold: Float, _ message: String
+    ) {
+        let segment = buffer[start..<end]
+        XCTAssertTrue(segment.contains { $0 >= threshold }, "\(message): no strong positive sample")
+        XCTAssertTrue(segment.contains { $0 <= -threshold }, "\(message): no strong negative sample")
     }
 
     func testSnareHas180HzToneAndNoise() {
@@ -218,7 +234,7 @@ final class SynthKitTests: XCTestCase {
         let fadeSamples = Int(0.005 * sr)
         let analysisEnd = buffer.count - fadeSamples
         let analysisStart = analysisEnd - Int(0.02 * sr)
-        let latePeak = buffer[analysisStart..<analysisEnd].map { abs($0) }.max() ?? 0
+        let latePeak = peakAmplitude(buffer, from: analysisStart, to: analysisEnd)
         XCTAssertLessThan(latePeak, 0.1,
             "Snare late-segment peak \(latePeak) too loud for decayed tone+noise")
         XCTAssertGreaterThan(latePeak, 0.001,
@@ -226,9 +242,8 @@ final class SynthKitTests: XCTestCase {
 
         // Noise component: early samples must include both a large positive
         // and a large negative excursion (noise, not a single polarity tone).
-        let early = Array(buffer[0..<Int(0.01 * sr)])
-        XCTAssertTrue(early.contains { $0 >= 0.3 }, "Snare early segment has no strong positive sample (missing noise burst)")
-        XCTAssertTrue(early.contains { $0 <= -0.3 }, "Snare early segment has no strong negative sample (missing noise burst)")
+        assertBipolarExcursion(buffer, from: 0, to: Int(0.01 * sr), threshold: 0.3,
+            "Snare early segment (missing noise burst)")
     }
 
     func testTomLowSweepsDownward() {
@@ -420,15 +435,12 @@ final class SynthKitTests: XCTestCase {
 
         // Early peak near the 0.8 cap: at t≈0 the envelope is 0.8 and the
         // noise reaches both polarities.
-        let early = Array(buffer[0..<Int(0.005 * sr)])
-        XCTAssertTrue(early.contains { $0 >= 0.5 }, "Closed Hat early segment has no strong positive sample")
-        XCTAssertTrue(early.contains { $0 <= -0.5 }, "Closed Hat early segment has no strong negative sample")
+        assertBipolarExcursion(buffer, from: 0, to: Int(0.005 * sr), threshold: 0.5,
+            "Closed Hat early segment")
 
         // Late segment (35–45 ms): exp(-60 * 0.04) ≈ 0.09, so the envelope
         // is ≤ 0.8 * 0.09 ≈ 0.07 — the tail must be quiet.
-        let lateStart = Int(0.035 * sr)
-        let lateEnd = Int(0.045 * sr)
-        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        let latePeak = peakAmplitude(buffer, from: Int(0.035 * sr), to: Int(0.045 * sr))
         XCTAssertLessThan(latePeak, 0.1,
             "Closed Hat late peak \(latePeak) too loud for exp(-60t) decay")
     }
@@ -440,18 +452,15 @@ final class SynthKitTests: XCTestCase {
         let buffer = SynthKit.render(.openHat, sampleRate: sr)
 
         // Early segment must reach both polarities near the 0.7 cap.
-        let early = Array(buffer[0..<Int(0.01 * sr)])
-        XCTAssertTrue(early.contains { $0 >= 0.4 }, "Open Hat early segment has no strong positive sample")
-        XCTAssertTrue(early.contains { $0 <= -0.4 }, "Open Hat early segment has no strong negative sample")
+        assertBipolarExcursion(buffer, from: 0, to: Int(0.01 * sr), threshold: 0.4,
+            "Open Hat early segment")
 
         // Late segment (550–590 ms): exp(-5 * 0.57) ≈ 0.58, envelope
         // ≈ 0.7 * 0.58 ≈ 0.41 — clearly still audible, unlike the closed
         // hat whose tail is below 0.1. The bound is loose because a single
         // noise sample in a 40 ms window can fall near zero; the contract
         // is that the slow decay leaves real energy this late.
-        let lateStart = Int(0.55 * sr)
-        let lateEnd = Int(0.59 * sr)
-        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        let latePeak = peakAmplitude(buffer, from: Int(0.55 * sr), to: Int(0.59 * sr))
         XCTAssertGreaterThan(latePeak, 0.02,
             "Open Hat late peak \(latePeak) too quiet for exp(-5t) decay")
     }
@@ -466,8 +475,7 @@ final class SynthKitTests: XCTestCase {
         let buffer = SynthKit.render(.clap, sampleRate: sr)
 
         func peak(_ from: Double, _ to: Double) -> Float {
-            let s = Int(from * sr), e = Int(to * sr)
-            return buffer[s..<e].map { abs($0) }.max() ?? 0
+            peakAmplitude(buffer, from: Int(from * sr), to: Int(to * sr))
         }
         // Each burst window (first 15 ms of each 20 ms burst) is loud.
         for burstStart in [0.0, 0.03, 0.06] {
@@ -492,15 +500,12 @@ final class SynthKitTests: XCTestCase {
         let buffer = SynthKit.render(.shaker, sampleRate: sr)
 
         // Early segment reaches both polarities near the 0.7 cap.
-        let early = Array(buffer[0..<Int(0.005 * sr)])
-        XCTAssertTrue(early.contains { $0 >= 0.4 }, "Shaker early segment has no strong positive sample")
-        XCTAssertTrue(early.contains { $0 <= -0.4 }, "Shaker early segment has no strong negative sample")
+        assertBipolarExcursion(buffer, from: 0, to: Int(0.005 * sr), threshold: 0.4,
+            "Shaker early segment")
 
         // Late segment (85–95 ms): exp(-30 * 0.09) ≈ 0.067, envelope
         // ≈ 0.7 * 0.067 ≈ 0.047 — quiet tail.
-        let lateStart = Int(0.085 * sr)
-        let lateEnd = Int(0.095 * sr)
-        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        let latePeak = peakAmplitude(buffer, from: Int(0.085 * sr), to: Int(0.095 * sr))
         XCTAssertLessThan(latePeak, 0.1,
             "Shaker late peak \(latePeak) too loud for exp(-30t) decay")
     }
@@ -514,16 +519,13 @@ final class SynthKitTests: XCTestCase {
 
         // Early segment: the envelope starts at 1.0 with noise*0.5 +
         // rumble*0.3, so both polarities must appear strongly.
-        let early = Array(buffer[0..<Int(0.05 * sr)])
-        XCTAssertTrue(early.contains { $0 >= 0.5 }, "Thunder early segment has no strong positive sample")
-        XCTAssertTrue(early.contains { $0 <= -0.5 }, "Thunder early segment has no strong negative sample")
+        assertBipolarExcursion(buffer, from: 0, to: Int(0.05 * sr), threshold: 0.5,
+            "Thunder early segment")
 
         // Late segment (1.4–1.45 s): exp(-2 * 1.42) ≈ 0.058 — the slow
         // decay leaves the tail clearly audible, unlike the short noise
         // sounds whose tails fall below 0.1.
-        let lateStart = Int(1.4 * sr)
-        let lateEnd = Int(1.45 * sr)
-        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        let latePeak = peakAmplitude(buffer, from: Int(1.4 * sr), to: Int(1.45 * sr))
         XCTAssertGreaterThan(latePeak, 0.02,
             "Thunder late peak \(latePeak) too quiet for exp(-2t) decay")
 
@@ -534,12 +536,7 @@ final class SynthKitTests: XCTestCase {
         // the crossing count is consistent with a sub-100 Hz component:
         // at least 2 crossings per 25 ms window.
         let window = Int(0.025 * sr)
-        var crossings = 0
-        for i in 1..<window {
-            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
-                crossings += 1
-            }
-        }
+        let crossings = zeroCrossings(buffer, from: 0, to: window)
         XCTAssertGreaterThanOrEqual(crossings, 2,
             "Thunder first 25 ms has \(crossings) zero crossings; expected the 40 Hz rumble")
     }
