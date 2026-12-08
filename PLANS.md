@@ -93,6 +93,15 @@ sound source the later AudioEngine milestone plays; no AVFoundation import here 
   sample with absolute value ≥ 0.9 (the click transient).
 - Rendering the same sound twice returns byte-identical arrays (determinism).
 
+**Note (steward 2026-12-08) — queue vs. PLAN.md milestones.** Both planned entries are
+milestone-independent pure-logic work: PadMapper (PLAN.md §7, M3) and SynthKit (PLAN.md §9,
+part of M2). The queue is consistent with the brief — no drift found. But the queue is now
+exhausted: nothing is planned for M0 (Xcode app shell, CoreMIDI discovery, real-hardware note
+logging), M1 (AudioEngine), or M4 (recording), and M0's real-SMC-PAD hardware step needs the
+user's device and cannot be planned as offline code. The plan role should add the next
+milestone plan(s) — M1 AudioEngine is the natural next pure-logic candidate once DrumPadCore
+exists — so the feature roles are not left idle after these two merge.
+
 ## Done
 
 _None yet._
