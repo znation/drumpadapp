@@ -330,7 +330,7 @@ private func renderClap(sampleRate: Double) -> [Float] {
     var buffer = [Float](repeating: 0, count: count)
     var rng = SplitMix64(seed: 56789)
 
-    // 3 noise bursts at 0, 10ms, 20ms
+    // 3 noise bursts of 20 ms at 0, 30ms, 60ms (20 ms burst + 10 ms gap)
     let burstDuration = 0.02
     let burstSamples = Int(burstDuration * sampleRate)
     let burstGap = 0.01
