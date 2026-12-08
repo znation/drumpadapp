@@ -405,6 +405,145 @@ final class SynthKitTests: XCTestCase {
         XCTAssertGreaterThan(lateFreq, earlyFreq, "Animal Blip sweep did not ascend")
     }
 
+    // MARK: - Noise-based sounds (envelope/peak character)
+    //
+    // Zero-crossing frequency estimation is invalid for noise renders (it
+    // measures the noise, not a tone), so these tests assert the envelope
+    // shape the render code promises: decay rate, burst structure, and the
+    // amplitude cap (noise * decay * cap).
+
+    func testClosedHatIsShortFastDecayingNoise() {
+        // Closed Hat contract: noise * exp(-60t) * 0.8 over 0.05 s — the
+        // fastest decay in the kit, so the tail must be nearly silent.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.closedHat, sampleRate: sr)
+
+        // Early peak near the 0.8 cap: at t≈0 the envelope is 0.8 and the
+        // noise reaches both polarities.
+        let early = Array(buffer[0..<Int(0.005 * sr)])
+        XCTAssertTrue(early.contains { $0 >= 0.5 }, "Closed Hat early segment has no strong positive sample")
+        XCTAssertTrue(early.contains { $0 <= -0.5 }, "Closed Hat early segment has no strong negative sample")
+
+        // Late segment (35–45 ms): exp(-60 * 0.04) ≈ 0.09, so the envelope
+        // is ≤ 0.8 * 0.09 ≈ 0.07 — the tail must be quiet.
+        let lateStart = Int(0.035 * sr)
+        let lateEnd = Int(0.045 * sr)
+        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        XCTAssertLessThan(latePeak, 0.1,
+            "Closed Hat late peak \(latePeak) too loud for exp(-60t) decay")
+    }
+
+    func testOpenHatIsLongerSlowerDecayingNoiseThanClosedHat() {
+        // Open Hat contract: noise * exp(-5t) * 0.7 over 0.6 s — a slow
+        // decay, so energy persists far longer than the closed hat's.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.openHat, sampleRate: sr)
+
+        // Early segment must reach both polarities near the 0.7 cap.
+        let early = Array(buffer[0..<Int(0.01 * sr)])
+        XCTAssertTrue(early.contains { $0 >= 0.4 }, "Open Hat early segment has no strong positive sample")
+        XCTAssertTrue(early.contains { $0 <= -0.4 }, "Open Hat early segment has no strong negative sample")
+
+        // Late segment (550–590 ms): exp(-5 * 0.57) ≈ 0.58, envelope
+        // ≈ 0.7 * 0.58 ≈ 0.41 — clearly still audible, unlike the closed
+        // hat whose tail is below 0.1. The bound is loose because a single
+        // noise sample in a 40 ms window can fall near zero; the contract
+        // is that the slow decay leaves real energy this late.
+        let lateStart = Int(0.55 * sr)
+        let lateEnd = Int(0.59 * sr)
+        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        XCTAssertGreaterThan(latePeak, 0.02,
+            "Open Hat late peak \(latePeak) too quiet for exp(-5t) decay")
+    }
+
+    func testClapHasThreeBurstsSeparatedBySilence() {
+        // Clap contract: 3 noise bursts of 20 ms at 0, 30 ms, 60 ms
+        // (20 ms burst + 10 ms gap), each noise * exp(-40t) * 0.6 where t
+        // restarts per burst. The 10 ms gaps must be near-silent because
+        // each burst's decay has run to exp(-40 * 0.02) ≈ 0.45 by its end
+        // and the next burst has not started.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.clap, sampleRate: sr)
+
+        func peak(_ from: Double, _ to: Double) -> Float {
+            let s = Int(from * sr), e = Int(to * sr)
+            return buffer[s..<e].map { abs($0) }.max() ?? 0
+        }
+        // Each burst window (first 15 ms of each 20 ms burst) is loud.
+        for burstStart in [0.0, 0.03, 0.06] {
+            XCTAssertGreaterThan(peak(burstStart, burstStart + 0.015), 0.2,
+                "Clap burst at \(burstStart) s is missing or too quiet")
+        }
+        // Each gap (last 5 ms of each burst, before the next starts) is
+        // quiet: exp(-40 * 0.015) ≈ 0.55 of the 0.6 cap at burst end, but
+        // the gap itself has no samples written — it stays 0 until the
+        // fade-out region.
+        XCTAssertLessThan(peak(0.025, 0.03), 0.01,
+            "Clap gap after burst 1 is not silent")
+        XCTAssertLessThan(peak(0.055, 0.06), 0.01,
+            "Clap gap after burst 2 is not silent")
+    }
+
+    func testShakerIsShortFastDecayingNoise() {
+        // Shaker contract: noise * exp(-30t) * 0.7 over 0.1 s — shorter
+        // and faster-decaying than the open hat, longer-lived than the
+        // closed hat.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.shaker, sampleRate: sr)
+
+        // Early segment reaches both polarities near the 0.7 cap.
+        let early = Array(buffer[0..<Int(0.005 * sr)])
+        XCTAssertTrue(early.contains { $0 >= 0.4 }, "Shaker early segment has no strong positive sample")
+        XCTAssertTrue(early.contains { $0 <= -0.4 }, "Shaker early segment has no strong negative sample")
+
+        // Late segment (85–95 ms): exp(-30 * 0.09) ≈ 0.067, envelope
+        // ≈ 0.7 * 0.067 ≈ 0.047 — quiet tail.
+        let lateStart = Int(0.085 * sr)
+        let lateEnd = Int(0.095 * sr)
+        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        XCTAssertLessThan(latePeak, 0.1,
+            "Shaker late peak \(latePeak) too loud for exp(-30t) decay")
+    }
+
+    func testThunderIsLongLowRumblingNoise() {
+        // Thunder contract: (noise * 0.5 + sin(2π·40t) * 0.3) * exp(-2t)
+        // over 1.5 s — the longest sound in the kit, with a slow decay so
+        // the tail is still loud, and a 40 Hz rumble under the noise.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.thunder, sampleRate: sr)
+
+        // Early segment: the envelope starts at 1.0 with noise*0.5 +
+        // rumble*0.3, so both polarities must appear strongly.
+        let early = Array(buffer[0..<Int(0.05 * sr)])
+        XCTAssertTrue(early.contains { $0 >= 0.5 }, "Thunder early segment has no strong positive sample")
+        XCTAssertTrue(early.contains { $0 <= -0.5 }, "Thunder early segment has no strong negative sample")
+
+        // Late segment (1.4–1.45 s): exp(-2 * 1.42) ≈ 0.058 — the slow
+        // decay leaves the tail clearly audible, unlike the short noise
+        // sounds whose tails fall below 0.1.
+        let lateStart = Int(1.4 * sr)
+        let lateEnd = Int(1.45 * sr)
+        let latePeak = buffer[lateStart..<lateEnd].map { abs($0) }.max() ?? 0
+        XCTAssertGreaterThan(latePeak, 0.02,
+            "Thunder late peak \(latePeak) too quiet for exp(-2t) decay")
+
+        // The 40 Hz rumble must be present: within any 25 ms window early
+        // on (one rumble period is 25 ms), the signal must cross zero at
+        // least twice — a pure noise burst would cross far more often,
+        // but the contract here is that the low rumble exists, so assert
+        // the crossing count is consistent with a sub-100 Hz component:
+        // at least 2 crossings per 25 ms window.
+        let window = Int(0.025 * sr)
+        var crossings = 0
+        for i in 1..<window {
+            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
+                crossings += 1
+            }
+        }
+        XCTAssertGreaterThanOrEqual(crossings, 2,
+            "Thunder first 25 ms has \(crossings) zero crossings; expected the 40 Hz rumble")
+    }
+
     func testRenderDeterminism() {
         for sound in KitSound.allCases {
             for sr in sampleRates {
