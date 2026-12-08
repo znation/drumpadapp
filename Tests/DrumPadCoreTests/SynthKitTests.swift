@@ -15,6 +15,12 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
+    /// Renders `sound` at 48 kHz — the analysis rate every per-sound
+    /// character test uses for its sample-window arithmetic.
+    private func renderAt48k(_ sound: KitSound) -> [Float] {
+        SynthKit.render(sound, sampleRate: 48000.0)
+    }
+
     func testKitSoundCount() {
         XCTAssertEqual(KitSound.allCases.count, 16)
     }
@@ -151,7 +157,7 @@ final class SynthKitTests: XCTestCase {
     func testKickDominantFrequency() {
         // Kick at 48 kHz: dominant frequency of first 20 ms < 130 Hz
         let sr = 48000.0
-        let buffer = SynthKit.render(.kick, sampleRate: sr)
+        let buffer = renderAt48k(.kick)
         let first20ms = Int(0.02 * sr)
         guard first20ms < buffer.count else {
             XCTFail("Kick buffer too short for 20 ms analysis")
@@ -243,7 +249,7 @@ final class SynthKitTests: XCTestCase {
     func testSnareHas180HzToneAndNoise() {
         // Snare contract: a 180 Hz sine tone plus a broadband noise burst.
         let sr = 48000.0
-        let buffer = SynthKit.render(.snare, sampleRate: sr)
+        let buffer = renderAt48k(.snare)
 
         // Tonal part: analyze the last 20 ms before the 5 ms fade-out, where
         // the noise (decay 20/s) has faded far more than the tone (decay 15/s).
@@ -277,7 +283,7 @@ final class SynthKitTests: XCTestCase {
     func testTomLowSweepsDownward() {
         // Tom Low contract: sine sweep 100→60 Hz, settling at 60 Hz after 0.1 s.
         let sr = 48000.0
-        let buffer = SynthKit.render(.tomLow, sampleRate: sr)
+        let buffer = renderAt48k(.tomLow)
 
         // First 20 ms: the sweep runs 100→60 Hz over 0.1 s, so the mean
         // frequency here is ~88 Hz — above the 60 Hz settled end frequency.
@@ -300,7 +306,7 @@ final class SynthKitTests: XCTestCase {
     func testTomHighSweepsDownward() {
         // Tom High contract: sine sweep 200→120 Hz, settling at 120 Hz after 0.08 s.
         let sr = 48000.0
-        let buffer = SynthKit.render(.tomHigh, sampleRate: sr)
+        let buffer = renderAt48k(.tomHigh)
 
         // First 10 ms: the sweep runs 200→120 Hz over 0.08 s, so the mean
         // frequency here is ~180 Hz — above the 120 Hz settled end frequency.
@@ -326,7 +332,7 @@ final class SynthKitTests: XCTestCase {
     func testLaserSweepsDownward() {
         // Laser contract: downward sweep 1000→100 Hz over its 0.3 s duration.
         let sr = 48000.0
-        let buffer = SynthKit.render(.laser, sampleRate: sr)
+        let buffer = renderAt48k(.laser)
 
         // First 10 ms: near the 1000 Hz start.
         let earlyEnd = Int(0.01 * sr)
@@ -349,7 +355,7 @@ final class SynthKitTests: XCTestCase {
     func testXylophoneDominantFrequency() {
         // Xylophone contract: a C5 tone at 523.25 Hz.
         let sr = 48000.0
-        let buffer = SynthKit.render(.xylophone, sampleRate: sr)
+        let buffer = renderAt48k(.xylophone)
         // Analyze the first 50 ms (before the fade-out region).
         let analysisEnd = Int(0.05 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -360,7 +366,7 @@ final class SynthKitTests: XCTestCase {
     func testRimDominantFrequency() {
         // Rim contract: a short 800 Hz click tone.
         let sr = 48000.0
-        let buffer = SynthKit.render(.rim, sampleRate: sr)
+        let buffer = renderAt48k(.rim)
         // Analyze the first 10 ms (the tone decays fast: exp(-80t)).
         let analysisEnd = Int(0.01 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -371,7 +377,7 @@ final class SynthKitTests: XCTestCase {
     func testBubblePopSweepsUpward() {
         // Bubble Pop contract: upward sweep 200→800 Hz over its 0.15 s duration.
         let sr = 48000.0
-        let buffer = SynthKit.render(.bubblePop, sampleRate: sr)
+        let buffer = renderAt48k(.bubblePop)
 
         // First 10 ms: near the 200 Hz start (sweep is linear, so the mean
         // over the window is ~220 Hz — above the start but far below the end).
@@ -400,7 +406,7 @@ final class SynthKitTests: XCTestCase {
     func testToyPianoDominantFrequency() {
         // Toy Piano contract: an A4 tone at 440 Hz.
         let sr = 48000.0
-        let buffer = SynthKit.render(.toyPiano, sampleRate: sr)
+        let buffer = renderAt48k(.toyPiano)
         // Analyze the first 50 ms (before the fade-out region).
         let analysisEnd = Int(0.05 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -413,7 +419,7 @@ final class SynthKitTests: XCTestCase {
         // harmonics; the fundamental dominates, so zero-crossing counting
         // still measures ~261.63 Hz.
         let sr = 48000.0
-        let buffer = SynthKit.render(.marimba, sampleRate: sr)
+        let buffer = renderAt48k(.marimba)
         // Analyze the first 50 ms (before the fade-out region).
         let analysisEnd = Int(0.05 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -424,7 +430,7 @@ final class SynthKitTests: XCTestCase {
     func testAnimalBlipSweepsUpward() {
         // Animal Blip contract: upward sweep 400→1200 Hz over its 0.2 s duration.
         let sr = 48000.0
-        let buffer = SynthKit.render(.animalBlip, sampleRate: sr)
+        let buffer = renderAt48k(.animalBlip)
 
         // First 10 ms: near the 400 Hz start (mean over the window ~420 Hz).
         let earlyEnd = Int(0.01 * sr)
@@ -459,7 +465,7 @@ final class SynthKitTests: XCTestCase {
         // Closed Hat contract: noise * exp(-60t) * 0.8 over 0.05 s — the
         // fastest decay in the kit, so the tail must be nearly silent.
         let sr = 48000.0
-        let buffer = SynthKit.render(.closedHat, sampleRate: sr)
+        let buffer = renderAt48k(.closedHat)
 
         // Early peak near the 0.8 cap: at t≈0 the envelope is 0.8 and the
         // noise reaches both polarities.
@@ -477,7 +483,7 @@ final class SynthKitTests: XCTestCase {
         // Open Hat contract: noise * exp(-5t) * 0.7 over 0.6 s — a slow
         // decay, so energy persists far longer than the closed hat's.
         let sr = 48000.0
-        let buffer = SynthKit.render(.openHat, sampleRate: sr)
+        let buffer = renderAt48k(.openHat)
 
         // Early segment must reach both polarities near the 0.7 cap.
         assertBipolarExcursion(buffer, from: 0, to: Int(0.01 * sr), threshold: 0.4,
@@ -500,7 +506,7 @@ final class SynthKitTests: XCTestCase {
         // each burst's decay has run to exp(-40 * 0.02) ≈ 0.45 by its end
         // and the next burst has not started.
         let sr = 48000.0
-        let buffer = SynthKit.render(.clap, sampleRate: sr)
+        let buffer = renderAt48k(.clap)
 
         func peak(_ from: Double, _ to: Double) -> Float {
             peakAmplitude(buffer, from: Int(from * sr), to: Int(to * sr))
@@ -525,7 +531,7 @@ final class SynthKitTests: XCTestCase {
         // and faster-decaying than the open hat, longer-lived than the
         // closed hat.
         let sr = 48000.0
-        let buffer = SynthKit.render(.shaker, sampleRate: sr)
+        let buffer = renderAt48k(.shaker)
 
         // Early segment reaches both polarities near the 0.7 cap.
         assertBipolarExcursion(buffer, from: 0, to: Int(0.005 * sr), threshold: 0.4,
@@ -543,7 +549,7 @@ final class SynthKitTests: XCTestCase {
         // over 1.5 s — the longest sound in the kit, with a slow decay so
         // the tail is still loud, and a 40 Hz rumble under the noise.
         let sr = 48000.0
-        let buffer = SynthKit.render(.thunder, sampleRate: sr)
+        let buffer = renderAt48k(.thunder)
 
         // Early segment: the envelope starts at 1.0 with noise*0.5 +
         // rumble*0.3, so both polarities must appear strongly.
