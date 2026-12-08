@@ -267,6 +267,30 @@ final class PadMapperTests: XCTestCase {
                        "padForNote[20] should be 6 after taking the vacated pad")
     }
 
+    func testReleaseEventsDoNotCountTowardAutoMap() {
+        // PLAN.md §7: "Releases: note-on velocity 0 → ignored". A release
+        // must not occupy one of the 16 distinct-note slots: 15 strikes plus
+        // a release leave the mapper unmapped, and the 16th strike completes
+        // it with the strikes' notes only.
+        let mapper = PadMapper()
+        for n in 1...15 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+        mapper.observe(PadEvent(note: 50, velocity: 0))
+        XCTAssertFalse(mapper.isMapped,
+                       "a velocity-0 release must not count toward the 16 distinct notes")
+        XCTAssertNil(mapper.note(PadEvent(note: 50, velocity: 127)))
+        mapper.observe(PadEvent(note: 16, velocity: 127))
+        XCTAssertTrue(mapper.isMapped)
+        // The 16 mapped notes are the strikes 1...16, not 1...15 + 50.
+        for n in 1...16 {
+            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - 1,
+                           "note \(n) should map to pad \(n - 1)")
+        }
+        XCTAssertNil(mapper.note(PadEvent(note: 50, velocity: 127)),
+                     "note 50 was only ever released, never struck")
+    }
+
     func testObservationsAfterMappingAreIgnoredForMapping() {
         let mapper = PadMapper()
         observeNotes(mapper, through: 16)

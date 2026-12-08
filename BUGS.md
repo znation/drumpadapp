@@ -30,4 +30,14 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Fixed
 
-_None yet._
+- PadMapper.observe counted velocity-0 release events toward the 16-distinct-notes auto-map (found by the coverage role 2026-12-08)
+  Symptom: a release (note-on velocity 0) observed before auto-map completed occupied one of the 16
+  distinct-note slots, so 15 strikes + 1 release completed the map with the released note bound to a
+  pad — contradicting PLAN.md §7 ("Releases: note-on velocity 0 → ignored") and the observe doc
+  comment ("collect distinct note numbers as they arrive" of struck notes).
+  Reproduce: observe notes 1...15 at velocity 127, then note 50 at velocity 0, then note 16 —
+  before the fix, note 50 mapped to pad 15 and note 16 stayed unmapped.
+  Fix: one-line `guard event.velocity > 0 else { return }` at the top of `observe`, plus
+  testReleaseEventsDoNotCountTowardAutoMap in PadMapperTests.swift.
+  **Validation gap:** none — the new unit test reproduces and confirms the fix directly.
+  — fixed 2026-12-08 by the coverage role

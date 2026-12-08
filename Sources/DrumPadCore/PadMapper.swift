@@ -52,6 +52,9 @@ final class PadMapper {
     /// for mapping.
     func observe(_ event: PadEvent) {
         guard !isMapped else { return }
+        // Releases (velocity 0) are ignored for mapping (PLAN.md §7): only
+        // struck notes occupy the 16 distinct-note slots.
+        guard event.velocity > 0 else { return }
         if !observedNotes.contains(event.note) {
             observedNotes.append(event.note)
         }
