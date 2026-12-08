@@ -238,6 +238,53 @@ final class PadMapperTests: XCTestCase {
         XCTAssertEqual(mapper.note(PadEvent(note: 2, velocity: 127)), 1)
     }
 
+    func testPadForNoteEmptyBeforeAutoMap() {
+        let mapper = PadMapper()
+        XCTAssertTrue(mapper.padForNote.isEmpty,
+                      "padForNote should be empty before any observations")
+        for n in 1...15 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+        XCTAssertTrue(mapper.padForNote.isEmpty,
+                      "padForNote should remain empty until auto-map completes")
+    }
+
+    func testPadForNoteAfterAutoMap() {
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+        XCTAssertEqual(mapper.padForNote.count, 16,
+                       "padForNote should have exactly 16 entries after auto-map")
+        for n in 1...16 {
+            XCTAssertEqual(mapper.padForNote[n], n - 1,
+                           "padForNote[\(n)] should be \(n - 1)")
+        }
+    }
+
+    func testPadForNoteReflectsRemap() throws {
+        let mapper = PadMapper()
+        // 15 notes observed — auto-map not complete, pads are free.
+        for n in 1...15 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+        // Bind note 7 to pad 6.
+        try mapper.remap(note: 7, toPad: 6)
+        XCTAssertEqual(mapper.padForNote[7], 6,
+                       "padForNote[7] should be 6 after remap")
+        // Move note 7 to pad 10.
+        try mapper.remap(note: 7, toPad: 10)
+        XCTAssertEqual(mapper.padForNote[7], 10,
+                       "padForNote[7] should be 10 after moving")
+        // The old binding is gone: padForNote no longer maps 7→6.
+        XCTAssertNotEqual(mapper.padForNote[7], 6,
+                          "padForNote[7] should not still be 6")
+        // And note 20 can now take pad 6.
+        try mapper.remap(note: 20, toPad: 6)
+        XCTAssertEqual(mapper.padForNote[20], 6,
+                       "padForNote[20] should be 6 after taking the vacated pad")
+    }
+
     func testObservationsAfterMappingAreIgnoredForMapping() {
         let mapper = PadMapper()
         for n in 1...16 {
