@@ -36,5 +36,7 @@ PLAN.md in this repo holds the detailed engineering plan (architecture, mileston
 ## Status
 
 <!-- tumwater:status:start -->
-_No status yet. The readme role keeps this section up to date._
+Planning stage: the repo holds the brief and the engineering plan ([PLAN.md](PLAN.md)) — no app code yet.
+
+Open work lives in [PLANS.md](PLANS.md), [BUGS.md](BUGS.md) and [QUESTIONS.md](QUESTIONS.md).
 <!-- tumwater:status:end -->
