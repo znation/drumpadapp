@@ -2,6 +2,14 @@ import XCTest
 @testable import DrumPadCore
 
 final class PadMapperTests: XCTestCase {
+    /// Observes notes `1...through` at full velocity, the standard way to
+    /// drive a mapper toward (or just short of) auto-map completion.
+    private func observeNotes(_ mapper: PadMapper, through: Int) {
+        for n in 1...through {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+    }
+
     func testAutoMapNotes1To16InAnyOrder() {
         let mapper = PadMapper()
         // A shuffled arrival order, not ascending.
@@ -31,9 +39,7 @@ final class PadMapperTests: XCTestCase {
 
     func testReleaseEventReturnsNilEvenWhenMapped() {
         let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 16)
         XCTAssertNil(mapper.note(PadEvent(note: 5, velocity: 0)))
         // A release for an unmapped note is also nil.
         XCTAssertNil(mapper.note(PadEvent(note: 99, velocity: 0)))
@@ -41,9 +47,7 @@ final class PadMapperTests: XCTestCase {
 
     func testNothingMappedBefore16DistinctNotes() {
         let mapper = PadMapper()
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         XCTAssertFalse(mapper.isMapped)
         for n in 1...15 {
             XCTAssertNil(mapper.note(PadEvent(note: n, velocity: 127)))
@@ -86,9 +90,7 @@ final class PadMapperTests: XCTestCase {
 
     func testNoteAcceptsVelocityAbove127() {
         let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 16)
         // note() guards on velocity > 0; any positive value should work.
         XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 200)), 4)
         XCTAssertEqual(mapper.note(PadEvent(note: 10, velocity: 128)), 9)
@@ -97,9 +99,7 @@ final class PadMapperTests: XCTestCase {
     func testRemapOverridesAutoMap() throws {
         let mapper = PadMapper()
         // Only 15 notes so far — auto-map has not completed, so pads are free.
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         // Manually bind note 5 to pad 3 and note 4 to pad 15.
         try mapper.remap(note: 5, toPad: 3)
         try mapper.remap(note: 4, toPad: 15)
@@ -123,9 +123,7 @@ final class PadMapperTests: XCTestCase {
     func testRemapSurvivesLaterObservations() throws {
         let mapper = PadMapper()
         // Only 10 notes so far — not mapped yet.
-        for n in 1...10 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 10)
         // Bind note 5 to pad 12. Pad 12 will be free during auto-map because
         // the 13th sorted note (13) would land there, but the manual binding
         // takes precedence.
@@ -154,9 +152,7 @@ final class PadMapperTests: XCTestCase {
 
     func testRemapThrowsWhenPadTakenByAnotherNote() throws {
         let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 16)
         // Pad 3 is bound to note 4 by auto-map.
         XCTAssertThrowsError(try mapper.remap(note: 5, toPad: 3))
         // Re-binding the same note to the same pad is fine.
@@ -168,9 +164,7 @@ final class PadMapperTests: XCTestCase {
         // Only 15 notes observed — auto-map has not completed, so pads are
         // free. (Moving a note to an auto-mapped pad after mapping is a
         // known bug, recorded in BUGS.md.)
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         // Bind note 7 to pad 6, then move it to pad 10.
         try mapper.remap(note: 7, toPad: 6)
         try mapper.remap(note: 7, toPad: 10)
@@ -187,9 +181,7 @@ final class PadMapperTests: XCTestCase {
     func testRemapMovesNoteTwiceUnbindsEachOldPad() throws {
         let mapper = PadMapper()
         // 15 notes observed; auto-map not complete, so pads are free.
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         // note 3: pad 2 → pad 8 → pad 12, one move at a time.
         try mapper.remap(note: 3, toPad: 2)
         try mapper.remap(note: 3, toPad: 8)
@@ -204,9 +196,7 @@ final class PadMapperTests: XCTestCase {
 
     func testPadTakenErrorCarriesExistingAndNewNote() throws {
         let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 16)
         // Pad 3 is bound to note 4 by auto-map; trying note 5 must fail
         // with the pad and both note numbers in the error payload.
         XCTAssertThrowsError(try mapper.remap(note: 5, toPad: 3)) { error in
@@ -223,9 +213,7 @@ final class PadMapperTests: XCTestCase {
     func testRemapBeforeAutoMapThenMovedAgain() throws {
         let mapper = PadMapper()
         // 15 notes observed; auto-map not complete.
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         // Bind note 5 to pad 1, then move it to pad 2 before auto-map.
         try mapper.remap(note: 5, toPad: 1)
         try mapper.remap(note: 5, toPad: 2)
@@ -242,18 +230,14 @@ final class PadMapperTests: XCTestCase {
         let mapper = PadMapper()
         XCTAssertTrue(mapper.padForNote.isEmpty,
                       "padForNote should be empty before any observations")
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         XCTAssertTrue(mapper.padForNote.isEmpty,
                       "padForNote should remain empty until auto-map completes")
     }
 
     func testPadForNoteAfterAutoMap() {
         let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 16)
         XCTAssertEqual(mapper.padForNote.count, 16,
                        "padForNote should have exactly 16 entries after auto-map")
         for n in 1...16 {
@@ -265,9 +249,7 @@ final class PadMapperTests: XCTestCase {
     func testPadForNoteReflectsRemap() throws {
         let mapper = PadMapper()
         // 15 notes observed — auto-map not complete, pads are free.
-        for n in 1...15 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 15)
         // Bind note 7 to pad 6.
         try mapper.remap(note: 7, toPad: 6)
         XCTAssertEqual(mapper.padForNote[7], 6,
@@ -287,9 +269,7 @@ final class PadMapperTests: XCTestCase {
 
     func testObservationsAfterMappingAreIgnoredForMapping() {
         let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotes(mapper, through: 16)
         mapper.observe(PadEvent(note: 200, velocity: 127))
         XCTAssertNil(mapper.note(PadEvent(note: 200, velocity: 127)))
         XCTAssertTrue(mapper.isMapped)
