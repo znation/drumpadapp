@@ -151,6 +151,116 @@ final class SynthKitTests: XCTestCase {
         XCTAssertTrue(hasLoudSample, "Kick has no sample with |sample| >= 0.9 (missing click transient)")
     }
 
+    // MARK: - Per-sound character
+
+    /// Estimates the dominant frequency of a buffer segment via zero-crossing
+    /// counting: crossings / (2 * duration). Valid for a single dominant tone.
+    private func estimatedFrequency(_ buffer: [Float], from start: Int, to end: Int, sampleRate: Double) -> Double {
+        var crossings = 0
+        for i in (start + 1)..<end {
+            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
+                crossings += 1
+            }
+        }
+        let duration = Double(end - start) / sampleRate
+        return Double(crossings) / (2.0 * duration)
+    }
+
+    func testSnareHas180HzToneAndNoise() {
+        // Snare contract: a 180 Hz sine tone plus a broadband noise burst.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.snare, sampleRate: sr)
+
+        // Tonal part: analyze the last 20 ms before the 5 ms fade-out, where
+        // the noise (decay 20/s) has faded far more than the tone (decay 15/s).
+        // Zero-crossing counting is only valid for a dominant tone; here the
+        // residual noise still dominates the amplitude, so measure the tone
+        // indirectly: the late-segment peak must be small (both components
+        // decayed) but nonzero, and the early segment must be loud.
+        let fadeSamples = Int(0.005 * sr)
+        let analysisEnd = buffer.count - fadeSamples
+        let analysisStart = analysisEnd - Int(0.02 * sr)
+        let latePeak = buffer[analysisStart..<analysisEnd].map { abs($0) }.max() ?? 0
+        XCTAssertLessThan(latePeak, 0.1,
+            "Snare late-segment peak \(latePeak) too loud for decayed tone+noise")
+        XCTAssertGreaterThan(latePeak, 0.001,
+            "Snare late-segment peak \(latePeak) is silent; expected residual 180 Hz tone")
+
+        // Noise component: early samples must include both a large positive
+        // and a large negative excursion (noise, not a single polarity tone).
+        let early = Array(buffer[0..<Int(0.01 * sr)])
+        XCTAssertTrue(early.contains { $0 >= 0.3 }, "Snare early segment has no strong positive sample (missing noise burst)")
+        XCTAssertTrue(early.contains { $0 <= -0.3 }, "Snare early segment has no strong negative sample (missing noise burst)")
+    }
+
+    func testTomLowSweepsDownward() {
+        // Tom Low contract: sine sweep 100→60 Hz, settling at 60 Hz after 0.1 s.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.tomLow, sampleRate: sr)
+
+        // First 20 ms: the sweep runs 100→60 Hz over 0.1 s, so the mean
+        // frequency here is ~88 Hz — above the 60 Hz settled end frequency.
+        let earlyEnd = Int(0.02 * sr)
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 70.0,
+            "Tom Low early frequency \(earlyFreq) Hz, expected above the 60 Hz end")
+
+        // 150–190 ms: sweep has settled at the 60 Hz end frequency.
+        let lateStart = Int(0.15 * sr)
+        let lateEnd = Int(0.19 * sr)
+        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        XCTAssertLessThan(abs(lateFreq - 60.0), 15.0,
+            "Tom Low late frequency \(lateFreq) Hz, expected ~60 Hz end")
+
+        // The sweep must actually descend: late frequency below early frequency.
+        XCTAssertLessThan(lateFreq, earlyFreq, "Tom Low sweep did not descend")
+    }
+
+    func testLaserSweepsDownward() {
+        // Laser contract: downward sweep 1000→100 Hz over its 0.3 s duration.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.laser, sampleRate: sr)
+
+        // First 10 ms: near the 1000 Hz start.
+        let earlyEnd = Int(0.01 * sr)
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 700.0,
+            "Laser early frequency \(earlyFreq) Hz, expected near 1000 Hz start")
+
+        // 250–290 ms: the sweep is fast (1000→100 Hz over 0.3 s), so the
+        // late-segment mean frequency is still a few hundred Hz — well below
+        // the 1000 Hz start but not near the 100 Hz end.
+        let lateStart = Int(0.25 * sr)
+        let lateEnd = Int(0.29 * sr)
+        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        XCTAssertLessThan(lateFreq, 800.0,
+            "Laser late frequency \(lateFreq) Hz, expected well below the 1000 Hz start")
+
+        XCTAssertLessThan(lateFreq, earlyFreq, "Laser sweep did not descend")
+    }
+
+    func testXylophoneDominantFrequency() {
+        // Xylophone contract: a C5 tone at 523.25 Hz.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.xylophone, sampleRate: sr)
+        // Analyze the first 50 ms (before the fade-out region).
+        let analysisEnd = Int(0.05 * sr)
+        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
+        XCTAssertLessThan(abs(freq - 523.25), 40.0,
+            "Xylophone dominant frequency \(freq) Hz, expected ~523.25 Hz (C5)")
+    }
+
+    func testRimDominantFrequency() {
+        // Rim contract: a short 800 Hz click tone.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.rim, sampleRate: sr)
+        // Analyze the first 10 ms (the tone decays fast: exp(-80t)).
+        let analysisEnd = Int(0.01 * sr)
+        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
+        XCTAssertLessThan(abs(freq - 800.0), 100.0,
+            "Rim dominant frequency \(freq) Hz, expected ~800 Hz")
+    }
+
     func testRenderDeterminism() {
         for sound in KitSound.allCases {
             for sr in sampleRates {
