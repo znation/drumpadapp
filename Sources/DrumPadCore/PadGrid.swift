@@ -46,14 +46,6 @@ enum PadGridError: Error {
     case indexOutOfRange(Int)
 }
 
-// MARK: - PadFlashState
-
-/// One pad's flash feedback state.
-struct PadFlashState {
-    let padIndex: Int
-    let isFlashing: Bool
-}
-
 // MARK: - GridSessionState
 
 /// The grid's flash state — pure value semantics, no SwiftUI.
