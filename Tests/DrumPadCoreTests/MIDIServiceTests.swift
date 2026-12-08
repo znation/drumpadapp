@@ -75,14 +75,17 @@ final class MIDIServiceTests: XCTestCase {
     }
 
     func testSelectQualifiesOnDistinctNotesNotDuplicates() {
-        // 20 entries but only 15 distinct notes: does not qualify.
+        // A has 20 entries but only 15 distinct notes: does not qualify.
+        // B has 3 distinct notes: does not qualify. Since neither qualifies,
+        // the merged fallback must return BOTH — a raw-count implementation
+        // would wrongly qualify A (20 >= 16) and return only A.
         let dupes = MIDIConnection(
             endpoint: MIDIEndpointInfo(id: "A", name: "Port A", isSource: true),
             notes: Array(1...15) + [1, 2, 3, 4, 5]
         )
-        let selected = PortSelector.select(from: [dupes])
-        XCTAssertEqual(selected.map(\.endpoint.id), ["A"],
-                       "merged fallback returns the single connection")
+        let selected = PortSelector.select(from: [dupes, connection(id: "B", noteCount: 3)])
+        XCTAssertEqual(selected.map(\.endpoint.id), ["A", "B"],
+                       "neither connection qualifies, so the merged fallback returns both")
     }
 
     // MARK: - MIDIFilter

@@ -55,7 +55,7 @@ enum PortSelector {
     /// connections when none qualify (merged fallback). Empty input
     /// returns empty.
     static func select(from connections: [MIDIConnection]) -> [MIDIConnection] {
-        let qualifying = connections.filter { $0.notes.count >= PadMapper.padCount }
+        let qualifying = connections.filter { Set($0.notes).count >= PadMapper.padCount }
         return qualifying.isEmpty ? connections : qualifying
     }
 }
