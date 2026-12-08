@@ -168,6 +168,28 @@ private func finish(_ buffer: [Float], sampleRate: Double) -> [Float] {
     return buffer
 }
 
+/// Renders a seeded noise burst with an exponential decay envelope:
+/// `noise * exp(-t * decayRate) * amplitude` per sample. Used by the noise-based
+/// kit sounds (snare's noise layer, closed/open hats, shaker).
+private func renderNoise(
+    sampleRate: Double,
+    duration: Double,
+    decayRate: Double,
+    amplitude: Double,
+    seed: UInt64
+) -> [Float] {
+    let count = Int(duration * sampleRate)
+    var buffer = [Float](repeating: 0, count: count)
+    var rng = SplitMix64(seed: seed)
+    for i in 0..<count {
+        let t = Double(i) / sampleRate
+        let noise = rng.nextSigned()
+        let decay = exp(-t * decayRate)
+        buffer[i] = Float(noise * decay * amplitude)
+    }
+    return buffer
+}
+
 /// Renders a constant-frequency sine tone with an exponential decay envelope.
 /// Used by the pure-tone kit sounds (rim, xylophone, toy piano) and the snare's tone layer.
 private func renderTone(
@@ -263,16 +285,10 @@ private func renderKick(sampleRate: Double) -> [Float] {
 
 private func renderSnare(sampleRate: Double) -> [Float] {
     let count = Int(0.2 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-    var rng = SplitMix64(seed: 23456)
-
-    // Noise burst
-    for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let noise = rng.nextSigned()
-        let decay = exp(-t * 20.0)
-        buffer[i] = Float(noise * decay * 0.7)
-    }
+    var buffer = renderNoise(
+        sampleRate: sampleRate, duration: 0.2,
+        decayRate: 20.0, amplitude: 0.7, seed: 23456
+    )
 
     // 180 Hz tone
     let tone = renderTone(
@@ -288,37 +304,25 @@ private func renderSnare(sampleRate: Double) -> [Float] {
 }
 
 private func renderClosedHat(sampleRate: Double) -> [Float] {
-    let count = Int(0.05 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-    var rng = SplitMix64(seed: 34567)
-
     // High-passed noise (simulated with fast decay)
-    for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let noise = rng.nextSigned()
-        let decay = exp(-t * 60.0)
-        buffer[i] = Float(noise * decay * 0.8)
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
+    return finish(
+        renderNoise(
+            sampleRate: sampleRate, duration: 0.05,
+            decayRate: 60.0, amplitude: 0.8, seed: 34567
+        ),
+        sampleRate: sampleRate
+    )
 }
 
 private func renderOpenHat(sampleRate: Double) -> [Float] {
-    let count = Int(0.6 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-    var rng = SplitMix64(seed: 45678)
-
     // Longer noise burst with slower decay
-    for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let noise = rng.nextSigned()
-        let decay = exp(-t * 5.0)
-        buffer[i] = Float(noise * decay * 0.7)
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
+    return finish(
+        renderNoise(
+            sampleRate: sampleRate, duration: 0.6,
+            decayRate: 5.0, amplitude: 0.7, seed: 45678
+        ),
+        sampleRate: sampleRate
+    )
 }
 
 private func renderClap(sampleRate: Double) -> [Float] {
@@ -415,20 +419,14 @@ private func renderLaser(sampleRate: Double) -> [Float] {
 }
 
 private func renderShaker(sampleRate: Double) -> [Float] {
-    let count = Int(0.1 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-    var rng = SplitMix64(seed: 67890)
-
     // Short noise burst
-    for i in 0..<count {
-        let t = Double(i) / sampleRate
-        let noise = rng.nextSigned()
-        let decay = exp(-t * 30.0)
-        buffer[i] = Float(noise * decay * 0.7)
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
+    return finish(
+        renderNoise(
+            sampleRate: sampleRate, duration: 0.1,
+            decayRate: 30.0, amplitude: 0.7, seed: 67890
+        ),
+        sampleRate: sampleRate
+    )
 }
 
 private func renderToyPiano(sampleRate: Double) -> [Float] {
