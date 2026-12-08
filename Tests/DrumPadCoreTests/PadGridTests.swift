@@ -102,4 +102,22 @@ final class PadGridTests: XCTestCase {
     func testDecodeMalformedDataReturnsNil() {
         XCTAssertNil(RemapPersistence.decode(Data("not json".utf8)))
     }
+
+    func testEncodeDecodeEmptyBindingsRoundTrip() throws {
+        let data = try RemapPersistence.encode(bindings: [:])
+        let decoded = RemapPersistence.decode(data)
+        XCTAssertEqual(decoded, [:])
+    }
+
+    func testDecodeWrongJSONShapeReturnsNil() {
+        // Valid JSON but wrong shape: array instead of object
+        XCTAssertNil(RemapPersistence.decode(Data("[1,2,3]".utf8)))
+        // Valid JSON but wrong shape: string instead of object
+        XCTAssertNil(RemapPersistence.decode(Data("\"hello\"".utf8)))
+    }
+
+    func testPadIndexNegativeRowReturnsNil() {
+        XCTAssertNil(PadLayout.padIndex(row: -1, column: 0))
+        XCTAssertNil(PadLayout.padIndex(row: 0, column: -1))
+    }
 }
