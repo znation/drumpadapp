@@ -159,6 +159,15 @@ private func applyFadeOut(_ buffer: inout [Float], sampleRate: Double) {
 
 // MARK: - Shared render helpers
 
+/// Applies the fade-out to a finished buffer and returns it.
+/// Used by kit sounds that are a single tone/sweep layer (no extra transient
+/// or mixing), so the fade is the only post-processing step.
+private func finish(_ buffer: [Float], sampleRate: Double) -> [Float] {
+    var buffer = buffer
+    applyFadeOut(&buffer, sampleRate: sampleRate)
+    return buffer
+}
+
 /// Renders a constant-frequency sine tone with an exponential decay envelope.
 /// Used by the pure-tone kit sounds (rim, xylophone, toy piano) and the snare's tone layer.
 private func renderTone(
@@ -340,105 +349,69 @@ private func renderClap(sampleRate: Double) -> [Float] {
 }
 
 private func renderTomLow(sampleRate: Double) -> [Float] {
-    let count = Int(0.3 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Sine sweep 100→60 Hz
-    let swept = renderSweep(
-        sampleRate: sampleRate, duration: 0.3,
-        startFreq: 100.0, endFreq: 60.0, sweepDuration: 0.1, decayRate: 10.0
+    return finish(
+        renderSweep(
+            sampleRate: sampleRate, duration: 0.3,
+            startFreq: 100.0, endFreq: 60.0, sweepDuration: 0.1, decayRate: 10.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = swept[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderTomHigh(sampleRate: Double) -> [Float] {
-    let count = Int(0.25 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Sine sweep 200→120 Hz
-    let swept = renderSweep(
-        sampleRate: sampleRate, duration: 0.25,
-        startFreq: 200.0, endFreq: 120.0, sweepDuration: 0.08, decayRate: 12.0
+    return finish(
+        renderSweep(
+            sampleRate: sampleRate, duration: 0.25,
+            startFreq: 200.0, endFreq: 120.0, sweepDuration: 0.08, decayRate: 12.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = swept[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderRim(sampleRate: Double) -> [Float] {
-    let count = Int(0.05 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Short click with high-frequency tone
-    let tone = renderTone(
-        sampleRate: sampleRate, duration: 0.05,
-        frequency: 800.0, decayRate: 80.0, amplitude: 0.9
+    return finish(
+        renderTone(
+            sampleRate: sampleRate, duration: 0.05,
+            frequency: 800.0, decayRate: 80.0, amplitude: 0.9
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = tone[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderXylophone(sampleRate: Double) -> [Float] {
-    let count = Int(0.5 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Pentatonic note (C5 = 523.25 Hz)
-    let tone = renderTone(
-        sampleRate: sampleRate, duration: 0.5,
-        frequency: 523.25, decayRate: 6.0
+    return finish(
+        renderTone(
+            sampleRate: sampleRate, duration: 0.5,
+            frequency: 523.25, decayRate: 6.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = tone[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderBubblePop(sampleRate: Double) -> [Float] {
-    let count = Int(0.15 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Fast upward sweep
-    let swept = renderSweep(
-        sampleRate: sampleRate, duration: 0.15,
-        startFreq: 200.0, endFreq: 800.0, sweepDuration: 0.15, decayRate: 20.0
+    return finish(
+        renderSweep(
+            sampleRate: sampleRate, duration: 0.15,
+            startFreq: 200.0, endFreq: 800.0, sweepDuration: 0.15, decayRate: 20.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = swept[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderLaser(sampleRate: Double) -> [Float] {
-    let count = Int(0.3 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Downward sweep 1000→100 Hz
-    let swept = renderSweep(
-        sampleRate: sampleRate, duration: 0.3,
-        startFreq: 1000.0, endFreq: 100.0, sweepDuration: 0.3, decayRate: 8.0
+    return finish(
+        renderSweep(
+            sampleRate: sampleRate, duration: 0.3,
+            startFreq: 1000.0, endFreq: 100.0, sweepDuration: 0.3, decayRate: 8.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = swept[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderShaker(sampleRate: Double) -> [Float] {
@@ -459,20 +432,14 @@ private func renderShaker(sampleRate: Double) -> [Float] {
 }
 
 private func renderToyPiano(sampleRate: Double) -> [Float] {
-    let count = Int(0.6 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Simple tone (A4 = 440 Hz)
-    let tone = renderTone(
-        sampleRate: sampleRate, duration: 0.6,
-        frequency: 440.0, decayRate: 4.0
+    return finish(
+        renderTone(
+            sampleRate: sampleRate, duration: 0.6,
+            frequency: 440.0, decayRate: 4.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = tone[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
 
 private func renderMarimba(sampleRate: Double) -> [Float] {
@@ -514,18 +481,12 @@ private func renderThunder(sampleRate: Double) -> [Float] {
 }
 
 private func renderAnimalBlip(sampleRate: Double) -> [Float] {
-    let count = Int(0.2 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
-
     // Quick upward blip
-    let swept = renderSweep(
-        sampleRate: sampleRate, duration: 0.2,
-        startFreq: 400.0, endFreq: 1200.0, sweepDuration: 0.2, decayRate: 15.0
+    return finish(
+        renderSweep(
+            sampleRate: sampleRate, duration: 0.2,
+            startFreq: 400.0, endFreq: 1200.0, sweepDuration: 0.2, decayRate: 15.0
+        ),
+        sampleRate: sampleRate
     )
-    for i in 0..<count {
-        buffer[i] = swept[i]
-    }
-
-    applyFadeOut(&buffer, sampleRate: sampleRate)
-    return buffer
 }
