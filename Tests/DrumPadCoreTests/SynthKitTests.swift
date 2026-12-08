@@ -220,6 +220,33 @@ final class SynthKitTests: XCTestCase {
         XCTAssertTrue(segment.contains { $0 <= -threshold }, "\(message): no strong negative sample")
     }
 
+    /// Estimates the dominant frequency of a segment via a coarse DFT peak
+    /// search. Unlike zero-crossing counting, this stays valid when broadband
+    /// noise shares the segment: noise spreads its energy across the spectrum
+    /// while a tone concentrates it in a single bin.
+    private func dominantFrequency(_ buffer: [Float], from start: Int, to end: Int,
+                                   sampleRate: Double, low: Double, high: Double) -> Double {
+        var bestMag = -1.0
+        var bestFreq = low
+        var freq = low
+        while freq <= high {
+            var re = 0.0
+            var im = 0.0
+            for i in start..<end {
+                let angle = 2.0 * .pi * freq * Double(i) / sampleRate
+                re += Double(buffer[i]) * cos(angle)
+                im += Double(buffer[i]) * sin(angle)
+            }
+            let mag = (re * re + im * im).squareRoot()
+            if mag > bestMag {
+                bestMag = mag
+                bestFreq = freq
+            }
+            freq += 0.5
+        }
+        return bestFreq
+    }
+
     func testSnareHas180HzToneAndNoise() {
         // Snare contract: a 180 Hz sine tone plus a broadband noise burst.
         let sr = 48000.0
@@ -227,10 +254,10 @@ final class SynthKitTests: XCTestCase {
 
         // Tonal part: analyze the last 20 ms before the 5 ms fade-out, where
         // the noise (decay 20/s) has faded far more than the tone (decay 15/s).
-        // Zero-crossing counting is only valid for a dominant tone; here the
-        // residual noise still dominates the amplitude, so measure the tone
-        // indirectly: the late-segment peak must be small (both components
-        // decayed) but nonzero, and the early segment must be loud.
+        // Residual noise still dominates the amplitude there, so zero-crossing
+        // counting cannot isolate the tone; a DFT peak search can, because the
+        // tone concentrates spectral energy in one bin while noise spreads
+        // its energy across the spectrum.
         let fadeSamples = Int(0.005 * sr)
         let analysisEnd = buffer.count - fadeSamples
         let analysisStart = analysisEnd - Int(0.02 * sr)
@@ -239,6 +266,14 @@ final class SynthKitTests: XCTestCase {
             "Snare late-segment peak \(latePeak) too loud for decayed tone+noise")
         XCTAssertGreaterThan(latePeak, 0.001,
             "Snare late-segment peak \(latePeak) is silent; expected residual 180 Hz tone")
+
+        // The residual tone must actually be the 180 Hz one: a swapped tone
+        // frequency (e.g. 120 or 360 Hz) leaves the envelope checks above
+        // unchanged, so measure the spectrum directly.
+        let lateFreq = dominantFrequency(buffer, from: analysisStart, to: analysisEnd,
+                                         sampleRate: sr, low: 100, high: 400)
+        XCTAssertLessThan(abs(lateFreq - 180.0), 20.0,
+            "Snare late-segment dominant frequency \(lateFreq) Hz, expected ~180 Hz tone")
 
         // Noise component: early samples must include both a large positive
         // and a large negative excursion (noise, not a single polarity tone).
