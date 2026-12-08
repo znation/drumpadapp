@@ -8,7 +8,21 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
-_None yet._
+- PadMapper.remap cannot move a note to a pad already bound by auto-map (found by the coverage role 2026-12-08)
+  Symptom: after auto-map completes, `remap(note:toPad:)` throws `padTaken` for every pad whose
+  auto-mapped note differs from the note being moved, so a manual remap can only ever target a pad
+  that is already free — which after auto-map is never. The documented "manual remap as backup"
+  (README brief; PLAN.md M3) is unreachable once auto-map has run.
+  Reproduce: observe notes 1...16 (auto-map done), then `try mapper.remap(note: 7, toPad: 10)` —
+  throws `padTaken(pad: 10, existingNote: 11, newNote: 7)` even though note 7 is being moved, not
+  added.
+  Suspected cause: `PadMapper.remap` checks `noteForPad[pad]` before unbinding the note's old pad,
+  and nothing ever releases the destination pad's existing binding; the doc comment says "the caller
+  resolves conflicts" but no caller-side API exists to free a pad.
+  Fix direction (bugfix role's call): either let `remap` displace the destination pad's existing
+  note (leaving it unmapped) or add an explicit unbind API; either way the moved note's old pad
+  must be freed (the unbind path exists but is untested — see the coverage tests added 2026-12-08,
+  which currently document the throwing behavior only pre-auto-map).
 
 ## Fixed
 
