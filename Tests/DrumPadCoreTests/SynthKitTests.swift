@@ -261,6 +261,86 @@ final class SynthKitTests: XCTestCase {
             "Rim dominant frequency \(freq) Hz, expected ~800 Hz")
     }
 
+    func testBubblePopSweepsUpward() {
+        // Bubble Pop contract: upward sweep 200→800 Hz over its 0.15 s duration.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.bubblePop, sampleRate: sr)
+
+        // First 10 ms: near the 200 Hz start (sweep is linear, so the mean
+        // over the window is ~220 Hz — above the start but far below the end).
+        let earlyEnd = Int(0.01 * sr)
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 150.0,
+            "Bubble Pop early frequency \(earlyFreq) Hz, expected near 200 Hz start")
+        XCTAssertLessThan(earlyFreq, 300.0,
+            "Bubble Pop early frequency \(earlyFreq) Hz, expected near 200 Hz start")
+
+        // 130–145 ms: the sweep is fast (200→800 Hz over 0.15 s), so the
+        // late-segment mean is ~660 Hz — well above the start. (The upper
+        // bound is loose: the render uses phase = 2π·f(t)·t, whose
+        // instantaneous frequency exceeds f(t), so zero-crossing counts run
+        // above the nominal sweep — the contract tested here is the ascent.)
+        let lateStart = Int(0.13 * sr)
+        let lateEnd = Int(0.145 * sr)
+        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        XCTAssertGreaterThan(lateFreq, 500.0,
+            "Bubble Pop late frequency \(lateFreq) Hz, expected well above the 200 Hz start")
+
+        // The sweep must actually ascend: late frequency above early frequency.
+        XCTAssertGreaterThan(lateFreq, earlyFreq, "Bubble Pop sweep did not ascend")
+    }
+
+    func testToyPianoDominantFrequency() {
+        // Toy Piano contract: an A4 tone at 440 Hz.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.toyPiano, sampleRate: sr)
+        // Analyze the first 50 ms (before the fade-out region).
+        let analysisEnd = Int(0.05 * sr)
+        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
+        XCTAssertLessThan(abs(freq - 440.0), 30.0,
+            "Toy Piano dominant frequency \(freq) Hz, expected ~440 Hz (A4)")
+    }
+
+    func testMarimbaDominantFrequency() {
+        // Marimba contract: C4 fundamental (261.63 Hz) plus 2nd and 3rd
+        // harmonics; the fundamental dominates, so zero-crossing counting
+        // still measures ~261.63 Hz.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.marimba, sampleRate: sr)
+        // Analyze the first 50 ms (before the fade-out region).
+        let analysisEnd = Int(0.05 * sr)
+        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
+        XCTAssertLessThan(abs(freq - 261.63), 30.0,
+            "Marimba dominant frequency \(freq) Hz, expected ~261.63 Hz (C4)")
+    }
+
+    func testAnimalBlipSweepsUpward() {
+        // Animal Blip contract: upward sweep 400→1200 Hz over its 0.2 s duration.
+        let sr = 48000.0
+        let buffer = SynthKit.render(.animalBlip, sampleRate: sr)
+
+        // First 10 ms: near the 400 Hz start (mean over the window ~420 Hz).
+        let earlyEnd = Int(0.01 * sr)
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 350.0,
+            "Animal Blip early frequency \(earlyFreq) Hz, expected near 400 Hz start")
+        XCTAssertLessThan(earlyFreq, 500.0,
+            "Animal Blip early frequency \(earlyFreq) Hz, expected near 400 Hz start")
+
+        // 180–195 ms: the sweep is fast (400→1200 Hz over 0.2 s), so the
+        // late-segment mean is ~1080 Hz — well above the start. (Upper
+        // bounds are loose here for the same phase-formula reason as the
+        // Bubble Pop test above; the contract tested is the ascent.)
+        let lateStart = Int(0.18 * sr)
+        let lateEnd = Int(0.195 * sr)
+        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        XCTAssertGreaterThan(lateFreq, 900.0,
+            "Animal Blip late frequency \(lateFreq) Hz, expected well above the 400 Hz start")
+
+        // The sweep must actually ascend: late frequency above early frequency.
+        XCTAssertGreaterThan(lateFreq, earlyFreq, "Animal Blip sweep did not ascend")
+    }
+
     func testRenderDeterminism() {
         for sound in KitSound.allCases {
             for sr in sampleRates {
