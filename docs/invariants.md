@@ -338,7 +338,10 @@ commit when a merge changes a guarantee.
   kit, sample rate outside `VoicePool.minSampleRate`…`maxSampleRate`) instead
   of trapping, and `DrumPadApp`'s `AppStateLaunch` factory renders a plain
   text error view on failure. Pinned by `testInitThrowsOnOutOfRangeSampleRate`
-  (Tests/DrumPadAppTests/AppStateTests.swift).
+  (Tests/DrumPadAppTests/AppStateTests.swift) and the factory's failure-capture
+  tests `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
+  `testLaunchCapturesInvalidKitAsFailure`
+  (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 - `feed(note:velocity:)` registers the stand-in endpoint via
   `endpointAppeared` before routing the event, so discovery feeds return nil
   while a mapped strike returns the outcome; `tickFlashExpiry()` advances the
