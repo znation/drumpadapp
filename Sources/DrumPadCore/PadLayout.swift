@@ -5,49 +5,57 @@ import Foundation
 // MARK: - PadSlot
 
 /// Grid position of a pad index (0–15) in reading order (top-left = index 0).
-struct PadSlot {
-    let index: Int
-    let row: Int
-    let column: Int
+public struct PadSlot {
+    public let index: Int
+    public let row: Int
+    public let column: Int
+
+    public init(index: Int, row: Int, column: Int) {
+        self.index = index
+        self.row = row
+        self.column = column
+    }
 }
 
 // MARK: - PadLayout
 
-/// Pure geometry and ordering for a 4×4 pad grid.
-enum PadLayout {
-    static let rows = 4
-    static let columns = 4
+/// Pure geometry and ordering for a 4×4 pad grid. Public so the app target
+/// (grid view, voice preload loop) derives its shape from these constants
+/// instead of fresh literals.
+public enum PadLayout {
+    public static let rows = 4
+    public static let columns = 4
 
     /// The grid's valid pad-index range, 0..<16 — the single definition every
     /// pad-index check in the core derives from.
-    static let padRange: CountableRange<Int> = 0..<(rows * columns)
+    public static let padRange: CountableRange<Int> = 0..<(rows * columns)
 
     /// Whether `index` is a valid pad index (0–15): the shared predicate the
     /// pad-index guards use to reject out-of-range pads (throwing, returning
     /// nil, or ignoring them per each API's contract). `GridSessionState.flash`
     /// enforces the same range through `padGuard`, an alias of `padRange`.
-    static func isValid(_ index: Int) -> Bool {
+    public static func isValid(_ index: Int) -> Bool {
         padRange.contains(index)
     }
 
     /// Returns the grid slot for a pad index (0–15) in reading order.
     /// - Throws if `index` is outside 0–15.
-    static func slot(forPad index: Int) throws -> PadSlot {
+    public static func slot(forPad index: Int) throws -> PadSlot {
         guard Self.isValid(index) else {
             throw PadGridError.indexOutOfRange(index)
         }
-        return PadSlot(index: index, row: index / 4, column: index % 4)
+        return PadSlot(index: index, row: index / columns, column: index % columns)
     }
 
     /// Inverse of `slot(forPad:)`: returns the pad index for a row/column pair.
     /// Returns nil if row or column is outside 0–3.
-    static func padIndex(row: Int, column: Int) -> Int? {
-        guard (0..<4).contains(row), (0..<4).contains(column) else { return nil }
-        return row * 4 + column
+    public static func padIndex(row: Int, column: Int) -> Int? {
+        guard (0..<rows).contains(row), (0..<columns).contains(column) else { return nil }
+        return row * columns + column
     }
 
     /// Returns pad indices in reading order: [0, 1, 2, …, 15].
-    static func readingOrder() -> [Int] {
+    public static func readingOrder() -> [Int] {
         Array(padRange)
     }
 }

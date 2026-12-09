@@ -36,6 +36,16 @@ final class AppStateTests: XCTestCase {
         }
     }
 
+    /// The app target derives the grid's shape from `PadLayout`'s constants
+    /// (the single definition), not fresh literals — pin that the definitions
+    /// are visible to the app module and hold the 16-pad 4×4 contract.
+    func testGridShapeComesFromPadLayoutSingleDefinition() {
+        XCTAssertEqual(PadLayout.readingOrder(), Array(0..<16))
+        XCTAssertEqual(PadLayout.rows, 4)
+        XCTAssertEqual(PadLayout.columns, 4)
+        XCTAssertEqual(PadLayout.padIndex(row: 3, column: 3), 15)
+    }
+
     func testFreshStateReportsDisconnectedAndNotMapped() throws {
         let state = try makeState(clock: Clock())
         XCTAssertFalse(state.isMapped)

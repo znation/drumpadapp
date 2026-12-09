@@ -58,7 +58,7 @@ final class AppState: ObservableObject {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now)
         do {
             var buffers = [Int: [Float]]()
-            for pad in 0..<16 {
+            for pad in PadLayout.padRange {
                 if let buffer = state.session.voiceBuffer(forPad: pad) {
                     buffers[pad] = buffer
                 }

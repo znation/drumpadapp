@@ -13,7 +13,9 @@ struct RootView: View {
     /// on the status text reveals it — tap gestures on pads never reach it.
     @State private var showingVolume = false
 
-    private let columns = Array(repeating: GridItem(.flexible()), count: 4)
+    // The grid's shape comes from `PadLayout` — the single definition of the
+    // 4×4 geometry — not a fresh literal here.
+    private let columns = Array(repeating: GridItem(.flexible()), count: PadLayout.columns)
 
     var body: some View {
         VStack(spacing: 24) {
@@ -42,7 +44,7 @@ struct RootView: View {
                 }
             }
             LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(0..<16, id: \.self) { index in
+                ForEach(PadLayout.readingOrder(), id: \.self) { index in
                     RoundedRectangle(cornerRadius: 12)
                         .fill(appState.flashingPads.contains(index) ? Color.accentColor : Color.gray.opacity(0.25))
                         .aspectRatio(1, contentMode: .fit)
