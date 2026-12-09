@@ -117,6 +117,37 @@ final class MIDILinkTests: XCTestCase {
         XCTAssertTrue(state.flashingPads.contains(15))
     }
 
+    func testDeliverWalksVariableLengthPacketsInOrder() async throws {
+        let state = try makeState()
+        let link = MIDILink(appState: state)
+        // A genuine TWO-packet list: MIDIPacketListAdd starts a new packet for
+        // data following a sysex terminator, and CoreMIDI packs packets
+        // variable-length — the next packet begins at &data[length] rounded up
+        // to 4 bytes, NOT at a fixed MIDIPacket stride (MIDIServices.h: packets
+        // "may not be accessed as an array, since they are variable-length").
+        // deliver must walk the list with that MIDIPacketNext rule; fixed-stride
+        // indexing reads the second packet from the wrong offset, so the stream
+        // loses notes 9...16 and discovery never completes. The stray 0xF7
+        // produces no PadEvent (the parser ignores a terminator with no open
+        // sysex), so the 16 note-ons still form one discovery stream.
+        let buffer = makePacketList([noteOnBytes(Array(1...8)), [0xF7], noteOnBytes(Array(9...16))])
+        defer { buffer.deallocate() }
+        XCTAssertEqual(
+            buffer.assumingMemoryBound(to: MIDIPacketList.self).pointee.numPackets, 2,
+            "precondition: CoreMIDI must build a two-packet list for this test to mean anything")
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitStatus(state)
+        // All 16 distinct notes arrived across both packets, so auto-map completed.
+        XCTAssertTrue(state.isMapped)
+        // note 16 lives in the SECOND packet: it maps to pad 15, and striking
+        // it after mapping flashes that pad.
+        let strike = makePacketList([noteOnBytes([16])])
+        defer { strike.deallocate() }
+        link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitFlash(state)
+        XCTAssertTrue(state.flashingPads.contains(15))
+    }
+
     func testDeliverEmptyPacketListReachesNoSeam() async throws {
         let state = try makeState()
         let link = MIDILink(appState: state)

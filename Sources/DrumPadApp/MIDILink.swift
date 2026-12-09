@@ -91,22 +91,35 @@ final class MIDILink {
         var bytes: [UInt8] = []
         let packetCount = Int(packetList.pointee.numPackets)
         if packetCount > 0 {
-            // MIDIPacketList = { numPackets: UInt32, packets: MIDIPacket[] };
-            // packets begin 4 bytes in.
-            let packets = UnsafeRawPointer(packetList)
+            // MIDIPacketList packets are variable-length, NOT a fixed-stride
+            // array: each packet occupies only its header plus `length` data
+            // bytes, and the next packet begins at &data[length] rounded up to
+            // a 4-byte boundary (CoreMIDI's MIDIPacketNext rule, MIDIServices.h:
+            // packets "may not be accessed as an array, since they are
+            // variable-length"). Indexing with `index * MemoryLayout<MIDIPacket>.stride`
+            // reads every packet after the first from the wrong offset, so walk
+            // the list the way CoreMIDI documents.
+            let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
+            var packet = UnsafeRawPointer(packetList)
                 .advanced(by: MemoryLayout<UInt32>.size)
                 .assumingMemoryBound(to: MIDIPacket.self)
             for index in 0..<packetCount {
-                let packet = packets[index]
-                let length = Int(packet.length)
-                guard length > 0 else { continue }
-                // MIDIPacket = { timeStamp: UInt32, length: UInt16, data: Byte[] };
-                // data begins 6 bytes in (offset of `length` + its size).
-                let dataPtr = UnsafeRawPointer(packetList)
-                    .advanced(by: MemoryLayout<UInt32>.size + index * MemoryLayout<MIDIPacket>.stride
-                        + MemoryLayout<MIDIPacket>.offset(of: \.length)! + MemoryLayout<UInt16>.size)
-                    .assumingMemoryBound(to: UInt8.self)
-                bytes.append(contentsOf: UnsafeBufferPointer(start: dataPtr, count: length))
+                let length = Int(packet.pointee.length)
+                if length > 0 {
+                    // MIDIPacket = { timeStamp: UInt64, length: UInt16, data: Byte[] };
+                    // data begins at `dataOffset` into the packet.
+                    let dataPtr = UnsafeRawPointer(packet)
+                        .advanced(by: dataOffset)
+                        .assumingMemoryBound(to: UInt8.self)
+                    bytes.append(contentsOf: UnsafeBufferPointer(start: dataPtr, count: length))
+                }
+                // Advance to the next packet: &data[length], 4-byte aligned.
+                // (Skip the advance after the final packet — there is no
+                // next packet to bind.)
+                guard index < packetCount - 1 else { break }
+                let next = (Int(bitPattern: packet) + dataOffset + length + 3) & ~3
+                packet = UnsafeRawPointer(bitPattern: next)!
+                    .assumingMemoryBound(to: MIDIPacket.self)
             }
         }
         guard !bytes.isEmpty else { return }

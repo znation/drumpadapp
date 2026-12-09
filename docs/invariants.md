@@ -556,9 +556,14 @@ commit when a merge changes a guarantee.
 - `MIDILink.deliver` must concatenate the data bytes of every packet in a
   `MIDIPacketList` (in packet order, skipping zero-length packets) and hand
   the result to `AppState.midiData` on the main actor; an empty byte stream
-  reaches no seam. Pinned by `MIDILinkTests` (single-packet extraction, multi-
-  packet order, empty-list silence) against lists built with CoreMIDI's own
-  `MIDIPacketListInit`/`MIDIPacketListAdd`.
+  reaches no seam. CoreMIDI packets are **variable-length**: each occupies its
+  header plus `length` data bytes, and the next begins at `&data[length]`
+  rounded up to 4 bytes (the `MIDIPacketNext` rule) — they are *not* a
+  fixed-stride array, so `deliver` walks them pointer-by-pointer, never by
+  `index * stride`. Pinned by `MIDILinkTests` (single-packet extraction,
+  packed-message order, a genuine two-packet variable-length walk split by a
+  sysex terminator, empty-list silence) against lists built with CoreMIDI's
+  own `MIDIPacketListInit`/`MIDIPacketListAdd`.
 - The remaining CoreMIDI wiring (client/port creation, source enumeration,
   notification callbacks) is verified only on a device (no host-side test
   exists for it).
