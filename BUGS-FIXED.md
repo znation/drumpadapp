@@ -5,6 +5,31 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### On real hardware, struck pads stay flashed forever: no app code drives flash expiry (found by the perf role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: after a mapped strike, the on-screen pad lights and never dims; only a controller
+  disconnect (grid panic) clears the grid. The brief's core experience is "the matching on-screen
+  pad flashes", and docs/invariants.md's GridSessionState section pins the 0.2 s expiry contract —
+  but the expiry is never advanced in the shipped app.
+  Cause: `GridSessionState.flash(pad:at:)` records `time + 0.2 s` and pads stay flashing until
+  `advance(to:)`/`unflash`. The only path to `advance` is `PadSession.advance(now:)` via
+  `AppState.tickFlashExpiry()`, whose sole callers were tests; RootView just highlights whatever
+  `flashingPads` contains.
+  Reproduce: run the app with hardware (or `AppState.feed` then observe without calling
+  `tickFlashExpiry`): `flashingPads` still holds the struck pad indefinitely.
+
+  Fix: `AppStateLaunch` (Sources/DrumPadApp/DrumPadApp.swift) now owns a low-rate repeating
+  `Timer` (0.1 s) on the main run loop that calls `state.tickFlashExpiry()`, so `sync()` clears
+  flashes within 0.1 s of their expiry; the closure self-invalidates if the state is released, and
+  the injectable-clock test seam is unchanged. Regression test
+  `AppStateLaunchTests.testLaunchDrivesFlashExpiryWithoutManualTick` feeds a strike and spins the
+  main run loop until the pad dims (no manual tick anywhere); it fails with the timer removed and
+  passes with it.
+
+  **Validation gap:** none — reproducible headlessly without hardware or a new harness: the
+  regression test fails with the ticker removed and passes with it, and the cause was confirmable
+  by grep (no non-test caller of `tickFlashExpiry`) before the fix existed.
+
 ### Denormal-peak override normalizes to ±inf/NaN: Float scale overflows in VoicePool.setOverride (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: a near-silent recording whose peak sample is a denormal Float (e.g.

@@ -34,23 +34,6 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   whitelist the sanctioned backlog-settlement pattern (Open→Fixed move, BUGS-FIXED.md archive), and the
   tip-failure verdict re-fires on every check until the tip changes.
 
-### On real hardware, struck pads stay flashed forever: no app code drives flash expiry (found by the perf role 2026-12-09)
-
-  Symptom: after a mapped strike, the on-screen pad lights and never dims; only a controller
-  disconnect (grid panic) clears the grid. The brief's core experience is "the matching on-screen
-  pad flashes", and docs/invariants.md's GridSessionState section pins the 0.2 s expiry contract —
-  but the expiry is never advanced in the shipped app.
-  Cause: `GridSessionState.flash(pad:at:)` records `time + 0.2 s` and pads stay flashing until
-  `advance(to:)`/`unflash`. The only path to `advance` is `PadSession.advance(now:)` via
-  `AppState.tickFlashExpiry()`, whose sole callers are tests (`grep -rn tickFlashExpiry Sources/`
-  matches only the definition; no Timer/onReceive/task in DrumPadApp). RootView just highlights
-  whatever `flashingPads` contains.
-  Reproduce: run the app with hardware (or `AppState.feed` then observe without calling
-  `tickFlashExpiry`): `flashingPads` still holds the struck pad indefinitely.
-  Suspected fix: drive expiry from the app (e.g. a schedule on each strike, or a low-rate timer
-  calling `tickFlashExpiry`) so `sync()` clears flashes at their expiry; keep the injectable-clock
-  test seam intact.
-
 ## Verified
 
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
