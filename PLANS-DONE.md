@@ -5,6 +5,65 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Per-sound pad colors: a deterministic KitSound palette in the core, rendered by the grid (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
+
+**Goal.** PLAN.md §10: "one color per sound". Today every idle pad in `RootView` fills
+`Color.gray.opacity(0.25)` regardless of its sound (the recording pad keeps
+its solid red and flashed pads keep `Color.accentColor` — both unchanged
+here) — two earlier plans (part 1/5 and part
+4/5, both in PLANS-DONE.md) explicitly deferred per-sound colors to a sibling that never
+materialized (`grep` confirms no palette/color-per-sound code in Sources or Tests). Each of
+the 16 pads should carry a stable, visually distinct color derived from its kit sound, so a
+grown-up can see the kit laid out before any pad is struck and a child gets the colorful
+grid the brief describes.
+
+**Approach.** Three files plus a new core file, no new dependencies:
+
+1. New `Sources/DrumPadCore/KitPalette.swift` — pure Foundation logic: a `KitPalette` enum
+   with `static func hue(for sound: KitSound) -> Double` returning an evenly spread hue in
+   `0..<1` (derived from the sound's index in `KitSound.allCases`, so all 16 sounds get
+   maximally separated hues and the mapping is stable), plus fixed
+   `saturation`/`brightness` constants the app uses. `KitSound` is already `public` and
+   `CaseIterable`; no visibility changes needed.
+2. `Sources/DrumPadApp/AppState.swift` — store the `kitAssignment` mapping passed to
+   `init` (it is already a parameter today, only forwarded to `PadSession`) and add
+   `func kitSound(forPad pad: Int) -> KitSound?` returning `mapping[pad]` (nil outside
+   `PadLayout.padRange`, matching `KitAssignment.sound(forPad:)` semantics).
+3. `Sources/DrumPadApp/RootView.swift` — an idle pad (not flashing, not
+   recording) fills
+   `Color(hue: KitPalette.hue(for: sound), saturation: …, brightness: …)` for its kit sound
+   instead of gray; the flashing `Color.accentColor` and recording solid-red fills, the
+   number overlay, and all gestures stay unchanged. A pad with no sound (defensive nil)
+   falls back to the current gray.
+
+Note for implementers: `KitPalette` is pure math, but the recorded-override case keeps the
+kit-sound color (an override swaps the buffer, not the `KitSound`) — deliberate, so colors
+never flicker when a pad is recorded.
+
+**Files touched.** New `Sources/DrumPadCore/KitPalette.swift`, new
+`Tests/DrumPadCoreTests/KitPaletteTests.swift`, `Sources/DrumPadApp/AppState.swift`,
+`Tests/DrumPadAppTests/AppStateTests.swift`, `Sources/DrumPadApp/RootView.swift`,
+`docs/invariants.md` (new bullets under "AppState (app-target state bridge)").
+
+**Acceptance criteria.**
+
+1. Palette (new tests in `KitPaletteTests`): `KitPalette.hue(for:)` returns values inside
+   `0..<1` for all 16 `KitSound` cases, and the 16 values are pairwise distinct with
+   adjacent-in-`allCases` sounds separated by the smallest even step (each successive
+   sound's hue advances by `1/16` modulo 1); calling it twice with the same sound returns
+   the same value.
+2. AppState surface (new tests in `AppStateTests`): `kitSound(forPad: 0)` is `.kick` and
+   `kitSound(forPad: 15)` is `.animalBlip` with the default kit; `kitSound(forPad: 16)` and
+   `kitSound(forPad: -1)` are nil; a custom `kitAssignment` passed to `init` is what the
+   accessor reflects.
+3. Rendering (verifiable by reading `RootView`): the idle fill of each pad is
+   derived from its kit sound's palette hue; the flashing fill, pad numbers 1–16, and all
+   tap/long-press gestures are unchanged from before this entry.
+4. Layering: `KitPalette.swift` imports only Foundation; no new imports anywhere
+   (`grep -rn "import" Sources/DrumPadApp` shows the unchanged set SwiftUI/Foundation/
+   DrumPadCore/AVFoundation-in-AudioPlayback-only).
+5. `swift build` and `swift test` pass with the new tests included.
+
 ### Trigger feedback: haptics on mapped strikes, and an animated press response on the pad (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** PLAN.md §10: "press animation (scale + brightness) + haptic on trigger" — the tactile and

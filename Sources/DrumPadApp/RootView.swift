@@ -151,12 +151,22 @@ struct RootView: View {
     }
 
     /// Solid red while the pad records (§8's "red pulse" indicator), accent
-    /// while flashing, dim gray otherwise.
+    /// while flashing, and otherwise the pad's kit-sound color from
+    /// `KitPalette` — one stable, distinct hue per sound (PLAN.md §10). A pad
+    /// with no kit sound (defensive) falls back to dim gray.
     private func padFillColor(_ index: Int) -> Color {
         if appState.recordingPad == index {
             return .red
         }
-        return appState.flashingPads.contains(index) ? Color.accentColor : Color.gray.opacity(0.25)
+        if appState.flashingPads.contains(index) {
+            return Color.accentColor
+        }
+        if let sound = appState.kitSound(forPad: index) {
+            return Color(hue: KitPalette.hue(for: sound),
+                         saturation: KitPalette.saturation,
+                         brightness: KitPalette.brightness)
+        }
+        return Color.gray.opacity(0.25)
     }
 
     /// Green when connected, gray otherwise — a switch over `ConnectionStatus`

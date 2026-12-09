@@ -45,6 +45,10 @@ final class AppState: ObservableObject {
     @Published private(set) var learningPad: Int?
 
     private let session: PadSession
+    /// The pad→sound mapping the session was built with, kept for the grid's
+    /// per-sound colors (`kitSound(forPad:)`). Same values `PadSession`
+    /// validated at init; never mutated.
+    private let kitSoundMap: [Int: KitSound]
     private let now: () -> Double
     /// The audio backend every non-nil strike outcome plays through.
     /// Injected so tests (and previews) can record or silence playback;
@@ -99,6 +103,7 @@ final class AppState: ObservableObject {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
                                       savedBindings: savedBindings)
+        self.kitSoundMap = kitAssignment
         self.now = now
         self.audio = audio
         self.mic = mic
@@ -142,6 +147,16 @@ final class AppState: ObservableObject {
         }
         state.mic = AVMicCapture(sampleRate: sampleRate)
         return state
+    }
+
+    /// The kit sound assigned to a pad, or `nil` outside `PadLayout.padRange`
+    /// (matching `KitAssignment.sound(forPad:)` semantics). `RootView` colors
+    /// each non-flashing pad by this sound's `KitPalette` hue; the recorded-
+    /// override case keeps the kit-sound color — an override swaps the buffer,
+    /// not the `KitSound` — so colors never flicker when a pad is recorded.
+    func kitSound(forPad pad: Int) -> KitSound? {
+        guard PadLayout.isValid(pad) else { return nil }
+        return kitSoundMap[pad]
     }
 
     /// Simulates one strike from the stand-in endpoint: the endpoint is

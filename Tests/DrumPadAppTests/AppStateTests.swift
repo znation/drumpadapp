@@ -413,4 +413,35 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(audio.calls.count, 1)
         XCTAssertEqual(audio.calls.first?.gain ?? 0, 0.0)
     }
+
+    // MARK: - kitSound(forPad:) (per-sound pad colors)
+
+    /// The default kit colors pads by declaration order: pad 0 = kick,
+    /// pad 15 = animalBlip, matching `KitAssignment.defaultKit`.
+    func testKitSoundForPadFollowsDefaultKit() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertEqual(state.kitSound(forPad: 0), .kick)
+        XCTAssertEqual(state.kitSound(forPad: 15), .animalBlip)
+    }
+
+    /// Pads outside `PadLayout.padRange` return nil (defensive checks; a
+    /// valid assignment covers all 16 pads).
+    func testKitSoundForPadNilOutsidePadRange() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertNil(state.kitSound(forPad: 16))
+        XCTAssertNil(state.kitSound(forPad: -1))
+    }
+
+    /// A custom `kitAssignment` passed to init is what the accessor reflects —
+    /// the grid's colors follow the kit the session was built with.
+    func testKitSoundForPadReflectsCustomKitAssignment() throws {
+        var mapping = KitAssignment.defaultKit.mapping
+        mapping[3] = .laser
+        mapping[7] = .marimba
+        let state = try AppState(kitAssignment: mapping, now: { 0 })
+        XCTAssertEqual(state.kitSound(forPad: 3), .laser)
+        XCTAssertEqual(state.kitSound(forPad: 7), .marimba)
+        // Untouched pads keep the default assignment's sounds.
+        XCTAssertEqual(state.kitSound(forPad: 0), .kick)
+    }
 }

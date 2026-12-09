@@ -418,6 +418,19 @@ commit when a merge changes a guarantee.
   `testSetMasterVolumeHalvesStrikeGainExactly`,
   `testSetMasterVolumeClampsOutOfRangeWithoutThrowing`, and
   `testVolumeZeroStillFlashesPadsAndPlaysSilence` (AppStateTests.swift).
+- `AppState.kitSound(forPad:)` returns the kit sound the session was built
+  with for a pad, or `nil` outside `PadLayout.padRange` (matching
+  `KitAssignment.sound(forPad:)`); the map is stored at init and never
+  mutated, so the grid's colors are stable for the session's life. A recorded
+  override swaps the pad's buffer, not its `KitSound`, so colors never change
+  when a pad is recorded. `RootView` fills each non-flashing, non-recording
+  pad with `KitPalette.hue(for:)` (even 1/16 step over `KitSound.allCases`);
+  flashing keeps `Color.accentColor`, recording keeps solid red. Pinned by
+  `testKitSoundForPadFollowsDefaultKit`,
+  `testKitSoundForPadNilOutsidePadRange`,
+  `testKitSoundForPadReflectsCustomKitAssignment` (AppStateTests.swift) and
+  the hue contract in `KitPaletteTests.swift`
+  (Tests/DrumPadCoreTests).
 - Record lifecycle (`recordPress(pad:)`, `recordRelease()`,
   `tickRecordGesture()`): drives `PadSession`'s record gesture against the
   injected `MicCapture` seam, with `recordingPad` as the `@Published` mirror
