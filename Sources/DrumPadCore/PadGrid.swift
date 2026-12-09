@@ -96,7 +96,7 @@ enum RemapPersistence {
     /// 0–127 (the MIDI note range) and pad indices in 0–15.
     ///
     /// Throws `nil`-returning decode failures as a thrown error (so the caller
-    /// can tell "no persisted bindings yet" from "persisted bindings are");
+    /// can tell "no persisted bindings yet" from "persisted bindings are corrupt");
     /// throws `PadGridError.invalidBindings` when the decoded values are
     /// garbage. `JSONDecoder`'s `[Int: Int]` otherwise accepts any JSON
     /// object — including objects whose values exceed the pad count or whose
