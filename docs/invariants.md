@@ -256,9 +256,9 @@ commit when a merge changes a guarantee.
   before any lifecycle event; a non-last endpoint's disappearance does not
   disturb routing (the note store keeps its history and the other endpoint
   stays selected), and the last endpoint's disappearance panics the grid
-  (flashes cleared) while the strike still returns its outcome — the pad is
-  not left flashing while the controller is gone. Pinned by:
-  `testMappedNoteFromDisappearedEndpointStillRoutesBeforeGridPanics`
+  (flashes cleared) and switches its triggering off — a strike from it returns
+  nil until the endpoint reappears and its stored notes re-arm the gate. Pinned by:
+  `testDisappearedEndpointStopsTriggeringUntilItReappears`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 ## PadSession remap persistence

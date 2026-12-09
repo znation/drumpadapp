@@ -73,6 +73,30 @@ The post-merge review of commit `3499703c468516d19601b18a5a689371bc48456f` (Add 
 
 The post-merge review of commit `e86e302ba47f787b270632add3ba2254ba92df4b` (recovered leftover work from robustness: Reject out-of-range MIDI notes (outside 0–127) at collector and filter) never reached a verdict: fix pre-check withheld the repair: check failed (`docker run --rm -v "$PWD":/pkg -w /pkg swift:6.0 swift test --skip PadSessionTests`): [20/32] Compiling DrumPadCore VoicePool.swift. The reviewer's finding on the reviewed change: **Diff matches the claim.** Only the two guards, their doc updates, two tests, and the invariants pin — no unclaimed changes. The WHY's hijack scenario is real: pre-diff, out-of-range notes could enter `NoteCollector`, occupy auto-map slots via `feedMapperUntilMapped` (PadSession.swift:290-301), an…; **VERIFIED claims consistent.** Both named tests exist and are in the diff; the range guard is genuinely load-bearing in both (the filter test puts 128/−1 *into* `mappedNotes`, so only the new guard can flip the result; the collector test pins the in-range boundaries 0/127). Expected values come fr…; **Suite safety.** The `--skip PadSessionTests` hides a possible breakage, so I traced the three note-200 uses by hand: `testEndpointCrossingQualificationAfterMappingJoinsGate`'s endpoint B crosses the 16-note threshold at note 115 (7 discovery + 9 loop), so the dropped note-200 strike changes nothi…; **Finding (repaired):** the change is framed as recovering the leftover plan "Ignore MIDI notes outside 0–127 wherever they enter the core" (PLANS.md:135), yet left the entry fully open — a reader cannot tell step 2 has landed, and the entry's test-preservation paragraph is now factually wrong abou…; **Principles:** no new dependencies, both files stay small and single-purpose, every behavior change ships with a test, and the guard is the one rule applied at every site it holds in this diff — one theme.. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
 
+### EndpointNoteStoreTests do not compile: tests pin `EndpointNoteStore.isLive(id:)`, which a reviewer revision removed (found by the clean role 2026-12-09)
+
+  Symptom: on main's tip, `swift build` passes but `swift build --build-tests` fails with 7
+  `value of type 'EndpointNoteStore' has no member 'isLive'` errors, all in
+  Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift (lines 203, 204, 228, 242, 250, 274,
+  287; the failing file is reported per compile unit). The whole test target is red, so no
+  test can run at all.
+  Reproduce: `swift build --build-tests` in a clean worktree of main; grep the log for
+  `no member 'isLive'`.
+  Cause: commit 1eecee2 (feature) added `EndpointNoteStore.isLive(id:)` in
+  Sources/DrumPadCore/DiscoveryState.swift and the coverage run 765bed6 wrote tests against
+  it. Reviewer revision e23ca0c then removed `isLive` as "unclaimed dead code" (zero
+  Sources callers at that moment) without checking the test target — a merge-order collision:
+  coverage branched from a tree where the method existed. The tests pin the dormant/live
+  contract documented on `EndpointNoteStore` (ids never observed are live; `markDisappeared`
+  marks dormant; `remove` clears the mark).
+  Fix options: restore the two-line `func isLive(id: String) -> Bool { !dormantIds.contains(id) }`
+  with its doc comment (git show 1eecee2:Sources/DrumPadCore/DiscoveryState.swift has the
+  original), or rewrite the 7 assertions against the surviving surface
+  (`liveConnections()`/`connections()`/`collectorCount`) — restoring the method is the smaller
+  change and matches the tests' stated contract; note the reviewer's dead-code rationale no
+  longer holds once the tests claim it.
+  **Validation gap:** none — a plain `swift build --build-tests` reproduces it directly.
+
 ## Verified
 
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
