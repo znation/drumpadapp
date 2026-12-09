@@ -29,8 +29,25 @@ final class SystemHaptics: PadHaptics {
     private var engine: CHHapticEngine?
     private var engineStarted = false
     private var engineFailed = false
+    /// The strike's haptic pattern, built once: every strike fires the same
+    /// fixed transient (medium intensity, medium sharpness), so rebuilding
+    /// the identical immutable pattern per strike would be redundant
+    /// recomputation on the per-strike path. `nil` (construction failure) degrades
+    /// the instance to permanently silent.
+    private let pattern: CHHapticPattern?
 
     init() {
+        pattern = try? CHHapticPattern(
+            events: [
+                CHHapticEvent(
+                    eventType: .hapticTransient,
+                    parameters: [
+                        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.7),
+                        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5),
+                    ],
+                    relativeTime: 0)
+            ],
+            parameters: [])
         do {
             let engine = try CHHapticEngine()
             engine.resetHandler = { [weak self] in
@@ -53,7 +70,7 @@ final class SystemHaptics: PadHaptics {
     }
 
     func trigger() {
-        guard !engineFailed, let engine else { return }
+        guard !engineFailed, let engine, let pattern else { return }
         if !engineStarted {
             engine.start { [weak self] error in
                 if error != nil {
@@ -64,17 +81,9 @@ final class SystemHaptics: PadHaptics {
             }
             engineStarted = true
         }
-        // A fixed transient impact: medium intensity, medium sharpness —
-        // the same feel on every strike.
-        let event = CHHapticEvent(
-            eventType: .hapticTransient,
-            parameters: [
-                CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.7),
-                CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.5),
-            ],
-            relativeTime: 0)
-        guard let pattern = try? CHHapticPattern(events: [event], parameters: []),
-              let player = try? engine.makePlayer(with: pattern) else { return }
+        // A fresh player per strike keeps overlapping transients independent;
+        // only the immutable pattern is shared.
+        guard let player = try? engine.makePlayer(with: pattern) else { return }
         try? player.start(atTime: CHHapticTimeImmediate)
     }
 }
