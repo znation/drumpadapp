@@ -11,7 +11,11 @@
 /// exactly once, on completion. Sysex (0xF0/0xF7) is swallowed whole, and
 /// any other status byte (program change, cable events) resets the
 /// running status and produces no events; system real-time bytes
-/// (0xF8…0xFE) are ignored wherever they appear. Velocity-0 note-ons pass through
+/// (0xF8…0xFE) are ignored wherever they appear. A sysex left open by a
+/// truncated stream (no 0xF7 before a status byte that is neither a
+/// terminator nor real-time — impossible inside a valid sysex, whose data
+/// bytes are 7-bit) is discarded and the stream resyncs on that byte, so
+/// one glitch can never make the parser permanently deaf. Velocity-0 note-ons pass through
 /// unchanged as velocity-0 `PadEvent`s (releases); `PadMapper.note`
 /// already ignores them.
 public final class MIDIPacketParser {
@@ -36,8 +40,22 @@ public final class MIDIPacketParser {
         for byte in bytes {
             if inSysex {
                 // Swallow everything up to and including the terminator.
-                if byte == 0xF7 { inSysex = false }
-                continue
+                if byte == 0xF7 {
+                    inSysex = false
+                    continue
+                }
+                if byte >= 0x80 && !(0xF8...0xFE).contains(byte) {
+                    // A status byte that is neither a terminator nor system
+                    // real-time cannot appear in a valid sysex (data bytes
+                    // are 7-bit): the open sysex was truncated (e.g. a
+                    // Bluetooth MIDI dropout mid-message). Discard it and
+                    // fall through to the status handling below, which
+                    // resyncs on this byte instead of swallowing the rest
+                    // of the stream forever.
+                    inSysex = false
+                } else {
+                    continue
+                }
             }
             if byte & 0x80 != 0 {
                 // Status byte.

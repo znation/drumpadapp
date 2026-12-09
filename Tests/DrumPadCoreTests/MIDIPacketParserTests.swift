@@ -44,6 +44,43 @@ final class MIDIPacketParserTests: XCTestCase {
         XCTAssertEqual(events[0].velocity, 90)
     }
 
+    func testTruncatedSysexResyncsOnTheNextStatusByte() {
+        let parser = MIDIPacketParser()
+        // A sysex opened but never terminated (stream truncated — e.g. a
+        // Bluetooth MIDI dropout mid-message): the open sysex must be
+        // discarded and the stream resynced on the status byte, so the
+        // parser never goes permanently deaf.
+        let events = parser.append([0xF0, 1, 2, 0x90, 60, 100])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].note, 60)
+        XCTAssertEqual(events[0].velocity, 100)
+        // Subsequent notes decode normally.
+        let after = parser.append([61, 101])
+        XCTAssertEqual(after.count, 1)
+        XCTAssertEqual(after[0].note, 61)
+    }
+
+    func testTruncatedSysexAcrossAppendsResyncs() {
+        let parser = MIDIPacketParser()
+        // The truncation split across packets: the resync must work the
+        // same as within one append.
+        XCTAssertTrue(parser.append([0xF0, 1, 2]).isEmpty)
+        let events = parser.append([0x80, 60, 0])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].note, 60)
+        XCTAssertEqual(events[0].velocity, 0)
+    }
+
+    func testRealTimeBytesStaySwallowedInsideSysex() {
+        let parser = MIDIPacketParser()
+        // Timing clock (0xF8) may legitimately appear inside a sysex and
+        // must not resync: the terminator still ends the block.
+        let events = parser.append([0xF0, 1, 0xF8, 2, 0xF7, 0x90, 40, 90])
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].note, 40)
+        XCTAssertEqual(events[0].velocity, 90)
+    }
+
     func testEmptyAndStatusOnlyAppendsYieldNothing() {
         let parser = MIDIPacketParser()
         XCTAssertTrue(parser.append([]).isEmpty)

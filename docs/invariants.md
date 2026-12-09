@@ -427,6 +427,13 @@ commit when a merge changes a guarantee.
   sysex (0xF0…0xF7) is swallowed whole, so a note after a sysex block still
   decodes. Pinned by `testOtherStatusByteResetsRunningStatus` and
   `testSysexBetweenNotesYieldsOnlyTheNoteEvent` (MIDIPacketParserTests.swift).
+- A sysex left open by a truncated stream is discarded on the first byte
+  that is neither a terminator (0xF7) nor system real-time (0xF8…0xFE) —
+  impossible inside a valid sysex, whose data bytes are 7-bit — and the
+  stream resyncs on that byte, so one glitch never leaves the parser
+  swallowing everything. Pinned by `testTruncatedSysexResyncsOnTheNextStatusByte`,
+  `testTruncatedSysexAcrossAppendsResyncs`, and
+  `testRealTimeBytesStaySwallowedInsideSysex` (MIDIPacketParserTests.swift).
 - System real-time bytes (0xF8…0xFE, e.g. timing clock) are ignored wherever
   they appear: they never reset running status and never drop a partial note
   message. Pinned by `testSystemRealTimeBytesAreIgnoredMidMessage`
