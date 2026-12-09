@@ -932,6 +932,24 @@ final class PadSessionTests: XCTestCase {
         XCTAssertFalse(session.isRecording)
     }
 
+    func testIsFlashingWithOutOfRangePadIsAlwaysFalse() throws {
+        let (session, clock) = try makeMappedSession()
+        // Pad 4 flashes for its 0.2 s default duration.
+        clock.time = 1.0
+        XCTAssertNotNil(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint))
+        XCTAssertTrue(session.isFlashing(pad: 4))
+        // Queries outside 0–15 never match any pad: the grid holds only real
+        // pads, so out-of-range is false now, after the flash expires, and
+        // after a full clear — an index that can never flash stays false.
+        XCTAssertFalse(session.isFlashing(pad: -1))
+        XCTAssertFalse(session.isFlashing(pad: 16))
+        clock.time = 1.3 // past the flash expiry
+        session.advance(now: 1.3)
+        XCTAssertFalse(session.isFlashing(pad: 4))
+        XCTAssertFalse(session.isFlashing(pad: -1))
+        XCTAssertFalse(session.isFlashing(pad: 16))
+    }
+
     // MARK: - Master volume
 
     func testMasterVolumeDefaultsToOneAndChangesNothing() throws {

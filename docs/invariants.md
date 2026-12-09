@@ -115,6 +115,12 @@ commit when a merge changes a guarantee.
   session override is set; `clearOverrides()` resets all.
   Pinned by: `testHasOverrideAccessor` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- `PadSession.isFlashing(pad:)` returns true only while that pad's flash has not expired;
+  an index outside 0–15 is never flashing — the query is false before, during, and after any
+  flash, because the grid only ever holds real pads.
+  Pinned by: `testIsFlashingWithOutOfRangePadIsAlwaysFalse`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 - `masterVolume` starts at `1.0` and multiplies every strike's outcome gain exactly once, at the
   session outcome; `setMasterVolume` accepts only `0.0...1.0` (NaN included as out of range) and
   throws `PadSessionVolumeError.outOfRange` without changing the current value. A strike at volume
