@@ -108,7 +108,8 @@ func renderClap(sampleRate: Double) throws -> [Float] {
     return buffer
 }
 
-/// Low tom: 0.3 s sine sweep from 100 down to 60 Hz.
+/// Low tom: 0.3 s sine sweep from 100 down to 60 Hz (sweep completes in
+/// 0.1 s, then 60 Hz is held), with an exponential decay.
 func renderTomLow(sampleRate: Double) throws -> [Float] {
     try validateSampleRate(sampleRate)
     // Sine sweep 100→60 Hz
@@ -121,7 +122,8 @@ func renderTomLow(sampleRate: Double) throws -> [Float] {
     )
 }
 
-/// High tom: 0.25 s sine sweep from 200 down to 120 Hz.
+/// High tom: 0.25 s sine sweep from 200 down to 120 Hz (sweep completes in
+/// 0.08 s, then 120 Hz is held), with an exponential decay.
 func renderTomHigh(sampleRate: Double) throws -> [Float] {
     try validateSampleRate(sampleRate)
     // Sine sweep 200→120 Hz
