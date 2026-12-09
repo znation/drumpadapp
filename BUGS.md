@@ -8,6 +8,14 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
+_None yet._
+
+## Verified
+
+- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
+
+## Fixed
+
 - VoicePoolTests.swift does not compile, breaking `swift test`/CI on main (found by the qa role 2026-12-08)
   Symptom: the test target fails to build, so the whole SwiftPM package's test suite cannot run
   from a fresh checkout of main. Library target builds clean (`swift build` succeeds).
@@ -19,15 +27,14 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   `Trigger.gain` is a non-optional `Double`. The optional-chained comparison yields `Double?`, which
   the `accuracy:` overload does not accept.
   Expected: the suite compiles and runs on main.
-  Suspected fix: unwrap first (`let gain = try XCTUnwrap(trigger?.gain)` then compare with accuracy)
-  or use a non-optional assertion form. Only one such line exists in the file.
-  Introduced by 722f026 (VoicePool feature); the test-target build breakage was not caught before merge.
-
-## Verified
-
-- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
-
-## Fixed
+  Resolution: already fixed on main by 654cd2e2 (ci role) — the assertion now reads
+  `XCTAssertEqual(trigger!.gain, 1.0, accuracy: 1e-6)`, force-unwrapped after the existing
+  `XCTAssertNotNil(trigger)` guard. Confirmed on this worktree's clean main: `swift build`
+  succeeds and the full suite runs in swift:6.0 Docker with 0 failures; the only `accuracy:`
+  assertions in the file use non-optional or unwrapped values.
+  **Validation gap:** none — the suite on clean main compiled and passed, confirming the qa entry's
+  compile error no longer reproduces.
+  — fixed 2026-12-08 by the bugfix role
 
 - PadMapper.remap cannot move a note to a pad already bound by auto-map (found by the coverage role 2026-12-08)
   Symptom: after auto-map completes, `remap(note:toPad:)` throws `padTaken` for every pad whose
