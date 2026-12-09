@@ -183,6 +183,16 @@ commit when a merge changes a guarantee.
   afterwards. Pinned by: `testReleaseCancelsPendingCandidateAndStopsRecording`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- After merged-fallback discovery (notes split across two endpoints, 16 distinct
+  in union, neither qualifying alone), a strike of a discovery note routes
+  before any lifecycle event; a non-last endpoint's disappearance does not
+  disturb routing (the note store keeps its history and the other endpoint
+  stays selected), and the last endpoint's disappearance panics the grid
+  (flashes cleared) while the strike still returns its outcome — the pad is
+  not left flashing while the controller is gone. Pinned by:
+  `testMappedNoteFromDisappearedEndpointStillRoutesBeforeGridPanics`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadSession remap persistence
 
 - `remap(note:toPad:)` delegates to `PadMapper.remap`, propagating `RemapError` unchanged.

@@ -780,6 +780,43 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(aOutcome?.pad, 5)
     }
 
+    func testMappedNoteFromDisappearedEndpointStillRoutesBeforeGridPanics() throws {
+        // Merged-fallback discovery: A holds notes 1–9, B holds 100–106; the
+        // 16-distinct union completes auto-map (mapped on B's last strike).
+        // Neither endpoint qualifies alone (16 is the qualification bar).
+        let (session, _) = try makeSession()
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        XCTAssertFalse(session.endpointAppeared(endpointB))
+        for note in 1...9 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        for note in 100...106 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // A strike routed normally just before any lifecycle event.
+        let before = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(before)
+        XCTAssertEqual(before?.pad, 0)
+
+        // B (a non-last endpoint) disappears: the strike still routes.
+        XCTAssertFalse(session.endpointDisappeared(id: endpointB.id))
+        let after = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(after)
+        XCTAssertEqual(after?.pad, 0)
+
+        // A (the last endpoint) disappears: the grid panics — flashes are
+        // cleared at once. The note is still in the discovery history, so the
+        // next strike's outcome comes back; the pad is simply no longer
+        // left flashing by it while the controller is gone.
+        XCTAssertTrue(session.endpointDisappeared(id: endpoint.id))
+        XCTAssertTrue(session.flashingPads.isEmpty)
+        let afterDisconnect = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(afterDisconnect)
+        XCTAssertEqual(afterDisconnect?.pad, 0)
+    }
+
     // MARK: - Disconnect panic
 
     func testDisconnectPanicsGridImmediately() throws {
