@@ -12,6 +12,16 @@ final class VoicePoolTests: XCTestCase {
         return assignment
     }
 
+    /// Creates a PadMapper with notes 1–16 auto-mapped at velocity 127 — the
+    /// setup every trigger test needs so note-to-pad mapping exists.
+    private func makeAutoMappedMinder() -> PadMapper {
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+        return mapper
+    }
+
     func testPreloadMatchesSynthKitRender() {
         let assignment = makeFullKitAssignment()
         let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
@@ -169,11 +179,7 @@ final class VoicePoolTests: XCTestCase {
         let assignment = makeFullKitAssignment()
         let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
-        // Auto-map notes 1–16.
-        let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        let mapper = makeAutoMappedMinder()
 
         // Note 7 at velocity 127 should trigger pad 6 with gain 1.0.
         let event = PadEvent(note: 7, velocity: 127)
@@ -187,10 +193,7 @@ final class VoicePoolTests: XCTestCase {
         let assignment = makeFullKitAssignment()
         let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
-        let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        let mapper = makeAutoMappedMinder()
 
         // Note 7 at velocity 64 should trigger pad 6 with gain in (0.3, 1.0).
         let event = PadEvent(note: 7, velocity: 64)
@@ -205,10 +208,7 @@ final class VoicePoolTests: XCTestCase {
         let assignment = makeFullKitAssignment()
         let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
-        let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        let mapper = makeAutoMappedMinder()
 
         // Velocity 0 is a release; trigger should return nil.
         let event = PadEvent(note: 7, velocity: 0)
@@ -220,11 +220,7 @@ final class VoicePoolTests: XCTestCase {
         let assignment = makeFullKitAssignment()
         let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
-        // Only map notes 1–16.
-        let mapper = PadMapper()
-        for n in 1...16 {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        let mapper = makeAutoMappedMinder()
 
         // Note 100 is unmapped.
         let event = PadEvent(note: 100, velocity: 127)
