@@ -117,6 +117,13 @@ final class EndpointNoteStore {
         dormantIds.remove(id)
     }
 
+    /// True unless `id` carries a dormant mark. Ids never seen carry no mark,
+    /// so they are live by definition — liveness says nothing about having a
+    /// collector; use `liveConnections()` for that.
+    func isLive(id: String) -> Bool {
+        dormantIds.contains(id) == false
+    }
+
     /// Snapshots the live collectors in first-seen endpoint order. Dormant
     /// collectors — endpoints whose disappearance was reported — are excluded
     /// so a vanished endpoint's notes never fill the strike gate.
