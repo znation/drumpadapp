@@ -5,6 +5,113 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Implement per-endpoint note-collector core for auto-map discovery (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
+
+**Goal.** The pure-logic collector that turns a stream of raw MIDI events per endpoint into
+`MIDIConnection` values the existing discovery machinery can consume (PLAN.md §7 auto-map:
+"collect the first 16 distinct pad note numbers from the device's note stream"; multi-port
+"prefer the port that emits pad notes, else merge all"). `EndpointRegistry`, `PortSelector`, and
+`MIDIFilter` already exist (`Sources/DrumPadCore/MIDIService.swift`) but nothing accumulates
+observed notes per endpoint or feeds them to `PortSelector` — grep confirms no
+`NoteCollector`/`EndpointNoteStore` symbol exists in Sources, Tests, PLANS.md, or PLANS-DONE.md.
+No CoreMIDI import: builds and tests with `swift test`.
+
+**Approach.**
+- Add `Sources/DrumPadCore/NoteCollector.swift`:
+  - `final class NoteCollector` — observes events from one endpoint, keeping a deduplicated,
+    ascending note set (exactly the `notes` field shape of `MIDIConnection`).
+    - `init(endpoint: MIDIEndpointInfo)`.
+    - `func observe(_ event: PadEvent)` — releases (velocity 0) are ignored; otherwise the note
+      is added if not already present. Unbounded: the collector records every distinct struck
+      note it sees — no 16-cap here (qualification at 16 notes is `PortSelector`'s rule, not the
+      collector's).
+    - `func connection() -> MIDIConnection` — a snapshot: the endpoint and its current notes.
+  - `final class EndpointNoteStore` — one collector per endpoint id, in first-seen order.
+    - `func observe(_ event: PadEvent, from info: MIDIEndpointInfo)` — lazily creates the
+      collector for `info.id` on its first event and records the event; a reappearing id updates
+      that collector's endpoint info in place, keeping its position.
+    - `func connections() -> [MIDIConnection]` — snapshots in first-seen endpoint order.
+- Add `Tests/DrumPadCoreTests/NoteCollectorTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/NoteCollector.swift` (new),
+`Tests/DrumPadCoreTests/NoteCollectorTests.swift` (new).
+
+**Approach notes.** The store's output is `PortSelector.select(from:)`'s exact input type
+(`[MIDIConnection]`), so the later app milestone wires `store.connections()` straight into
+`PortSelector` and `PadMapper.observe` with no glue. `EndpointRegistry` (identity bookkeeping)
+and the note store (event bookkeeping) stay separate; neither existing file is modified here.
+
+**Acceptance criteria.**
+- `NoteCollector(endpoint: info)` observing `PadEvent(note: 30, velocity: 100)` then
+  `PadEvent(note: 12, velocity: 100)` gives `connection().notes == [12, 30]` (ascending, not
+  arrival order).
+- Observing the same note twice (any velocities) keeps one entry; observing a velocity-0 event
+  changes nothing — `connection()` reflects only struck notes.
+- `EndpointNoteStore`: events from endpoint A then B give
+  `connections().map(\.endpoint.id) == ["A", "B"]` (first-seen order), each connection carrying
+  only its own endpoint's notes.
+- An event from A after B was added updates A's collector in place: A stays first, its endpoint
+  info reflects the latest snapshot passed for that id, and B's notes are untouched.
+- End-to-end with the existing machinery: a store fed 16 distinct notes from endpoint A and 3
+  from endpoint B returns, through `PortSelector.select(from: store.connections())`, only A's
+  connection; fed 5 and 7 distinct notes, both connections come back (merged fallback).
+
+### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
+
+**Goal.** The pure-logic core of M1 (PLAN.md §6 audio graph, §11): a 16-pad voice pool that
+resolves a `PadEvent` to "play pad N's sound at gain G", with session-only per-pad sound
+overrides (PLAN.md §6 "session sample model", R5). No AVFoundation import — the pool works on
+`[Float]` buffers from `SynthKit.render`, so it builds and tests with `swift test` on any
+machine. The later AVFoundation `AudioEngine` milestone will feed real `AVAudioPlayerNode`s
+from this logic; nothing here touches hardware.
+
+**Approach.**
+- Add `Sources/DrumPadCore/VoicePool.swift`:
+  - `struct PadVoice` — one pad's current sound: the pad index and the mono `[Float]` buffer to
+    play. Value type.
+  - `final class VoicePool` — initialized with a sample rate and a kit assignment
+    `[Int: KitSound]` (pad index → kit sound, 0–15). Preloads all 16 voices at init by calling
+    `SynthKit.render(_:sampleRate:)` once per assigned sound (PLAN.md §6 "preloaded at launch").
+    - `func voice(forPad index: Int) -> PadVoice?` — the pad's current voice: its session
+      override if one is set, else the kit default. `nil` for an index outside 0–15 or a pad
+      with no kit assignment.
+    - `func setOverride(_ buffer: [Float], forPad index: Int) throws` — replaces the pad's sound
+      for the session (PLAN.md §8: mono, peak-normalized to 1.0, capped at 8 s at the pool's
+      sample rate). Throws `VoicePoolError` for an out-of-range pad, an empty buffer, or a
+      buffer longer than the cap. The override is memory-only: a fresh `VoicePool` never sees it.
+    - `func clearOverrides()` — restores every pad to its kit default (models relaunch).
+    - `enum VoicePoolError: Error` — `padOutOfRange(Int)`, `emptyBuffer`, `bufferTooLong(samples: Int, cap: Int)`.
+  - `struct Trigger` — the pool's output decision: `pad: Int` and `gain: Double`.
+  - `func trigger(_ event: PadEvent, using mapper: PadMapper) -> Trigger?` — resolves an event:
+    `nil` when the mapper returns no pad (unmapped note or velocity-0 release); otherwise
+    `Trigger(pad: <pad>, gain: mapper.gain(for: event.velocity))`. The pool itself is not
+    consulted for the gain — `PadMapper.gain(for:)` is the single velocity→gain mapping
+    (PLAN.md §7).
+- Add `Tests/DrumPadCoreTests/VoicePoolTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/VoicePool.swift` (new),
+`Tests/DrumPadCoreTests/VoicePoolTests.swift` (new).
+
+**Acceptance criteria.**
+- A `VoicePool` built at 48000 Hz with every pad assigned a distinct `KitSound` has, for each
+  pad 0–15, a `voice(forPad:)` whose buffer equals `SynthKit.render(thatSound, sampleRate:
+  48000.0)` element-for-element (preload verified without re-rendering by the caller).
+- `voice(forPad:)` returns `nil` for indices −1 and 16, and for a pad the kit assignment does
+  not cover.
+- After `setOverride(buffer, forPad: 3)`, `voice(forPad: 3)` returns exactly that buffer while
+  every other pad still returns its kit default; after `clearOverrides()`, pad 3 returns its kit
+  default again.
+- `setOverride` throws `padOutOfRange` for pad 16, `emptyBuffer` for `[]`, and
+  `bufferTooLong` for a buffer of 8 s + 1 samples at the pool's sample rate; a buffer of exactly
+  8 s is accepted.
+- A successful `setOverride` peak-normalizes: the override's maximum absolute sample is 1.0
+  (or within 1e-6), and no sample exceeds 1.0 in absolute value.
+- `trigger(PadEvent(note: 7, velocity: 127), using: mapper)` with a mapper auto-mapped from
+  notes 1–16 returns `Trigger(pad: 6, gain: 1.0)`; velocity 64 returns a gain in (0.3, 1.0);
+  velocity 0 or an unmapped note returns `nil`.
+- Overrides are session-only: a second `VoicePool` over the same kit assignment never observes
+  the first pool's override.
+
 ### Implement PadSession record-gesture integration (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** Close the M4 pure-logic loop: a long-press record gesture on a pad, the captured
