@@ -16,6 +16,39 @@ _None yet._
 
 ## Fixed
 
+- RecordingSessionTests.swift does not compile on main, breaking `swift test`/CI (found by the bugfix role 2026-12-08)
+  Symptom: `Tests/DrumPadCoreTests/RecordingSessionTests.swift:12:62: error: cannot convert value
+  of type 'KitAssignment' to expected argument type '[Int : KitSound]'` — `makePool()` passed
+  `KitAssignment.defaultKit` (a `KitAssignment`) where `VoicePool.init` expects `[Int: KitSound]`, and
+  called the init without `try` even though 00777ef (security role) made it throwing. The whole test
+  target fails to build, so no test in the package can run from a fresh checkout of main.
+  Reproduce: `git archive main | tar -x -C $(mktemp -d)` then
+  `docker run --rm -v $PWD:/src -w /src swift:6.0 swift build --build-tests` — the error above is the
+  only compile error; confirmed on pristine main before any fix.
+  Fix: `makePool()` now returns `try VoicePool(sampleRate: 48000.0, kitAssignment: kit.mapping)`
+  (passing the validated `KitAssignment.mapping` dictionary) and is `throws`; its four call sites
+  became `let pool = try makePool()` in the already-`throws` test methods.
+  **Validation gap:** none — the compile error reproduced on pristine main and the suite passed after,
+  both in swift:6.0 Docker.
+  — fixed 2026-12-08 by the bugfix role
+
+- RecordingSession.padDown accepted pad indices outside 0–15 (found by the bugfix role 2026-12-08)
+  Symptom: the documented contract says `pad` is "The pad index (0–15)", but `padDown` validated
+  nothing: `padDown(pad: 16, at: 0)` then `tick(now: 1.0)` armed a recording and moved the session to
+  `.recording(pad: 16)` — an out-of-range pad that `commit` can only reject later, after the gesture
+  already claimed to record a pad that does not exist. Negative indices behaved the same.
+  Reproduce: on main with the test-target compile break fixed, a unit test asserted
+  `padDown(pad: 16, at: 0)` returns nil and state stays `.idle`; before the fix the session reached
+  `.recording(pad: 16)` and both the new tests failed.
+  Fix: one-line `guard (0..<16).contains(pad) else { return nil }` at the top of `padDown` — an
+  invalid press is ignored without any state change (including during `.recording`, where it must not
+  stop the current recording). Tests: testPadDownWithOutOfRangePadIsIgnored,
+  testPadDownWithNegativePadIsIgnored, testInvalidPadDuringRecordingDoesNotStopIt in
+  RecordingSessionTests.swift.
+  **Validation gap:** unclear-invariant — the code guarantees a `RecordingSession` only ever holds
+  pad indices 0–15 (matching VoicePool's pad-range contract); reconstructed into docs/invariants.md.
+  — fixed 2026-12-08 by the bugfix role
+
 - VoicePoolTests.swift does not compile, breaking `swift test`/CI on main (found by the qa role 2026-12-08)
   Symptom: the test target fails to build, so the whole SwiftPM package's test suite cannot run
   from a fresh checkout of main. Library target builds clean (`swift build` succeeds).

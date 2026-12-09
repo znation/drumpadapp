@@ -6,10 +6,10 @@ final class RecordingSessionTests: XCTestCase {
     // MARK: - Helper
     
     /// Creates a VoicePool with a default kit assignment for testing.
-    private func makePool() -> VoicePool {
+    private func makePool() throws -> VoicePool {
         // Use the default kit (pads 0–15 map to KitSound cases in order).
         let kit = KitAssignment.defaultKit
-        return VoicePool(sampleRate: 48000.0, kitAssignment: kit)
+        return try VoicePool(sampleRate: 48000.0, kitAssignment: kit.mapping)
     }
     
     // MARK: - Acceptance Criteria Tests
@@ -131,7 +131,7 @@ final class RecordingSessionTests: XCTestCase {
     
     func testCommitWhileRecordingEndsAndOverrides() throws {
         let session = RecordingSession()
-        let pool = makePool()
+        let pool = try makePool()
         
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
@@ -159,7 +159,7 @@ final class RecordingSessionTests: XCTestCase {
     
     func testCommitWithEmptyBufferThrowsButEndsRecording() throws {
         let session = RecordingSession()
-        let pool = makePool()
+        let pool = try makePool()
         
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
@@ -180,7 +180,7 @@ final class RecordingSessionTests: XCTestCase {
     
     func testCommitPropagatesOutOfRangeError() throws {
         let session = RecordingSession()
-        let pool = makePool()
+        let pool = try makePool()
         
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
@@ -201,7 +201,7 @@ final class RecordingSessionTests: XCTestCase {
     
     func testCommitPropagatesBufferTooLongError() throws {
         let session = RecordingSession()
-        let pool = makePool()
+        let pool = try makePool()
         
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
@@ -234,6 +234,44 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .idle)
     }
     
+    func testPadDownWithOutOfRangePadIsIgnored() {
+        let session = RecordingSession()
+
+        // Pad 16 is outside 0–15: the press must be rejected (nil) and
+        // must not start a candidate long-press.
+        XCTAssertNil(session.padDown(pad: 16, at: 0.0))
+        XCTAssertEqual(session.state, .idle)
+
+        // Even after the threshold window, no recording starts.
+        XCTAssertNil(session.tick(now: 1.0))
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testPadDownWithNegativePadIsIgnored() {
+        let session = RecordingSession()
+
+        XCTAssertNil(session.padDown(pad: -1, at: 0.0))
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testInvalidPadDuringRecordingDoesNotStopIt() {
+        let session = RecordingSession()
+
+        // Start recording pad 3.
+        _ = session.padDown(pad: 3, at: 0.0)
+        _ = session.tick(now: 0.6)
+        XCTAssertEqual(session.state, .recording(pad: 3))
+
+        // A press on an invalid pad index is ignored and does not stop the recording.
+        XCTAssertNil(session.padDown(pad: 99, at: 1.0))
+        XCTAssertEqual(session.state, .recording(pad: 3))
+
+        // The valid manual stop still works afterwards.
+        let action = session.padDown(pad: 7, at: 2.0)
+        XCTAssertEqual(action, .stopped(pad: 3, reason: .manual))
+        XCTAssertEqual(session.state, .idle)
+    }
+
     // MARK: - Constants
     
     func testConstantsMatchPlan() {
