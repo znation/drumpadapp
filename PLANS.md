@@ -17,7 +17,7 @@ M0's real-SMC-PAD hardware logging step needs the user's device and cannot be pl
 code; if the user has not confirmed hardware access, that is a QUESTIONS.md entry, not a plan.
 The PadMapper.remap padTaken bug is fixed (displacement semantics); see BUGS.md → Fixed.
 
-### Implement per-endpoint note-collector core for auto-map discovery (planned 2026-12-08 by the plan role)
+### Implement per-endpoint note-collector core for auto-map discovery (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** The pure-logic collector that turns a stream of raw MIDI events per endpoint into
 `MIDIConnection` values the existing discovery machinery can consume (PLAN.md §7 auto-map:
@@ -67,6 +67,8 @@ and the note store (event bookkeeping) stay separate; neither existing file is m
 - End-to-end with the existing machinery: a store fed 16 distinct notes from endpoint A and 3
   from endpoint B returns, through `PortSelector.select(from: store.connections())`, only A's
   connection; fed 5 and 7 distinct notes, both connections come back (merged fallback).
+
+## Done
 
 ### Implement time-injected auto-unflash expiry for GridSessionState (planned 2026-12-08 by the plan role)
 
@@ -118,9 +120,6 @@ semantics are unchanged: a flashed pad is flashing until an explicit `unflash` o
 - `advance(to:)` past multiple expiries at once clears every expired pad and leaves non-expired
   pads untouched.
 
-## Done
-
-### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** The pure-logic core of M1 (PLAN.md §6 audio graph, §11): a 16-pad voice pool that
 resolves a `PadEvent` to "play pad N's sound at gain G", with session-only per-pad sound

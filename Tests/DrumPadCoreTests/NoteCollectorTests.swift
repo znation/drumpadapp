@@ -1,0 +1,95 @@
+import Testing
+@testable import DrumPadCore
+
+private let infoA = MIDIEndpointInfo(id: "A", name: "Pad Controller", isSource: true)
+private let infoB = MIDIEndpointInfo(id: "B", name: "Secondary Port", isSource: true)
+private let infoARenamed = MIDIEndpointInfo(id: "A", name: "Renamed A", isSource: true)
+
+private func noteEvent(_ note: Int, velocity: Int = 100) -> PadEvent {
+    PadEvent(note: note, velocity: velocity)
+}
+
+// MARK: - NoteCollector
+
+@Test func collectorSortsNotesAscendingNotArrivalOrder() {
+    let collector = NoteCollector(endpoint: infoA)
+    collector.observe(noteEvent(30))
+    collector.observe(noteEvent(12))
+    #expect(collector.connection().notes == [12, 30])
+    #expect(collector.connection().endpoint.id == "A")
+}
+
+@Test func collectorDeduplicatesRepeatedNotes() {
+    let collector = NoteCollector(endpoint: infoA)
+    collector.observe(noteEvent(40, velocity: 100))
+    collector.observe(noteEvent(40, velocity: 64))
+    collector.observe(noteEvent(40, velocity: 127))
+    #expect(collector.connection().notes == [40])
+}
+
+@Test func collectorIgnoresVelocityZeroReleases() {
+    let collector = NoteCollector(endpoint: infoA)
+    collector.observe(noteEvent(20, velocity: 0))
+    #expect(collector.connection().notes == [])
+    collector.observe(noteEvent(20))
+    collector.observe(noteEvent(20, velocity: 0))
+    #expect(collector.connection().notes == [20])
+}
+
+@Test func collectorIsUnboundedBeyondPadCount() {
+    let collector = NoteCollector(endpoint: infoA)
+    for note in 1...20 {
+        collector.observe(noteEvent(note))
+    }
+    #expect(collector.connection().notes == Array(1...20))
+}
+
+// MARK: - EndpointNoteStore
+
+@Test func storeReturnsConnectionsInFirstSeenOrder() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    #expect(store.connections().map(\.endpoint.id) == ["A", "B"])
+    #expect(store.connections()[0].notes == [5])
+    #expect(store.connections()[1].notes == [9])
+}
+
+@Test func reappearanceUpdatesInfoInPlaceKeepingNotesAndPosition() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    // A reappears with updated info after B was added.
+    store.observe(noteEvent(6), from: infoARenamed)
+    let connections = store.connections()
+    #expect(connections.map(\.endpoint.id) == ["A", "B"])
+    #expect(connections[0].endpoint.name == "Renamed A")
+    #expect(connections[0].notes == [5, 6])
+    #expect(connections[1].notes == [9])
+}
+
+// MARK: - End-to-end with PortSelector
+
+@Test func portSelectorKeepsOnlyTheEndpointReachingPadCount() {
+    let store = EndpointNoteStore()
+    for note in 0..<16 {
+        store.observe(noteEvent(note), from: infoA)
+    }
+    store.observe(noteEvent(50), from: infoB)
+    store.observe(noteEvent(51), from: infoB)
+    store.observe(noteEvent(52), from: infoB)
+    let selected = PortSelector.select(from: store.connections())
+    #expect(selected.map(\.endpoint.id) == ["A"])
+}
+
+@Test func portSelectorFallsBackToMergingAllWhenNoneQualify() {
+    let store = EndpointNoteStore()
+    for note in 0..<5 {
+        store.observe(noteEvent(note), from: infoA)
+    }
+    for note in 0..<7 {
+        store.observe(noteEvent(100 + note), from: infoB)
+    }
+    let selected = PortSelector.select(from: store.connections())
+    #expect(selected.map(\.endpoint.id) == ["A", "B"])
+}
