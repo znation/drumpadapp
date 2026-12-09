@@ -100,6 +100,14 @@ commit when a merge changes a guarantee.
   all, so the collector-level guard cannot bind it; the mapper's own
   velocity-0 guard (`testReleaseEventsDoNotCountTowardAutoMap`) is the backstop.
 
+- The MIDI note-number boundary itself has one definition: `MIDINote.range`
+  (0...127) and `MIDINote.isValid` in Sources/DrumPadCore/MIDINote.swift — the note-index
+  analogue of `PadLayout.padRange`. Every note-range guard in the core routes through
+  `MIDINote.isValid`, keeping each site's own throw/nil/ignore contract. Pinned by:
+  `testRangeHoldsEveryMIDINoteNumber`, `testIsValidAcceptsBoundaryNotes`,
+  `testIsValidRejectsOutOfRangeNotes`, `testEveryRangeValueIsValid`
+  (Tests/DrumPadCoreTests/MIDINoteTests.swift).
+
 - Notes outside the MIDI note range 0–127 are rejected at the core's event boundary:
   `NoteCollector.observe` never records them (they can never become a mapping, and
   recording them would only inflate the distinct-note count that qualifies an endpoint

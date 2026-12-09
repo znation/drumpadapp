@@ -43,7 +43,7 @@ final class NoteCollector {
     /// - Parameter event: The event. Events with `velocity <= 0` are releases
     ///   and are ignored, as are notes outside the MIDI note range 0–127.
     func observe(_ event: PadEvent) {
-        guard event.velocity > 0, (0...127).contains(event.note) else { return }
+        guard event.velocity > 0, MIDINote.isValid(event.note) else { return }
         notes.insert(event.note)
     }
 

@@ -33,7 +33,7 @@ enum RemapPersistence {
     static func decodeBindingData(_ data: Data) throws -> [Int: Int] {
         let decoded = try JSONDecoder().decode([Int: Int].self, from: data)
         for (note, pad) in decoded {
-            guard (0...127).contains(note) else {
+            guard MIDINote.isValid(note) else {
                 throw PadGridError.invalidBindings("note \(note) outside 0–127")
             }
             guard PadLayout.isValid(pad) else {

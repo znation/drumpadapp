@@ -68,7 +68,7 @@ final class PadMapper {
         guard event.velocity > 0 else { return }
         // The same 0–127 contract `remap` and `restore` enforce: out-of-range
         // notes are skipped, not recorded.
-        guard (0...127).contains(event.note) else { return }
+        guard MIDINote.isValid(event.note) else { return }
         if !observedNotes.contains(event.note) {
             observedNotes.append(event.note)
         }
@@ -99,7 +99,7 @@ final class PadMapper {
     /// never send and then have the whole saved mapping discarded as garbage on
     /// relaunch — the remap silently vanishing.
     func remap(note: Int, toPad pad: Int) throws {
-        guard (0...127).contains(note) else {
+        guard MIDINote.isValid(note) else {
             throw RemapError.noteOutOfRange(note)
         }
         guard PadLayout.isValid(pad) else {
@@ -141,7 +141,7 @@ final class PadMapper {
     /// restore degrades to "skip the bad pair, keep the rest".
     func restore(bindings: [Int: Int]) {
         for (note, pad) in bindings {
-            guard (0...127).contains(note) else { continue }
+            guard MIDINote.isValid(note) else { continue }
             guard PadLayout.isValid(pad) else { continue }
             // Identical to remap(note:toPad:) minus the throws: the range
             // guards are the only divergent code, so the displacement

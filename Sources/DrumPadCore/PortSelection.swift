@@ -50,7 +50,7 @@ enum MIDIFilter {
     /// note range 0–127 and is in `mappedNotes`.
     static func isPadNote(_ event: PadEvent, mappedNotes: Set<Int>) -> Bool {
         event.velocity > 0
-            && (0...127).contains(event.note)
+            && MIDINote.isValid(event.note)
             && mappedNotes.contains(event.note)
     }
 }
