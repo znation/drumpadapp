@@ -4,6 +4,15 @@ import XCTest
 @testable import DrumPadCore
 
 final class KitAssignmentTests: XCTestCase {
+    /// A complete pad→sound mapping: every one of the 16 KitSound cases at
+    /// its enumerated index (pad 0 = first case … pad 15 = last).
+    private func fullMapping() -> [Int: KitSound] {
+        var mapping = [Int: KitSound]()
+        for (index, sound) in KitSound.allCases.enumerated() {
+            mapping[index] = sound
+        }
+        return mapping
+    }
 
     // MARK: - defaultKit
 
@@ -25,11 +34,7 @@ final class KitAssignmentTests: XCTestCase {
     // MARK: - init?(_:) validation
 
     func testInitAcceptsFullValidMapping() throws {
-        var mapping = [Int: KitSound]()
-        for (index, sound) in KitSound.allCases.enumerated() {
-            mapping[index] = sound
-        }
-        let assignment = KitAssignment(mapping)
+        let assignment = KitAssignment(fullMapping())
         XCTAssertNotNil(assignment)
         XCTAssertEqual(assignment?.mapping.count, 16)
     }
@@ -50,20 +55,14 @@ final class KitAssignmentTests: XCTestCase {
     }
 
     func testInitRejectsMappingWithNegativeKey() {
-        var mapping = [Int: KitSound]()
-        for i in 0..<16 {
-            mapping[i] = KitSound.allCases[i]
-        }
+        var mapping = fullMapping()
         mapping[-1] = .kick
         let assignment = KitAssignment(mapping)
         XCTAssertNil(assignment)
     }
 
     func testInitRejectsMappingWithKey16() {
-        var mapping = [Int: KitSound]()
-        for i in 0..<16 {
-            mapping[i] = KitSound.allCases[i]
-        }
+        var mapping = fullMapping()
         mapping[16] = .snare
         let assignment = KitAssignment(mapping)
         XCTAssertNil(assignment)
@@ -86,10 +85,7 @@ final class KitAssignmentTests: XCTestCase {
     }
 
     func testValidatingInitThrowsPadOutOfRangeFor16() {
-        var mapping = [Int: KitSound]()
-        for i in 0..<16 {
-            mapping[i] = KitSound.allCases[i]
-        }
+        var mapping = fullMapping()
         mapping[16] = .laser
         XCTAssertThrowsError(try KitAssignment(validating: mapping)) { error in
             guard case KitAssignmentError.padOutOfRange(let pad) = error else {
@@ -101,10 +97,7 @@ final class KitAssignmentTests: XCTestCase {
     }
 
     func testValidatingInitThrowsPadOutOfRangeForNegative() {
-        var mapping = [Int: KitSound]()
-        for i in 0..<16 {
-            mapping[i] = KitSound.allCases[i]
-        }
+        var mapping = fullMapping()
         mapping[-1] = .clap
         XCTAssertThrowsError(try KitAssignment(validating: mapping)) { error in
             guard case KitAssignmentError.padOutOfRange(let pad) = error else {
@@ -116,11 +109,7 @@ final class KitAssignmentTests: XCTestCase {
     }
 
     func testValidatingInitSucceedsForFullValidMapping() throws {
-        var mapping = [Int: KitSound]()
-        for (index, sound) in KitSound.allCases.enumerated() {
-            mapping[index] = sound
-        }
-        let assignment = try KitAssignment(validating: mapping)
+        let assignment = try KitAssignment(validating: fullMapping())
         XCTAssertEqual(assignment.mapping.count, 16)
     }
 
@@ -183,23 +172,14 @@ final class KitAssignmentTests: XCTestCase {
     // MARK: - Round-trip
 
     func testRoundTripFromManualMapping() throws {
-        var mapping = [Int: KitSound]()
-        mapping[0] = .thunder
-        mapping[1] = .kick
-        mapping[2] = .snare
-        mapping[3] = .clap
-        mapping[4] = .rim
-        mapping[5] = .tomHigh
-        mapping[6] = .tomLow
-        mapping[7] = .openHat
-        mapping[8] = .closedHat
-        mapping[9] = .xylophone
-        mapping[10] = .marimba
-        mapping[11] = .toyPiano
-        mapping[12] = .shaker
-        mapping[13] = .bubblePop
-        mapping[14] = .laser
-        mapping[15] = .animalBlip
+        // A deliberate permutation of all 16 sounds: proves remap + validate
+        // preserve an arbitrary pad→sound mapping, not the enumerated default.
+        let mapping: [Int: KitSound] = [
+            0: .thunder, 1: .kick, 2: .snare, 3: .clap,
+            4: .rim, 5: .tomHigh, 6: .tomLow, 7: .openHat,
+            8: .closedHat, 9: .xylophone, 10: .marimba, 11: .toyPiano,
+            12: .shaker, 13: .bubblePop, 14: .laser, 15: .animalBlip,
+        ]
         let assignment = try KitAssignment(validating: mapping)
         XCTAssertEqual(assignment.sound(forPad: 0), .thunder)
         XCTAssertEqual(assignment.sound(forPad: 1), .kick)
