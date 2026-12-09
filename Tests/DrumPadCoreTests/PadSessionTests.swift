@@ -148,6 +148,77 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(outcomeB?.pad, 9)
     }
 
+    func testEndpointCrossingQualificationAfterMappingJoinsGate()
+    throws {
+        // Discovery: 16 distinct notes arrive split across two endpoints —
+        // notes 1–9 from A, notes 100–106 from B. Neither endpoint qualifies
+        // alone (needs 16 distinct notes), so the mapper auto-maps on the
+        // merged fallback and B's collector starts with only 7 notes.
+        let (session, _) = try makeSession()
+        for note in 1...9 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        for note in 100...106 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // A strike from B routes now: with no qualifier, the merged fallback
+        // is the gate set. Note 100 is 10th ascending → pad 9.
+        let mergedStrike = session.handle(PadEvent(note: 100, velocity: 100), from: endpointB)
+        XCTAssertNotNil(mergedStrike)
+        XCTAssertEqual(mergedStrike?.pad, 9)
+
+        // After mapping, B keeps collecting until it crosses the 16-distinct
+        // qualification threshold (its 9th distinct note is note 200).
+        for note in 107...115 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        session.handle(PadEvent(note: 200, velocity: 100), from: endpointB)
+
+        // Now B qualifies alone, so A is no longer selected: a fresh strike
+        // of a mapped A note must NOT trigger (its stale cache would).
+        let staleStrike = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNil(staleStrike)
+
+        // B's mapped notes still route through the freshly rebuilt gate set.
+        let bStrike = session.handle(PadEvent(note: 100, velocity: 100), from: endpointB)
+        XCTAssertNotNil(bStrike)
+        XCTAssertEqual(bStrike?.pad, 9)
+    }
+
+    func testEndpointCrossingQualificationAfterMappingEvictsOldSelection()
+    throws {
+        // Steady state: notes 1–16 auto-mapped from A; A qualifies alone,
+        // and the first post-map strike caches the gate set from A.
+        let (session, _) = try makeMappedSession()
+        XCTAssertNotNil(session.handle(PadEvent(note: 1, velocity: 100), from: endpoint))
+
+        // Register B first (endpoint registration is lifecycle-driven, not
+        // event-driven; without it the tracker still reports disconnected).
+        XCTAssertTrue(session.endpointAppeared(endpointB))
+
+        // B accumulates 16 distinct notes post-map (64...79), crossing the
+        // qualification threshold. With B selected alone, B's note 64 is the
+        // 17th ascending mapped note → pad 16, out of the 16-pad range, so
+        // pool.trigger returns nil for it — B produces no outcome.
+        for note in 64...79 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        let bStrike = session.handle(PadEvent(note: 64, velocity: 100), from: endpointB)
+        XCTAssertNil(bStrike)
+        XCTAssertTrue(session.isMapped)
+
+        // A no longer qualifies, so A is evicted from the selection: an A
+        // strike must not trigger. A stale gate cache (one never rebuilt
+        // after the selection changed) would still route it.
+        let staleStrike = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNil(staleStrike)
+
+        // The session stays connected; eviction is purely a selection change.
+        XCTAssertEqual(session.connectionStatus, .connected)
+    }
+
     // MARK: - Flash expiry
 
     func testFlashExpiry() throws {

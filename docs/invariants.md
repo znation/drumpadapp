@@ -67,8 +67,13 @@ commit when a merge changes a guarantee.
 - Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.
   In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.
   The selected connections' note set is cached on the session and invalidated whenever new
-  notes can enter the store, so its contents always equal the freshly computed gate set.
-  Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`
+  notes can enter the store, so its contents always equal the freshly computed gate set —
+  including when an endpoint crosses the 16-distinct-note qualification threshold after
+  mapping: the newly qualifying endpoint joins the gate, and the evicted endpoint stops
+  routing.
+  Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`,
+  `testEndpointCrossingQualificationAfterMappingJoinsGate`,
+  `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - `VoicePool.voice(forPad:)` accepts every index in 0–15: pad 15 (the range's last valid index)
