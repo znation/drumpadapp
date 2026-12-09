@@ -404,6 +404,22 @@ final class PadMapperTests: XCTestCase {
         XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 100)), 3)
     }
 
+    func testRestoreSkipsNegativeNoteAndPadPairsWithoutThrowing() {
+        // restore's guards are inclusive-range: a negative note or pad is
+        // outside 0–127 / 0–15, so it must be dropped like a too-large one.
+        let mapper = PadMapper()
+        mapper.restore(bindings: [-1: 3])
+        XCTAssertEqual(mapper.bindings(), [:], "a negative note key must not be restored")
+        XCTAssertNil(mapper.note(PadEvent(note: -1, velocity: 100)))
+        mapper.restore(bindings: [5: -5])
+        XCTAssertEqual(mapper.bindings(), [:], "a negative pad value must not be restored")
+        // The valid pair still applies next to the bad ones.
+        mapper.restore(bindings: [-1: 3, 5: -5, 7: 2])
+        XCTAssertEqual(mapper.bindings(), [7: 2],
+                       "the valid pair applies, the negative ones are dropped")
+        XCTAssertEqual(mapper.note(PadEvent(note: 7, velocity: 100)), 2)
+    }
+
     func testRestoredBindingsSurviveLaterAutoMap() throws {
         // Restore before auto-map completes, like a relaunch-time restore.
         let mapper = PadMapper()

@@ -75,5 +75,6 @@ commit when a merge changes a guarantee.
   Pinned by: `testBindingsEmptyWhenNothingRemapped`, `testBindingsSnapshotOnlyManualRemaps`,
   `testRestoreAppliesDisplacementLikeLiveRemap`, `testBindingsRoundTripThroughRestore`,
   `testRestoreFromEncodedDataSucceeds`, `testRestoreFromGarbageDataFailsUntouched`,
-  `testRestoreSkipsOutOfRangePairsWithoutThrowing`, `testRestoredBindingsSurviveLaterAutoMap`
+  `testRestoreSkipsOutOfRangePairsWithoutThrowing`,
+  `testRestoreSkipsNegativeNoteAndPadPairsWithoutThrowing`, `testRestoredBindingsSurviveLaterAutoMap`
   (Tests/DrumPadCoreTests/PadMapperTests.swift).
