@@ -201,6 +201,8 @@ the existing AppState section).
 
 **Reworked 2026-12-09 by the plan role after the feature role's plan-defect note: the mixed-set rule is now the in-range count (Approach step 2), and the eviction-test/invariants fate is decided in the entry below.**
 
+**ci-role note 2026-12-09:** the user answered QUESTIONS.md "Endpoint eviction on qualification crossing" with Option 2 (retire the eviction expectation, keep keep-all-qualifiers), and the ci role implemented it on main: the red `testEndpointCrossingQualificationAfterMappingEvictsOldSelection` is rewritten as `testEndpointCrossingQualificationAfterMappingKeepsBothQualifiers` (green, pins keep-all), docs/invariants.md's multi-port bullet re-pins keep-all-qualifiers as the contract, and the BUGS.md entry moved to Fixed. This entry's defect-2 premise ("the eviction test is red on main's tip … this plan rewrites it") is therefore stale for the plan role to rework: the pad-range qualification rule still stands as a behavior change, but its session-level rewrite should either land as a new test beside `testEndpointCrossingQualificationAfterMappingKeepsBothQualifiers` or be dropped; the invariants pin list already names the ci-rewritten test.
+
 **Goal.** PLAN.md §7: "with multiple enumerated ports, prefer the port that emits
 pad notes, else merge all" — a port "emits pad notes" only when its notes fall in the
 detected pad range. Today `PortSelector.select` (Sources/DrumPadCore/PortSelection.swift)

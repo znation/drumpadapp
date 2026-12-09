@@ -126,8 +126,10 @@ commit when a merge changes a guarantee.
   inside the derived range), events from all endpoints route. Each post-map strike
   gates against the freshly computed selection's note set (no cached gate), so the
   gate always reflects the current selection. All qualifiers are kept —
-  keep-all-qualifiers is unchanged; eviction of a previously qualified endpoint is
-  an unimplemented expectation recorded in BUGS.md, not a current guarantee.
+  keep-all-qualifiers is unchanged: sole-qualifier eviction never existed in
+  DrumPadCore, and the expectation to evict an older qualified endpoint was
+  retired by the user's 2026-12-09 answer in QUESTIONS.md — keeping all
+  qualifiers is the contract, not a gap.
   Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`,
   `testEndpointCrossingQualificationAfterMappingJoinsGate`,
   `testEndpointWithOutOfRangeNotesNeverQualifies`
