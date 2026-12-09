@@ -133,6 +133,57 @@ and an `AVAudioEngine` input tap; nothing here touches UI or hardware.
   buffer; `commit([], forPad: 3, to: pool)` throws `VoicePoolError.emptyBuffer` and still leaves
   `state` `.idle` (the recording ends even when the commit throws).
 
+### Implement per-endpoint note-collector core for auto-map discovery (planned 2026-12-08 by the plan role)
+
+**Goal.** The pure-logic collector that turns a stream of raw MIDI events per endpoint into
+`MIDIConnection` values the existing discovery machinery can consume (PLAN.md §7 auto-map:
+"collect the first 16 distinct pad note numbers from the device's note stream"; multi-port
+"prefer the port that emits pad notes, else merge all"). `EndpointRegistry`, `PortSelector`, and
+`MIDIFilter` already exist (`Sources/DrumPadCore/MIDIService.swift`) but nothing accumulates
+observed notes per endpoint or feeds them to `PortSelector` — grep confirms no
+`NoteCollector`/`EndpointNoteStore` symbol exists in Sources, Tests, PLANS.md, or PLANS-DONE.md.
+No CoreMIDI import: builds and tests with `swift test`.
+
+**Approach.**
+- Add `Sources/DrumPadCore/NoteCollector.swift`:
+  - `final class NoteCollector` — observes events from one endpoint, keeping a deduplicated,
+    ascending note set (exactly the `notes` field shape of `MIDIConnection`).
+    - `init(endpoint: MIDIEndpointInfo)`.
+    - `func observe(_ event: PadEvent)` — releases (velocity 0) are ignored; otherwise the note
+      is added if not already present. Unbounded: the collector records every distinct struck
+      note it sees — no 16-cap here (qualification at 16 notes is `PortSelector`'s rule, not the
+      collector's).
+    - `func connection() -> MIDIConnection` — a snapshot: the endpoint and its current notes.
+  - `final class EndpointNoteStore` — one collector per endpoint id, in first-seen order.
+    - `func observe(_ event: PadEvent, from info: MIDIEndpointInfo)` — lazily creates the
+      collector for `info.id` on its first event and records the event; a reappearing id updates
+      that collector's endpoint info in place, keeping its position.
+    - `func connections() -> [MIDIConnection]` — snapshots in first-seen endpoint order.
+- Add `Tests/DrumPadCoreTests/NoteCollectorTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/NoteCollector.swift` (new),
+`Tests/DrumPadCoreTests/NoteCollectorTests.swift` (new).
+
+**Approach notes.** The store's output is `PortSelector.select(from:)`'s exact input type
+(`[MIDIConnection]`), so the later app milestone wires `store.connections()` straight into
+`PortSelector` and `PadMapper.observe` with no glue. `EndpointRegistry` (identity bookkeeping)
+and the note store (event bookkeeping) stay separate; neither existing file is modified here.
+
+**Acceptance criteria.**
+- `NoteCollector(endpoint: info)` observing `PadEvent(note: 30, velocity: 100)` then
+  `PadEvent(note: 12, velocity: 100)` gives `connection().notes == [12, 30]` (ascending, not
+  arrival order).
+- Observing the same note twice (any velocities) keeps one entry; observing a velocity-0 event
+  changes nothing — `connection()` reflects only struck notes.
+- `EndpointNoteStore`: events from endpoint A then B give
+  `connections().map(\.endpoint.id) == ["A", "B"]` (first-seen order), each connection carrying
+  only its own endpoint's notes.
+- An event from A after B was added updates A's collector in place: A stays first, its endpoint
+  info reflects the latest snapshot passed for that id, and B's notes are untouched.
+- End-to-end with the existing machinery: a store fed 16 distinct notes from endpoint A and 3
+  from endpoint B returns, through `PortSelector.select(from: store.connections())`, only A's
+  connection; fed 5 and 7 distinct notes, both connections come back (merged fallback).
+
 ## Done
 
 ### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
