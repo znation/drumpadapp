@@ -52,7 +52,12 @@ final class AppState: ObservableObject {
     private var audio: PadAudio
     /// The microphone capture seam the record gesture records through.
     /// Injected so tests run headlessly; the default backend records nothing.
-    private let mic: MicCapture
+    /// `launch` swaps in the real `AVMicCapture` backend.
+    private var mic: MicCapture
+    /// The microphone-permission seam gating the record gesture: presses no-op
+    /// while access is not granted. Injected so tests never hit the system
+    /// dialog; the default grants so dev builds proceed.
+    private let permission: MicPermissionProvider
     /// The remap persistence seam: bindings load from it at init (so a
     /// relaunch reconstructs the remapped session) and a successful learn-
     /// mode bind saves to it. `NoRemapStore` is the default so tests and
@@ -83,6 +88,7 @@ final class AppState: ObservableObject {
          now: @escaping () -> Double = AppState.defaultClock,
          audio: PadAudio = SilentAudio(),
          mic: MicCapture = UnavailableMicCapture(),
+         permission: MicPermissionProvider = GrantedMicPermissionProvider(),
          remapStore: RemapStore = NoRemapStore()) throws {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
@@ -90,6 +96,7 @@ final class AppState: ObservableObject {
         self.now = now
         self.audio = audio
         self.mic = mic
+        self.permission = permission
         self.remapStore = remapStore
         learningPad = nil
         isMapped = session.isMapped
@@ -98,16 +105,19 @@ final class AppState: ObservableObject {
         masterVolume = session.masterVolume
     }
 
-    /// Builds the launch-time `AppState` with real audio: preloads every
-    /// pad's voice buffer from the session into a fresh `AudioPlayback` and
-    /// starts it. If the engine cannot start (no audio hardware), the state
-    /// keeps its default `SilentAudio` — the app stays usable silently.
+    /// Builds the launch-time `AppState` with real audio and a real mic: the
+    /// pad voices are preloaded into a fresh `AudioPlayback` and started,
+    /// `AVMicCapture` becomes the capture backend, and the system permission
+    /// provider gates the gesture. If the engine cannot start (no audio
+    /// hardware), the state keeps its default `SilentAudio`/`UnavailableMicCapture`
+    /// — the app stays usable silently.
     ///
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
                        now: @escaping () -> Double = AppState.defaultClock) throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
+                                 permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore())
         do {
             var buffers = [Int: [Float]]()
@@ -122,6 +132,7 @@ final class AppState: ObservableObject {
         } catch {
             // No audio hardware (or the engine refused to start): stay silent.
         }
+        state.mic = AVMicCapture(sampleRate: sampleRate)
         return state
     }
 
@@ -190,9 +201,11 @@ final class AppState: ObservableObject {
 
     /// Starts (or manually stops) the record gesture on a pad: a fresh press
     /// begins the pending long-press, and a press while the pad records
-    /// stops it manually. Drives `PadSession`'s owned `RecordingSession`
-    /// with the injected clock.
+    /// stops it manually. No-op while microphone access is not granted (the
+    /// pre-prompt flow in `RootView` requests it first). Drives `PadSession`'s
+    /// owned `RecordingSession` with the injected clock.
     func recordPress(pad: Int) {
+        guard permission.status == .granted else { return }
         handleRecordAction(session.record(pad: pad, at: now()))
     }
 
@@ -209,6 +222,17 @@ final class AppState: ObservableObject {
     func tickRecordGesture() {
         handleRecordAction(session.recordTick(now: now()))
     }
+
+    /// Requests microphone access through the permission seam and reports
+    /// whether it was granted — RootView's pre-prompt confirm button calls
+    /// this before starting the pending gesture.
+    func requestMicPermission(completion: @escaping (Bool) -> Void) {
+        permission.request(completion: completion)
+    }
+
+    /// The current microphone-access state, for the view's pre-prompt
+    /// ordering (RootView shows the explanation only while `.notDetermined`).
+    var permissionStatus: MicPermission { permission.status }
 
     /// Routes one `RecordAction` from the session: updates the published
     /// `recordingPad` mirror and drives the injected `MicCapture` seam.

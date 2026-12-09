@@ -28,9 +28,9 @@ struct DrumPadApp: App {
 /// can render. Audio is attached via `AppState.launch`: a started
 /// `AudioPlayback` when the engine can start, silent otherwise. On success it
 /// also starts the `MIDILink` so live controller traffic reaches the session,
-/// and a low-rate flash ticker so struck pads dim when their flash expiry
-/// passes — without the ticker nothing ever calls `tickFlashExpiry()` and
-/// pads stay lit until a controller disconnect.
+/// and a low-rate ticker so struck pads dim when their flash expiry passes
+/// and the record gesture's 0.6 s arm threshold / 8 s auto-cap advance —
+/// without it nothing ever calls `tickFlashExpiry()` or `tickRecordGesture()`.
 @MainActor
 final class AppStateLaunch: ObservableObject {
     let result: Result<AppState, Error>
@@ -40,9 +40,10 @@ final class AppStateLaunch: ObservableObject {
     /// away, so a released launch does not leak a ticking timer).
     private var flashTimer: Timer?
 
-    /// How often the flash ticker advances the session. A flash lasts
+    /// How often the ticker advances the session. A flash lasts
     /// `GridSessionState.defaultFlashDurationSeconds` (0.2 s), so a 0.1 s
-    /// tick clears a struck pad within 0.1 s of its expiry.
+    /// tick clears a struck pad within 0.1 s of its expiry and arms/stops the
+    /// record gesture within 0.1 s of its 0.6 s threshold / 8 s auto-cap.
     private static let flashTickInterval: TimeInterval = 0.1
 
     init(sampleRate: Double = AppState.defaultSampleRate,
@@ -59,7 +60,10 @@ final class AppStateLaunch: ObservableObject {
                     timer.invalidate()
                     return
                 }
-                Task { @MainActor in state.tickFlashExpiry() }
+                Task { @MainActor in
+                    state.tickFlashExpiry()
+                    state.tickRecordGesture()
+                }
             }
         } catch {
             result = .failure(error)

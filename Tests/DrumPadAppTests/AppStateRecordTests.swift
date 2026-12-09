@@ -1,7 +1,9 @@
 // AppStateRecordTests.swift — Acceptance tests for the record lifecycle
-// wired into AppState (recording plan part 1/2): arm via tick and commit on
-// manual release, cancel before the threshold, the 8 s auto-cap, capture
-// failure and nil-capture paths, and the audio seam's default `replace`.
+// wired into AppState (recording plan parts 1/2 and 2/2): arm via tick and
+// commit on manual release, cancel before the threshold, the 8 s auto-cap,
+// capture failure and nil-capture paths, the audio seam's default `replace`,
+// and the mic-permission gates (denied blocks, notDetermined waits for the
+// pre-prompt grant).
 
 import XCTest
 @testable import DrumPadApp
@@ -41,10 +43,26 @@ final class AppStateRecordTests: XCTestCase {
         }
     }
 
+    /// Fake permission provider: fixed status, and `request` flips the status
+    /// to the canned grant result and reports it to the completion.
+    private final class FakePermission: MicPermissionProvider {
+        var status: MicPermission
+        private(set) var requestCalls = 0
+        var grantResult = true
+        init(status: MicPermission) { self.status = status }
+        func request(completion: @escaping (Bool) -> Void) {
+            requestCalls += 1
+            if grantResult { status = .granted }
+            completion(grantResult)
+        }
+    }
+
     private func makeState(clock: Clock,
                            audio: PadAudio = SilentAudio(),
-                           mic: MicCapture = UnavailableMicCapture()) throws -> AppState {
-        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic)
+                           mic: MicCapture = UnavailableMicCapture(),
+                           permission: MicPermissionProvider = GrantedMicPermissionProvider()) throws -> AppState {
+        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
+                     permission: permission)
     }
 
     /// Feeds notes 1…16 (velocity 100) to complete discovery: ascending note
@@ -197,5 +215,113 @@ final class AppStateRecordTests: XCTestCase {
         // protocol-extension no-op must keep it compiling and inert.
         let audio = SilentAudio()
         audio.replace(pad: 3, samples: [0.5, -0.25])
+    }
+
+    // MARK: - Permission gates
+
+    func testDeniedPermissionBlocksRecordPressEntirely() throws {
+        let clock = Clock()
+        let mic = FakeMic()
+        let audio = RecordingAudio()
+        let permission = FakePermission(status: .denied)
+        let state = try makeState(clock: clock, audio: audio, mic: mic, permission: permission)
+        discover(with: state)
+
+        clock.time = 0
+        state.recordPress(pad: 3)
+        clock.time = 0.6
+        state.tickRecordGesture()
+
+        // Denied: the press never reaches the session, so nothing arms, no
+        // capture starts, and no buffer commits.
+        XCTAssertNil(state.recordingPad)
+        XCTAssertEqual(mic.startCalls, 0)
+        XCTAssertEqual(mic.stopCalls, 0)
+        XCTAssertTrue(audio.replaceCalls.isEmpty)
+        let outcome = state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.voiceIsOverride, false)
+    }
+
+    func testNotDeterminedPressStartsNothingUntilPrePromptGrant() throws {
+        let clock = Clock()
+        let mic = FakeMic()
+        let audio = RecordingAudio()
+        let permission = FakePermission(status: .notDetermined)
+        let state = try makeState(clock: clock, audio: audio, mic: mic, permission: permission)
+        discover(with: state)
+
+        // The first long-press shows the pre-prompt instead of recording:
+        // the press is blocked until access is granted.
+        clock.time = 0
+        state.recordPress(pad: 3)
+        clock.time = 0.6
+        state.tickRecordGesture()
+        XCTAssertNil(state.recordingPad)
+        XCTAssertEqual(mic.startCalls, 0)
+
+        // The pre-prompt's confirm button triggers the system request; only
+        // a granted result lets the gesture proceed (part-1 lifecycle).
+        var granted: Bool? = nil
+        state.requestMicPermission { granted = $0 }
+        XCTAssertEqual(permission.requestCalls, 1)
+        XCTAssertEqual(granted, true)
+
+        // The blocked press never reached the session, so this press starts a
+        // fresh pending long-press at 0.6 s; a tick at 1.2 s arms it.
+        state.recordPress(pad: 3)
+        clock.time = 1.2
+        state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+        XCTAssertEqual(mic.startCalls, 1)
+        state.recordRelease()
+        XCTAssertNil(state.recordingPad)
+        XCTAssertEqual(mic.stopCalls, 1)
+        XCTAssertEqual(audio.replaceCalls.count, 1)
+    }
+
+    func testNotDeterminedWithDeniedRequestStaysBlocked() throws {
+        let clock = Clock()
+        let mic = FakeMic()
+        let permission = FakePermission(status: .notDetermined)
+        permission.grantResult = false
+        let state = try makeState(clock: clock, mic: mic, permission: permission)
+        discover(with: state)
+
+        var granted: Bool? = nil
+        state.requestMicPermission { granted = $0 }
+        XCTAssertEqual(granted, false)
+        XCTAssertEqual(permission.status, .notDetermined, "a denied request never grants")
+
+        clock.time = 0
+        state.recordPress(pad: 3)
+        clock.time = 0.6
+        state.tickRecordGesture()
+        XCTAssertNil(state.recordingPad)
+        XCTAssertEqual(mic.startCalls, 0)
+    }
+
+    func testGrantedProviderRunsThePartOneLifecycleUnchanged() throws {
+        // Sanity anchor: the default (granted) provider is the state the
+        // part-1 lifecycle tests run under — press arms at 0.6 s directly.
+        let clock = Clock()
+        let mic = FakeMic()
+        let state = try makeState(clock: clock, mic: mic)
+        discover(with: state)
+
+        clock.time = 0
+        state.recordPress(pad: 3)
+        clock.time = 0.6
+        state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+        XCTAssertEqual(mic.startCalls, 1)
+    }
+
+    // MARK: - Real capture backend shape
+
+    func testAVMicCaptureStopWithoutStartReturnsNil() throws {
+        // `stop()` on a backend that never recorded reports no samples rather
+        // than throwing or reading a nonexistent file.
+        let capture = AVMicCapture(sampleRate: 48_000)
+        XCTAssertNil(try capture.stop())
     }
 }

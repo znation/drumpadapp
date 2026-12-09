@@ -7,6 +7,8 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
+_None yet._
+
 ### Recording, part 2/2: Real mic capture, long-press UI, and the permission pre-prompt for recording (planned 2026-12-09 by the plan role)
 
 **Goal.** PLAN.md §8's full experience in the shipped app: long-press a pad (~0.6 s)

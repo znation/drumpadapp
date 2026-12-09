@@ -12,6 +12,18 @@ struct RootView: View {
     /// Grown-ups gate: the master-volume slider is hidden until a long-press
     /// on the status text reveals it — tap gestures on pads never reach it.
     @State private var showingVolume = false
+    /// Recording pre-prompt (§8): shown on the first long-press while access
+    /// is `.notDetermined`; its confirm button triggers the system request.
+    @State private var showingMicPrompt = false
+    /// The pad whose long-press triggered the pre-prompt, pressed for real
+    /// once access is granted.
+    @State private var promptPad: Int? = nil
+    /// True once the pre-prompt has shown: after the first decision it never
+    /// shows again (§8's "on first long-press only").
+    @State private var micPromptShown = false
+    /// True once the pad's drag gesture has pressed for this touch — repeated
+    /// `.onChanged` calls must not re-press.
+    @State private var pressing = false
 
     // The grid's shape comes from `PadLayout` — the single definition of the
     // 4×4 geometry — not a fresh literal here.
@@ -54,7 +66,7 @@ struct RootView: View {
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(PadLayout.readingOrder(), id: \.self) { index in
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(appState.flashingPads.contains(index) ? Color.accentColor : Color.gray.opacity(0.25))
+                        .fill(padFillColor(index))
                         .aspectRatio(1, contentMode: .fit)
                         .overlay(
                             // While learning, tapping a pad retargets the
@@ -70,6 +82,23 @@ struct RootView: View {
                                 appState.startLearning(pad: index)
                             }
                         }
+                        // Zero-distance drag: the first change presses the
+                        // record gesture (arming at 0.6 s via the app's
+                        // ticker) and release stops it. Simultaneous so the
+                        // remap tap gesture still works while recording.
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    guard !pressing else { return }
+                                    pressing = true
+                                    beginRecord(onPad: index)
+                                }
+                                .onEnded { _ in
+                                    guard pressing else { return }
+                                    pressing = false
+                                    appState.recordRelease()
+                                }
+                        )
                         // Reading-order identity: top-left pad is 1, labels
                         // run 1…16 row-major, matching the hardware grid.
                         .overlay(Text("\(index + 1)")
@@ -82,6 +111,45 @@ struct RootView: View {
         .sheet(isPresented: $showingHelp) {
             HowToConnectView()
         }
+        .alert("Record from the microphone?", isPresented: $showingMicPrompt) {
+            Button("Allow") {
+                appState.requestMicPermission { granted in
+                    if granted, let pad = promptPad {
+                        appState.recordPress(pad: pad)
+                    }
+                    promptPad = nil
+                }
+            }
+            Button("Don't Allow", role: .cancel) { promptPad = nil }
+        } message: {
+            Text("DrumPad records from the microphone only to let you replace a pad's sound. Nothing is saved or shared.")
+        }
+    }
+
+    /// Routes the start of a pad long-press: the pre-prompt shows on the
+    /// first press while access is `.notDetermined` (its confirm button then
+    /// requests access and presses for real); a denied press no-ops (the
+    /// AppState guard also blocks it). Granted presses go straight through.
+    private func beginRecord(onPad index: Int) {
+        switch appState.permissionStatus {
+        case .granted:
+            appState.recordPress(pad: index)
+        case .notDetermined where !micPromptShown:
+            micPromptShown = true
+            promptPad = index
+            showingMicPrompt = true
+        case .notDetermined, .denied:
+            break
+        }
+    }
+
+    /// Solid red while the pad records (§8's "red pulse" indicator), accent
+    /// while flashing, dim gray otherwise.
+    private func padFillColor(_ index: Int) -> Color {
+        if appState.recordingPad == index {
+            return .red
+        }
+        return appState.flashingPads.contains(index) ? Color.accentColor : Color.gray.opacity(0.25)
     }
 
     /// Green when connected, gray otherwise — a switch over `ConnectionStatus`

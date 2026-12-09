@@ -50,9 +50,11 @@ enum VoicePoolError: Error, Equatable {
 /// Preloads all assigned voices at init by calling `SynthKit.render` once per sound.
 /// Supports session-only per-pad sound overrides (memory-only; a fresh pool never
 /// sees them).
-final class VoicePool {
+public final class VoicePool {
     /// Maximum override buffer length: 8 seconds at the pool's sample rate.
-    static let maxDurationSeconds: Double = 8.0
+    /// Public so the app target's recording backend can truncate captures to
+    /// the cap the pool accepts (recording plan part 2/2).
+    public static let maxDurationSeconds: Double = 8.0
 
     /// Accepted sample-rate range, in Hz. The init guards against rates
     /// outside it: a NaN or infinite rate would make

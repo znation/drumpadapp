@@ -425,6 +425,29 @@ commit when a merge changes a guarantee.
   `testNilCaptureResultKeepsKitSound`, and
   `testSilentAudioNeedsNoReplaceImplementation`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+- Mic permission seam: `AppState.recordPress(pad:)` no-ops unless the injected
+  `MicPermissionProvider` reports `.granted`, so a denied or undetermined access
+  state never arms the gesture or starts capture. `launch` attaches the real
+  `AVMicCapture` backend (mono LinearPCM at the session rate via
+  `AVAudioRecorder`, unique temp file, stop truncates to
+  `VoicePool.maxDurationSeconds`) and `SystemMicPermissionProvider`
+  (`AVAudioApplication` on iOS 17 / macOS 14, granted on older hosts);
+  `AppState.requestMicPermission(completion:)` forwards the pre-prompt's system
+  request, and `RootView` shows the explanation alert only on the first
+  `.notDetermined` press. `MicCapture.samples(from:)` reads a recorded file
+  back to mono `[Float]`, deletes the file, and returns nil for a missing or
+  empty capture. Pinned by
+  `testDeniedPermissionBlocksRecordPressEntirely`,
+  `testNotDeterminedPressStartsNothingUntilPrePromptGrant`,
+  `testNotDeterminedWithDeniedRequestStaysBlocked`,
+  `testGrantedProviderRunsThePartOneLifecycleUnchanged`,
+  `testAVMicCaptureStopWithoutStartReturnsNil`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift),
+  `testSamplesRoundTripMatchesWrittenSequenceAndDeletesFile`,
+  `testSamplesReturnsNilForMissingFile`,
+  `testSamplesReturnsNilForEmptyCapture`, and
+  `testTruncationCapMatchesVoicePoolConstant`
+  (Tests/DrumPadAppTests/MicCaptureTests.swift).
 - Remap "learn" mode (`startLearning(pad:)`, `stopLearning()`,
   `learningPad`): while `learningPad` is set, a strike with velocity > 0 and
   a note in the MIDI range binds to that pad (`PadSession.remap`) instead of
