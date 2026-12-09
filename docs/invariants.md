@@ -351,9 +351,12 @@ commit when a merge changes a guarantee.
   `endpointAppeared` before routing the event, so discovery feeds return nil
   while a mapped strike returns the outcome; `tickFlashExpiry()` advances the
   grid to the injected clock. The `@Published` mirrors (`isMapped`,
-  `flashingPads`, `connectionStatus`) refresh on both seams. Pinned by
+  `flashingPads`, `connectionStatus`) refresh on both seams, assigning only
+  the mirrors whose value actually changed so unchanged events (note-offs)
+  never notify the view. Pinned by
   `testFreshStateReportsDisconnectedAndNotMapped`,
-  `testDiscoveryFeedsReturnNilThenMapAndConnect`, and
+  `testDiscoveryFeedsReturnNilThenMapAndConnect`,
+  `testSyncOnlyPublishesWhenMirroredStateChanges`, and
   `testStrikeFlashesFifthPadAndExpiryClearsIt` (AppStateTests.swift).
 - `midiData(endpointID:endpointName:bytes:)` registers the endpoint via
   `endpointAppeared`, decodes the raw bytes with an owned `MIDIPacketParser`,

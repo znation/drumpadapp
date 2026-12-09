@@ -143,10 +143,27 @@ final class AppState: ObservableObject {
         sync()
     }
 
+    /// Refreshes the published mirrors from the session, assigning only the
+    /// properties whose value actually changed. `@Published` notifies on
+    /// every assignment, so without this guard each MIDI event (note-offs,
+    /// repeat endpoint reports) would re-render the SwiftUI grid with
+    /// unchanged values.
     private func sync() {
-        isMapped = session.isMapped
-        flashingPads = session.flashingPads
-        connectionStatus = session.connectionStatus
-        masterVolume = session.masterVolume
+        let mapped = session.isMapped
+        if mapped != isMapped {
+            isMapped = mapped
+        }
+        let flashing = session.flashingPads
+        if flashing != flashingPads {
+            flashingPads = flashing
+        }
+        let status = session.connectionStatus
+        if status != connectionStatus {
+            connectionStatus = status
+        }
+        let volume = session.masterVolume
+        if volume != masterVolume {
+            masterVolume = volume
+        }
     }
 }

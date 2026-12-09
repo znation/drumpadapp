@@ -4,6 +4,7 @@
 // live-MIDI input seams (`midiData`, endpoint appearance/removal), and the
 // audio seam: strikes play through the injected `PadAudio`.
 
+import Combine
 import XCTest
 @testable import DrumPadApp
 @testable import DrumPadCore
@@ -69,6 +70,27 @@ final class AppStateTests: XCTestCase {
         clock.time = GridSessionState.defaultFlashDurationSeconds + 0.001
         state.tickFlashExpiry()
         XCTAssertFalse(state.flashingPads.contains(4))
+    }
+
+    func testSyncOnlyPublishesWhenMirroredStateChanges() throws {
+        let clock = Clock()
+        let state = try makeState(clock: clock)
+        discover(with: state)
+        XCTAssertNotNil(state.feed(note: 1, velocity: 100))
+
+        var publishes = 0
+        let cancellable = state.objectWillChange.sink { _ in publishes += 1 }
+        defer { cancellable.cancel() }
+
+        // A note-off release changes no published value: no notification.
+        XCTAssertNil(state.feed(note: 1, velocity: 0))
+        XCTAssertEqual(publishes, 0)
+
+        // A real change (the flashed pad expires) still notifies.
+        clock.time = GridSessionState.defaultFlashDurationSeconds + 0.001
+        state.tickFlashExpiry()
+        XCTAssertGreaterThan(publishes, 0)
+        XCTAssertTrue(state.flashingPads.isEmpty)
     }
 
     func testInitThrowsOnOutOfRangeSampleRate() {
