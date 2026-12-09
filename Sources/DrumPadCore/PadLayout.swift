@@ -42,7 +42,7 @@ enum PadLayout {
 
 // MARK: - PadGridError
 
-/// Errors thrown by PadGrid operations.
+/// Errors thrown by pad-grid layout and remap-persistence operations.
 enum PadGridError: Error {
     /// A pad index was supplied that lies outside the valid range 0–15.
     case indexOutOfRange(Int)

@@ -1,4 +1,4 @@
-// PadLayoutTests.swift — Tests for PadGrid pure-logic layout (PadSlot,
+// PadLayoutTests.swift — Tests for PadLayout pure-logic layout (PadSlot,
 // PadLayout, PadGridError.indexOutOfRange).
 
 import XCTest
