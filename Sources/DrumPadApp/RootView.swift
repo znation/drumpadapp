@@ -1,5 +1,7 @@
-// RootView.swift — The app's status line, numbered 4×4 pad grid, and the
-// master-volume slider the grown-ups long-press gesture reveals.
+// RootView.swift — The app's status line, numbered 4×4 pad grid, the
+// master-volume slider behind the grown-ups long-press gate, the remap
+// button, and the pad long-press record gesture with its mic-permission
+// pre-prompt.
 
 import SwiftUI
 import DrumPadCore

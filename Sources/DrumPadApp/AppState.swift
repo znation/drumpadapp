@@ -1,6 +1,7 @@
 // AppState.swift — MainActor bridge between the SwiftUI view tree and
-// DrumPadCore's PadSession, with an injectable clock so tests control
-// flash expiry.
+// DrumPadCore's PadSession: the injectable clock drives flash expiry and the
+// record gesture; learn-mode remap bindings, the mic-capture/permission
+// seams, and the haptics trigger all live here too.
 
 import Foundation
 import DrumPadCore

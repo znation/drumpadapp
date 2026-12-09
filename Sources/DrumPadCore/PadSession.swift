@@ -1,4 +1,5 @@
-// PadSession.swift — Event-routing core joining discovery, mapping, pool, and flash.
+// PadSession.swift — Event-routing core joining discovery, mapping, pool,
+// flash, the record-gesture lifecycle, and remap persistence.
 
 import Foundation
 
