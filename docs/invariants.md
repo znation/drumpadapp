@@ -9,7 +9,9 @@ commit when a merge changes a guarantee.
   outside 0–15 without changing state — no candidate starts, and an ongoing recording is not
   stopped — matching `VoicePool`'s pad-range contract (`VoicePoolError.padOutOfRange`).
   Pinned by: `testPadDownWithOutOfRangePadIsIgnored`, `testPadDownWithNegativePadIsIgnored`,
-  `testInvalidPadDuringRecordingDoesNotStopIt` (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
+  `testInvalidPadDuringRecordingDoesNotStopIt` (Tests/DrumPadCoreTests/RecordingSessionTests.swift);
+  also through `PadSession.record(pad:at:)`'s delegating wrapper by
+  `testRecordAndRecordTickWithInvalidPadReturnNil` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - `commit(_:forPad:to:)` ends the recording (state returns to `.idle`) regardless of the commit
   outcome — including when the pool rejects the pad (out-of-range, positive or negative) or the
@@ -77,6 +79,12 @@ commit when a merge changes a guarantee.
   Pinned by: `testRecordGestureArmsAndSuppressesRecordingPadStrikes`,
   `testCommitRecordingMakesPadPlayOverride`, `testAutoCapStopsRecordingAndPadPlaysKitVoice`,
   `testCommitRecordingWithInvalidBufferThrowsAndKeepsKitVoice`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- `commitRecording(_:forPad:)` ends the gesture regardless of the pad it names, and the override
+  lands on the pad the commit named — not the pad that was recording. A commit naming a different
+  pad leaves the recording pad on its kit voice and gives the named pad its override.
+  Pinned by: `testCommitForDifferentPadEndsGestureAndOverridesNamedPad`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 ## PadMapper (note → pad mapping)

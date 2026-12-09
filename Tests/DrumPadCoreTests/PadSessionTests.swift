@@ -319,4 +319,47 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(outcome?.pad, 3)
         XCTAssertFalse(outcome!.voiceIsOverride)
     }
+
+    func testRecordAndRecordTickWithInvalidPadReturnNil() throws {
+        let (session, _) = try makeMappedSession()
+
+        // A press outside 0–15 carries no pad: ignored, no state change.
+        XCTAssertNil(session.record(pad: 16, at: 0))
+        XCTAssertNil(session.record(pad: -1, at: 0))
+        XCTAssertFalse(session.isRecording)
+
+        // With no candidate armed, ticks report no change even for the
+        // same invalid indices — the delegating wrappers stay nil.
+        XCTAssertNil(session.recordTick(now: 1.0))
+
+        // A valid press still arms after the invalid ones.
+        XCTAssertEqual(session.record(pad: 3, at: 2.0), .pendingLongPress(pad: 3))
+    }
+
+    func testCommitForDifferentPadEndsGestureAndOverridesNamedPad() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Arm recording on pad 3 (note 4).
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: 0.7)
+        XCTAssertTrue(session.isRecording)
+
+        // Commit names a different pad than the one recording: the gesture
+        // still ends, but the override lands on the pad the commit named.
+        try session.commitRecording([0.5, 0.25], forPad: 5)
+        XCTAssertFalse(session.isRecording)
+
+        clock.time = 2.0
+        // The named pad (5) now plays its override.
+        let named = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
+        XCTAssertNotNil(named)
+        XCTAssertEqual(named?.pad, 5)
+        XCTAssertTrue(named!.voiceIsOverride)
+
+        // The recording pad (3) was never committed: it still plays its kit voice.
+        let recorded = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNotNil(recorded)
+        XCTAssertEqual(recorded?.pad, 3)
+        XCTAssertFalse(recorded!.voiceIsOverride)
+    }
 }
