@@ -71,6 +71,12 @@ final class VoicePool {
     /// On iPadOS the only producer is AVAudioEngine's sample rate, which is
     /// always finite and in range, so the throw is defensive.
     ///
+    /// Throws `VoicePoolError.padOutOfRange` when any key in `kitAssignment`
+    /// lies outside 0–15. Such a key can never match a pad query, so
+    /// silently skipping it would build a half-populated pool whose bad pad
+    /// is permanently voiceless — a silent missing sound. Failing at init
+    /// surfaces the broken assignment at its source instead.
+    ///
     /// - Parameters:
     ///   - sampleRate: The sample rate in Hz (e.g. 48000).
     ///   - kitAssignment: A dictionary mapping pad indices (0–15) to KitSound values.
@@ -83,9 +89,16 @@ final class VoicePool {
         self.kitAssignment = kitAssignment
         self.bufferCap = Int(Self.maxDurationSeconds * sampleRate)
 
+        // Reject an out-of-range pad key before rendering anything, so the
+        // pool never exists half-built with a permanently silent pad.
+        for pad in kitAssignment.keys {
+            guard (0..<16).contains(pad) else {
+                throw VoicePoolError.padOutOfRange(pad)
+            }
+        }
+
         // Preload all assigned voices.
         for (pad, sound) in kitAssignment {
-            guard (0..<16).contains(pad) else { continue }
             kitBuffers[pad] = try SynthKit.render(sound, sampleRate: sampleRate)
         }
     }

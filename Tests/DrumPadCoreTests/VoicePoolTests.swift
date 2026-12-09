@@ -326,4 +326,30 @@ final class VoicePoolTests: XCTestCase {
         _ = try VoicePool(sampleRate: VoicePool.minSampleRate, kitAssignment: assignment)
         _ = try VoicePool(sampleRate: VoicePool.maxSampleRate, kitAssignment: assignment)
     }
+
+    func testInitThrowsForOutOfRangePadKey() {
+        // One out-of-range key must fail loudly, not be silently skipped:
+        // a skipped key would leave the pad permanently voiceless.
+        var assignment = makeFullKitAssignment()
+        assignment[16] = .kick
+        XCTAssertThrowsError(try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .padOutOfRange(16))
+        }
+    }
+
+    func testInitThrowsForNegativePadKey() {
+        var assignment = makeFullKitAssignment()
+        assignment[-1] = .snare
+        XCTAssertThrowsError(try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .padOutOfRange(-1))
+        }
+    }
+
+    func testInitAcceptsEmptyAssignment() throws {
+        // An empty mapping has no bad keys; every pad simply has no kit voice.
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: [:])
+        for pad in 0..<16 {
+            XCTAssertNil(pool.voice(forPad: pad))
+        }
+    }
 }

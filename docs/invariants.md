@@ -11,6 +11,15 @@ commit when a merge changes a guarantee.
   Pinned by: `testPadDownWithOutOfRangePadIsIgnored`, `testPadDownWithNegativePadIsIgnored`,
   `testInvalidPadDuringRecordingDoesNotStopIt` (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
+## VoicePool (16-voice playback pool)
+
+- `VoicePool.init` never builds a half-populated pool: it throws `VoicePoolError.padOutOfRange`
+  for any `kitAssignment` key outside 0–15 (before rendering any buffer), rather than silently
+  skipping the key and leaving that pad permanently voiceless. An empty assignment is accepted:
+  every pad simply has no kit voice.
+  Pinned by: `testInitThrowsForOutOfRangePadKey`, `testInitThrowsForNegativePadKey`,
+  `testInitAcceptsEmptyAssignment` (Tests/DrumPadCoreTests/VoicePoolTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`
