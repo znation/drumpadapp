@@ -7,18 +7,18 @@ final class SynthKitTests: XCTestCase {
     /// Runs `body` for every kit sound at every sample rate, rendering the
     /// buffer once per (sound, rate) pair. Used by the whole-kit property
     /// tests (sample count, finiteness, range, fade-out, audibility).
-    private func forEachRender(_ body: (_ sound: KitSound, _ sampleRate: Double, _ buffer: [Float]) -> Void) {
+    private func forEachRender(_ body: (_ sound: KitSound, _ sampleRate: Double, _ buffer: [Float]) throws -> Void) throws {
         for sound in KitSound.allCases {
             for sr in sampleRates {
-                body(sound, sr, SynthKit.render(sound, sampleRate: sr))
+                try body(sound, sr, try SynthKit.render(sound, sampleRate: sr))
             }
         }
     }
 
     /// Renders `sound` at 48 kHz — the analysis rate every per-sound
     /// character test uses for its sample-window arithmetic.
-    private func renderAt48k(_ sound: KitSound) -> [Float] {
-        SynthKit.render(sound, sampleRate: 48000.0)
+    private func renderAt48k(_ sound: KitSound) throws -> [Float] {
+        try SynthKit.render(sound, sampleRate: 48000.0)
     }
 
     func testKitSoundCount() {
@@ -30,8 +30,8 @@ final class SynthKitTests: XCTestCase {
         XCTAssertEqual(Set(names).count, 16, "All 16 names must be distinct")
     }
 
-    func testRenderSampleCount() {
-        forEachRender { sound, sr, buffer in
+    func testRenderSampleCount() throws {
+        try forEachRender { sound, sr, buffer in
             let expected = Int(sound.duration * sr)
             // Allow ±1 sample tolerance
             XCTAssertTrue(
@@ -41,16 +41,16 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
-    func testRenderAllFinite() {
-        forEachRender { sound, sr, buffer in
+    func testRenderAllFinite() throws {
+        try forEachRender { sound, sr, buffer in
             for (i, sample) in buffer.enumerated() {
                 XCTAssertTrue(sample.isFinite, "\(sound.name) at \(sr) Hz: sample \(i) is not finite")
             }
         }
     }
 
-    func testRenderWithinRange() {
-        forEachRender { sound, sr, buffer in
+    func testRenderWithinRange() throws {
+        try forEachRender { sound, sr, buffer in
             for (i, sample) in buffer.enumerated() {
                 XCTAssertTrue(
                     sample >= -1.0 && sample <= 1.0,
@@ -117,9 +117,9 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
-    func testRenderFadeOutEndsAtExactlyZero() {
+    func testRenderFadeOutEndsAtExactlyZero() throws {
         // applyFadeOut's contract: the final sample is exactly 0.
-        forEachRender { sound, sr, buffer in
+        try forEachRender { sound, sr, buffer in
             guard !buffer.isEmpty else { return }
             XCTAssertEqual(
                 buffer[buffer.count - 1], 0.0,
@@ -128,8 +128,8 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
-    func testRenderFadeOut() {
-        forEachRender { sound, sr, buffer in
+    func testRenderFadeOut() throws {
+        try forEachRender { sound, sr, buffer in
             guard !buffer.isEmpty else { return }
             // Check last 5 ms ramp to |sample| ≤ 0.01
             let fadeSamples = Int(0.005 * sr)
@@ -147,8 +147,8 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
-    func testRenderPeakAudible() {
-        forEachRender { sound, sr, buffer in
+    func testRenderPeakAudible() throws {
+        try forEachRender { sound, sr, buffer in
             let peak = buffer.map { abs($0) }.max() ?? 0
             XCTAssertTrue(
                 peak >= 0.5,
@@ -157,10 +157,10 @@ final class SynthKitTests: XCTestCase {
         }
     }
 
-    func testKickDominantFrequency() {
+    func testKickDominantFrequency() throws {
         // Kick at 48 kHz: dominant frequency of first 20 ms < 130 Hz
         let sr = 48000.0
-        let buffer = renderAt48k(.kick)
+        let buffer = try renderAt48k(.kick)
         let first20ms = Int(0.02 * sr)
         guard first20ms < buffer.count else {
             XCTFail("Kick buffer too short for 20 ms analysis")
@@ -229,10 +229,10 @@ final class SynthKitTests: XCTestCase {
         return bestFreq
     }
 
-    func testSnareHas180HzToneAndNoise() {
+    func testSnareHas180HzToneAndNoise() throws {
         // Snare contract: a 180 Hz sine tone plus a broadband noise burst.
         let sr = 48000.0
-        let buffer = renderAt48k(.snare)
+        let buffer = try renderAt48k(.snare)
 
         // Tonal part: analyze the last 20 ms before the 5 ms fade-out, where
         // the noise (decay 20/s) has faded far more than the tone (decay 15/s).
@@ -263,10 +263,10 @@ final class SynthKitTests: XCTestCase {
             "Snare early segment (missing noise burst)")
     }
 
-    func testTomLowSweepsDownward() {
+    func testTomLowSweepsDownward() throws {
         // Tom Low contract: sine sweep 100→60 Hz, settling at 60 Hz after 0.1 s.
         let sr = 48000.0
-        let buffer = renderAt48k(.tomLow)
+        let buffer = try renderAt48k(.tomLow)
 
         // First 20 ms: the sweep runs 100→60 Hz over 0.1 s, so the mean
         // frequency here is ~88 Hz — above the 60 Hz settled end frequency.
@@ -286,10 +286,10 @@ final class SynthKitTests: XCTestCase {
         XCTAssertLessThan(lateFreq, earlyFreq, "Tom Low sweep did not descend")
     }
 
-    func testTomHighSweepsDownward() {
+    func testTomHighSweepsDownward() throws {
         // Tom High contract: sine sweep 200→120 Hz, settling at 120 Hz after 0.08 s.
         let sr = 48000.0
-        let buffer = renderAt48k(.tomHigh)
+        let buffer = try renderAt48k(.tomHigh)
 
         // First 10 ms: the sweep runs 200→120 Hz over 0.08 s, so the mean
         // frequency here is ~180 Hz — above the 120 Hz settled end frequency.
@@ -312,10 +312,10 @@ final class SynthKitTests: XCTestCase {
         XCTAssertLessThan(lateFreq, earlyFreq, "Tom High sweep did not descend")
     }
 
-    func testLaserSweepsDownward() {
+    func testLaserSweepsDownward() throws {
         // Laser contract: downward sweep 1000→100 Hz over its 0.3 s duration.
         let sr = 48000.0
-        let buffer = renderAt48k(.laser)
+        let buffer = try renderAt48k(.laser)
 
         // First 10 ms: near the 1000 Hz start.
         let earlyEnd = Int(0.01 * sr)
@@ -335,10 +335,10 @@ final class SynthKitTests: XCTestCase {
         XCTAssertLessThan(lateFreq, earlyFreq, "Laser sweep did not descend")
     }
 
-    func testXylophoneDominantFrequency() {
+    func testXylophoneDominantFrequency() throws {
         // Xylophone contract: a C5 tone at 523.25 Hz.
         let sr = 48000.0
-        let buffer = renderAt48k(.xylophone)
+        let buffer = try renderAt48k(.xylophone)
         // Analyze the first 50 ms (before the fade-out region).
         let analysisEnd = Int(0.05 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -346,10 +346,10 @@ final class SynthKitTests: XCTestCase {
             "Xylophone dominant frequency \(freq) Hz, expected ~523.25 Hz (C5)")
     }
 
-    func testRimDominantFrequency() {
+    func testRimDominantFrequency() throws {
         // Rim contract: a short 800 Hz click tone.
         let sr = 48000.0
-        let buffer = renderAt48k(.rim)
+        let buffer = try renderAt48k(.rim)
         // Analyze the first 10 ms (the tone decays fast: exp(-80t)).
         let analysisEnd = Int(0.01 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -357,10 +357,10 @@ final class SynthKitTests: XCTestCase {
             "Rim dominant frequency \(freq) Hz, expected ~800 Hz")
     }
 
-    func testBubblePopSweepsUpward() {
+    func testBubblePopSweepsUpward() throws {
         // Bubble Pop contract: upward sweep 200→800 Hz over its 0.15 s duration.
         let sr = 48000.0
-        let buffer = renderAt48k(.bubblePop)
+        let buffer = try renderAt48k(.bubblePop)
 
         // First 10 ms: near the 200 Hz start (sweep is linear, so the mean
         // over the window is ~220 Hz — above the start but far below the end).
@@ -386,10 +386,10 @@ final class SynthKitTests: XCTestCase {
         XCTAssertGreaterThan(lateFreq, earlyFreq, "Bubble Pop sweep did not ascend")
     }
 
-    func testToyPianoDominantFrequency() {
+    func testToyPianoDominantFrequency() throws {
         // Toy Piano contract: an A4 tone at 440 Hz.
         let sr = 48000.0
-        let buffer = renderAt48k(.toyPiano)
+        let buffer = try renderAt48k(.toyPiano)
         // Analyze the first 50 ms (before the fade-out region).
         let analysisEnd = Int(0.05 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -397,12 +397,12 @@ final class SynthKitTests: XCTestCase {
             "Toy Piano dominant frequency \(freq) Hz, expected ~440 Hz (A4)")
     }
 
-    func testMarimbaDominantFrequency() {
+    func testMarimbaDominantFrequency() throws {
         // Marimba contract: C4 fundamental (261.63 Hz) plus 2nd and 3rd
         // harmonics; the fundamental dominates, so zero-crossing counting
         // still measures ~261.63 Hz.
         let sr = 48000.0
-        let buffer = renderAt48k(.marimba)
+        let buffer = try renderAt48k(.marimba)
         // Analyze the first 50 ms (before the fade-out region).
         let analysisEnd = Int(0.05 * sr)
         let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
@@ -410,10 +410,10 @@ final class SynthKitTests: XCTestCase {
             "Marimba dominant frequency \(freq) Hz, expected ~261.63 Hz (C4)")
     }
 
-    func testAnimalBlipSweepsUpward() {
+    func testAnimalBlipSweepsUpward() throws {
         // Animal Blip contract: upward sweep 400→1200 Hz over its 0.2 s duration.
         let sr = 48000.0
-        let buffer = renderAt48k(.animalBlip)
+        let buffer = try renderAt48k(.animalBlip)
 
         // First 10 ms: near the 400 Hz start (mean over the window ~420 Hz).
         let earlyEnd = Int(0.01 * sr)
@@ -444,11 +444,11 @@ final class SynthKitTests: XCTestCase {
     // shape the render code promises: decay rate, burst structure, and the
     // amplitude cap (noise * decay * cap).
 
-    func testClosedHatIsShortFastDecayingNoise() {
+    func testClosedHatIsShortFastDecayingNoise() throws {
         // Closed Hat contract: noise * exp(-60t) * 0.8 over 0.05 s — the
         // fastest decay in the kit, so the tail must be nearly silent.
         let sr = 48000.0
-        let buffer = renderAt48k(.closedHat)
+        let buffer = try renderAt48k(.closedHat)
 
         // Early peak near the 0.8 cap: at t≈0 the envelope is 0.8 and the
         // noise reaches both polarities.
@@ -462,11 +462,11 @@ final class SynthKitTests: XCTestCase {
             "Closed Hat late peak \(latePeak) too loud for exp(-60t) decay")
     }
 
-    func testOpenHatIsLongerSlowerDecayingNoiseThanClosedHat() {
+    func testOpenHatIsLongerSlowerDecayingNoiseThanClosedHat() throws {
         // Open Hat contract: noise * exp(-5t) * 0.7 over 0.6 s — a slow
         // decay, so energy persists far longer than the closed hat's.
         let sr = 48000.0
-        let buffer = renderAt48k(.openHat)
+        let buffer = try renderAt48k(.openHat)
 
         // Early segment must reach both polarities near the 0.7 cap.
         assertBipolarExcursion(buffer, from: 0, to: Int(0.01 * sr), threshold: 0.4,
@@ -482,14 +482,14 @@ final class SynthKitTests: XCTestCase {
             "Open Hat late peak \(latePeak) too quiet for exp(-5t) decay")
     }
 
-    func testClapHasThreeBurstsSeparatedBySilence() {
+    func testClapHasThreeBurstsSeparatedBySilence() throws {
         // Clap contract: 3 noise bursts of 20 ms at 0, 30 ms, 60 ms
         // (20 ms burst + 10 ms gap), each noise * exp(-40t) * 0.6 where t
         // restarts per burst. The 10 ms gaps must be near-silent because
         // each burst's decay has run to exp(-40 * 0.02) ≈ 0.45 by its end
         // and the next burst has not started.
         let sr = 48000.0
-        let buffer = renderAt48k(.clap)
+        let buffer = try renderAt48k(.clap)
 
         func peak(_ from: Double, _ to: Double) -> Float {
             peakAmplitude(buffer, from: Int(from * sr), to: Int(to * sr))
@@ -509,12 +509,12 @@ final class SynthKitTests: XCTestCase {
             "Clap gap after burst 2 is not silent")
     }
 
-    func testShakerIsShortFastDecayingNoise() {
+    func testShakerIsShortFastDecayingNoise() throws {
         // Shaker contract: noise * exp(-30t) * 0.7 over 0.1 s — shorter
         // and faster-decaying than the open hat, longer-lived than the
         // closed hat.
         let sr = 48000.0
-        let buffer = renderAt48k(.shaker)
+        let buffer = try renderAt48k(.shaker)
 
         // Early segment reaches both polarities near the 0.7 cap.
         assertBipolarExcursion(buffer, from: 0, to: Int(0.005 * sr), threshold: 0.4,
@@ -527,12 +527,12 @@ final class SynthKitTests: XCTestCase {
             "Shaker late peak \(latePeak) too loud for exp(-30t) decay")
     }
 
-    func testThunderIsLongLowRumblingNoise() {
+    func testThunderIsLongLowRumblingNoise() throws {
         // Thunder contract: (noise * 0.5 + sin(2π·40t) * 0.3) * exp(-2t)
         // over 1.5 s — the longest sound in the kit, with a slow decay so
         // the tail is still loud, and a 40 Hz rumble under the noise.
         let sr = 48000.0
-        let buffer = renderAt48k(.thunder)
+        let buffer = try renderAt48k(.thunder)
 
         // Early segment: the envelope starts at 1.0 with noise*0.5 +
         // rumble*0.3, so both polarities must appear strongly.
@@ -567,11 +567,11 @@ final class SynthKitTests: XCTestCase {
             "Thunder autocorrelation at the 40 Hz period is \(rho); expected the rumble")
     }
 
-    func testRenderDeterminism() {
+    func testRenderDeterminism() throws {
         for sound in KitSound.allCases {
             for sr in sampleRates {
-                let buffer1 = SynthKit.render(sound, sampleRate: sr)
-                let buffer2 = SynthKit.render(sound, sampleRate: sr)
+                let buffer1 = try SynthKit.render(sound, sampleRate: sr)
+                let buffer2 = try SynthKit.render(sound, sampleRate: sr)
                 XCTAssertEqual(buffer1.count, buffer2.count, "\(sound.name) at \(sr) Hz: buffer lengths differ")
                 for i in 0..<buffer1.count {
                     XCTAssertEqual(

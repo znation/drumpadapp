@@ -31,7 +31,7 @@ final class VoicePoolTests: XCTestCase {
                 XCTFail("Pad \(pad) should have a kit assignment")
                 continue
             }
-            let expected = SynthKit.render(sound, sampleRate: 48000.0)
+            let expected = try SynthKit.render(sound, sampleRate: 48000.0)
             let voice = pool.voice(forPad: pad)
             XCTAssertNotNil(voice, "Pad \(pad) should have a voice")
             XCTAssertEqual(voice?.buffer, expected,
@@ -81,7 +81,7 @@ final class VoicePoolTests: XCTestCase {
 
         // Other pads still return their kit defaults.
         let pad0 = pool.voice(forPad: 0)
-        let expectedPad0 = SynthKit.render(assignment[0]!, sampleRate: 48000.0)
+        let expectedPad0 = try SynthKit.render(assignment[0]!, sampleRate: 48000.0)
         XCTAssertEqual(pad0?.buffer, expectedPad0)
     }
 
@@ -244,7 +244,7 @@ final class VoicePoolTests: XCTestCase {
 
         // Pool2's pad 5 should still have its kit default.
         let pool2Voice = pool2.voice(forPad: 5)
-        let expectedKitDefault = SynthKit.render(assignment[5]!, sampleRate: 48000.0)
+        let expectedKitDefault = try SynthKit.render(assignment[5]!, sampleRate: 48000.0)
         XCTAssertEqual(pool2Voice?.buffer, expectedKitDefault,
                        "Pool2 should not see pool1's override")
     }

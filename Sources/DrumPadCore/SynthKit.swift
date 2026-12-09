@@ -9,7 +9,13 @@ enum SynthKit {
     /// Renders the given sound at the given sample rate.
     /// Returns a mono buffer of samples in -1...1.
     /// Deterministic: rendering the same sound twice returns byte-identical arrays.
-    static func render(_ sound: KitSound, sampleRate: Double) -> [Float] {
-        return sound.spec.render(sampleRate)
+    ///
+    /// Throws `SynthRenderError.sampleRateOutOfRange` when `sampleRate` is not
+    /// finite and within `VoicePool.minSampleRate`…`VoicePool.maxSampleRate`:
+    /// every render function converts durations to sample counts with
+    /// `Int(...)`, which traps on a non-finite rate.
+    static func render(_ sound: KitSound, sampleRate: Double) throws -> [Float] {
+        try validateSampleRate(sampleRate)
+        return try sound.spec.render(sampleRate)
     }
 }

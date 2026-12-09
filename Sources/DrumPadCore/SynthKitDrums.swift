@@ -4,7 +4,8 @@ import Foundation
 
 /// Kick drum: 0.4 s sine sweep from 120 down to 50 Hz (sweep completes in
 /// 0.15 s) with an exponential decay, plus a 5 ms noise click transient.
-func renderKick(sampleRate: Double) -> [Float] {
+func renderKick(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     let count = Int(0.4 * sampleRate)
     var buffer = [Float](repeating: 0, count: count)
     var rng = SplitMix64(seed: 12345)
@@ -49,7 +50,8 @@ func renderKick(sampleRate: Double) -> [Float] {
 }
 
 /// Snare drum: 0.2 s decaying noise burst mixed with a 180 Hz tone.
-func renderSnare(sampleRate: Double) -> [Float] {
+func renderSnare(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     let count = Int(0.2 * sampleRate)
     var buffer = renderNoise(
         sampleRate: sampleRate, duration: 0.2,
@@ -70,7 +72,8 @@ func renderSnare(sampleRate: Double) -> [Float] {
 }
 
 /// Closed hi-hat: 0.05 s noise burst with a fast decay (simulated high-pass).
-func renderClosedHat(sampleRate: Double) -> [Float] {
+func renderClosedHat(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     // High-passed noise (simulated with fast decay)
     return finish(
         renderNoise(
@@ -82,7 +85,8 @@ func renderClosedHat(sampleRate: Double) -> [Float] {
 }
 
 /// Open hi-hat: 0.6 s noise burst with a slow decay.
-func renderOpenHat(sampleRate: Double) -> [Float] {
+func renderOpenHat(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     // Longer noise burst with slower decay
     return finish(
         renderNoise(
@@ -94,7 +98,8 @@ func renderOpenHat(sampleRate: Double) -> [Float] {
 }
 
 /// Clap: three 20 ms noise bursts starting at 0, 30 ms, and 60 ms.
-func renderClap(sampleRate: Double) -> [Float] {
+func renderClap(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     let count = Int(0.3 * sampleRate)
     var buffer = [Float](repeating: 0, count: count)
     var rng = SplitMix64(seed: 56789)
@@ -122,7 +127,8 @@ func renderClap(sampleRate: Double) -> [Float] {
 }
 
 /// Low tom: 0.3 s sine sweep from 100 down to 60 Hz.
-func renderTomLow(sampleRate: Double) -> [Float] {
+func renderTomLow(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     // Sine sweep 100→60 Hz
     return finish(
         renderSweep(
@@ -134,7 +140,8 @@ func renderTomLow(sampleRate: Double) -> [Float] {
 }
 
 /// High tom: 0.25 s sine sweep from 200 down to 120 Hz.
-func renderTomHigh(sampleRate: Double) -> [Float] {
+func renderTomHigh(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     // Sine sweep 200→120 Hz
     return finish(
         renderSweep(
@@ -146,7 +153,8 @@ func renderTomHigh(sampleRate: Double) -> [Float] {
 }
 
 /// Rim shot: 0.05 s click — a short 800 Hz tone with a fast decay.
-func renderRim(sampleRate: Double) -> [Float] {
+func renderRim(sampleRate: Double) throws -> [Float] {
+    try validateSampleRate(sampleRate)
     // Short click with high-frequency tone
     return finish(
         renderTone(

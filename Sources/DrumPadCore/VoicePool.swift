@@ -86,7 +86,7 @@ final class VoicePool {
         // Preload all assigned voices.
         for (pad, sound) in kitAssignment {
             guard (0..<16).contains(pad) else { continue }
-            kitBuffers[pad] = SynthKit.render(sound, sampleRate: sampleRate)
+            kitBuffers[pad] = try SynthKit.render(sound, sampleRate: sampleRate)
         }
     }
 

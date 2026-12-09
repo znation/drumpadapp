@@ -4,7 +4,7 @@
 struct SynthSpec {
     let name: String
     let duration: Double
-    let render: (Double) -> [Float]
+    let render: (Double) throws -> [Float]
 }
 
 // MARK: - KitSound
@@ -25,67 +25,67 @@ enum KitSound: CaseIterable, Sendable {
         switch self {
         case .kick:
             return SynthSpec(name: "Kick", duration: 0.4) { sr in
-                renderKick(sampleRate: sr)
+                try renderKick(sampleRate: sr)
             }
         case .snare:
             return SynthSpec(name: "Snare", duration: 0.2) { sr in
-                renderSnare(sampleRate: sr)
+                try renderSnare(sampleRate: sr)
             }
         case .closedHat:
             return SynthSpec(name: "Closed Hat", duration: 0.05) { sr in
-                renderClosedHat(sampleRate: sr)
+                try renderClosedHat(sampleRate: sr)
             }
         case .openHat:
             return SynthSpec(name: "Open Hat", duration: 0.6) { sr in
-                renderOpenHat(sampleRate: sr)
+                try renderOpenHat(sampleRate: sr)
             }
         case .clap:
             return SynthSpec(name: "Clap", duration: 0.3) { sr in
-                renderClap(sampleRate: sr)
+                try renderClap(sampleRate: sr)
             }
         case .tomLow:
             return SynthSpec(name: "Tom Low", duration: 0.3) { sr in
-                renderTomLow(sampleRate: sr)
+                try renderTomLow(sampleRate: sr)
             }
         case .tomHigh:
             return SynthSpec(name: "Tom High", duration: 0.25) { sr in
-                renderTomHigh(sampleRate: sr)
+                try renderTomHigh(sampleRate: sr)
             }
         case .rim:
             return SynthSpec(name: "Rim", duration: 0.05) { sr in
-                renderRim(sampleRate: sr)
+                try renderRim(sampleRate: sr)
             }
         case .xylophone:
             return SynthSpec(name: "Xylophone", duration: 0.5) { sr in
-                renderXylophone(sampleRate: sr)
+                try renderXylophone(sampleRate: sr)
             }
         case .bubblePop:
             return SynthSpec(name: "Bubble Pop", duration: 0.15) { sr in
-                renderBubblePop(sampleRate: sr)
+                try renderBubblePop(sampleRate: sr)
             }
         case .laser:
             return SynthSpec(name: "Laser", duration: 0.3) { sr in
-                renderLaser(sampleRate: sr)
+                try renderLaser(sampleRate: sr)
             }
         case .shaker:
             return SynthSpec(name: "Shaker", duration: 0.1) { sr in
-                renderShaker(sampleRate: sr)
+                try renderShaker(sampleRate: sr)
             }
         case .toyPiano:
             return SynthSpec(name: "Toy Piano", duration: 0.6) { sr in
-                renderToyPiano(sampleRate: sr)
+                try renderToyPiano(sampleRate: sr)
             }
         case .marimba:
             return SynthSpec(name: "Marimba", duration: 0.5) { sr in
-                renderMarimba(sampleRate: sr)
+                try renderMarimba(sampleRate: sr)
             }
         case .thunder:
             return SynthSpec(name: "Thunder", duration: 1.5) { sr in
-                renderThunder(sampleRate: sr)
+                try renderThunder(sampleRate: sr)
             }
         case .animalBlip:
             return SynthSpec(name: "Animal Blip", duration: 0.2) { sr in
-                renderAnimalBlip(sampleRate: sr)
+                try renderAnimalBlip(sampleRate: sr)
             }
         }
     }
