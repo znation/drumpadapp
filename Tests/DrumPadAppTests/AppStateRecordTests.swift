@@ -1,7 +1,8 @@
 // AppStateRecordTests.swift — Acceptance tests for the record lifecycle
 // wired into AppState (recording plan parts 1/2 and 2/2): arm via tick and
 // commit on manual release, cancel before the threshold, the 8 s auto-cap,
-// capture failure and nil-capture paths, the non-blocking finalization wait
+// capture failure, nil-capture, and pool-rejected-buffer paths, the
+// non-blocking finalization wait
 // (a slow `stop()` suspends instead of holding the caller), the audio seam's
 // default `replace`, and the mic-permission gates (denied blocks,
 // notDetermined waits for the pre-prompt grant).
@@ -370,6 +371,65 @@ final class AppStateRecordTests: XCTestCase {
         await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
         XCTAssertEqual(mic.startCalls, 1)
+    }
+
+    // MARK: - Invalid capture buffer never commits
+
+    /// A mic capture whose samples fail the pool's validation (here: more
+    /// than 8 s at the pool's rate) must end the gesture cleanly with NO
+    /// commit: the mirror clears, the pad keeps its kit sound, and the audio
+    /// seam is never asked to swap. `RecordingGesture.handle` swallows the
+    /// `commitRecording` throw with `try?`, so this silently-skips branch is
+    /// the guard against a corrupt capture reaching playback.
+    func testOversizedCaptureBufferEndsGestureWithoutCommit() async throws {
+        let clock = Clock()
+        let mic = FakeMic()
+        // Pool cap: Int(8.0 * 48_000) = 384_000 samples; one more is too long.
+        mic.stopResult = [Float](repeating: 0.5, count: 384_001)
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+
+        await state.recordRelease()
+        XCTAssertNil(state.recordingPad, "the gesture ends even when the commit is rejected")
+        XCTAssertEqual(mic.stopCalls, 1)
+        XCTAssertTrue(audio.replaceCalls.isEmpty,
+                      "an over-length capture must not reach the audio seam")
+        let outcome = state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertEqual(outcome?.voiceIsOverride, false,
+                       "the rejected buffer must not become the pad's override")
+    }
+
+    /// Same contract for the other rejection path: a corrupt capture with a
+    /// non-finite sample (what a glitchy mic backend could hand back) is
+    /// refused by the pool's finiteness guard, so nothing commits.
+    func testNonFiniteCaptureBufferEndsGestureWithoutCommit() async throws {
+        let clock = Clock()
+        let mic = FakeMic()
+        mic.stopResult = [0.5, Float.nan]
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+
+        await state.recordRelease()
+        XCTAssertNil(state.recordingPad)
+        XCTAssertTrue(audio.replaceCalls.isEmpty,
+                      "a non-finite capture must not reach the audio seam")
+        let outcome = state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
 
     // MARK: - Real capture backend shape

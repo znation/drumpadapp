@@ -468,8 +468,12 @@ commit when a merge changes a guarantee.
   `testAutoCapStopsAndCommitsWithoutRelease`,
   `testCaptureStartFailureEndsGestureWithoutCommit`,
   `testNilCaptureResultKeepsKitSound`,
-  `testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller`, and
-  `testSilentAudioNeedsNoReplaceImplementation`
+  `testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller`,
+  `testSilentAudioNeedsNoReplaceImplementation`,
+  `testOversizedCaptureBufferEndsGestureWithoutCommit`, and
+  `testNonFiniteCaptureBufferEndsGestureWithoutCommit` (a captured buffer the
+  pool rejects — over the 8 s cap or non-finite — ends the gesture with the
+  mirror cleared, no audio swap, and the pad keeping its kit sound)
   (Tests/DrumPadAppTests/AppStateRecordTests.swift). The gesture logic itself
   lives in `Sources/DrumPadApp/RecordingGesture.swift`; `AppState`'s record
   methods forward to it, and the `recordingPad`/override-commit wiring
