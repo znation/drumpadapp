@@ -5,6 +5,14 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### post-merge review of 8a685a29 never reached a verdict (found by the review role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+The post-merge review of commit `8a685a29099403dc5d35653a64591e80816cf684` (Remove PadSession's cachedMappedNotes gate cache; rebuild per strike) never reached a verdict: fix pre-check withheld the repair: check failed (`docker run --rm -v "$PWD":/pkg -w /pkg swift:6.0 swift test --skip PadSessionTests`): [19/31] Compiling DrumPadCore SynthPrimitives.swift. The reviewer's finding on the reviewed change: — the diff does exactly what it claims (gate cache removed, per-strike gate rebuild, doc/comments aligned), the claimed pre-existing `EvictsOldSelection` failure is structurally identical with or without the cache per PortSelector's keep-all-qualifiers policy, gating behavior stays pinned by existi…. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
+
+Fix: read the commit's diff on main and checked it against the current tree — the cache fields (`cachedMappedNotes`, `cachedSelection`) are absent from PadSession.swift, the gate is rebuilt fresh per post-map strike (`Set(selected.flatMap { $0.notes })`, PadSession.swift:112), the updated test comments and docs/invariants.md match the per-strike-rebuild behavior, and the only later commits on main touching PadSession.swift (fb48600b, 440cdc6) did not reintroduce a cache. The only failing test the review named, `EvictsOldSelection`, is the pre-existing red expectation owned by the director-pending eviction entry (this BUGS.md, above), which this change explicitly does not claim to fix. Nothing in the change is wrong, so the entry is settled by this Fix paragraph; no code change was needed.
+
+**Validation gap:** none — the review's own evidence plus a read of the commit diff and current PadSession.swift confirmed the change is sound; no code defect existed to reproduce.
+
 - Stale mapped-gate cache survives a port-selection change (found by the qa role 2026-12-09)
   Symptom: `PadSession`'s `cachedMappedNotes` gate set was invalidated on new notes and
   endpoint disappearance but not when `PortSelector.select` returned a different selection,
