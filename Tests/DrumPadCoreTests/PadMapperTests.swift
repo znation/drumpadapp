@@ -150,20 +150,24 @@ final class PadMapperTests: XCTestCase {
         XCTAssertThrowsError(try mapper.remap(note: 5, toPad: -1))
     }
 
-    func testRemapThrowsWhenPadTakenByAnotherNote() throws {
+    func testRemapDisplacesExistingNoteAfterAutoMap() throws {
         let mapper = PadMapper()
         observeNotes(mapper, through: 16)
-        // Pad 3 is bound to note 4 by auto-map.
-        XCTAssertThrowsError(try mapper.remap(note: 5, toPad: 3))
-        // Re-binding the same note to the same pad is fine.
-        XCTAssertNoThrow(try mapper.remap(note: 4, toPad: 3))
+        // Pad 3 is bound to note 4 by auto-map. Remapping note 5 onto it
+        // must succeed (displacement), not throw padTaken.
+        XCTAssertNoThrow(try mapper.remap(note: 5, toPad: 3))
+        XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 127)), 3,
+                       "note 5 should resolve to the displaced pad")
+        XCTAssertNil(mapper.note(PadEvent(note: 4, velocity: 127)),
+                     "displaced note 4 must be left unmapped")
+        // Re-binding the same note to the same pad is still fine.
+        XCTAssertNoThrow(try mapper.remap(note: 5, toPad: 3))
     }
 
     func testRemapMovesNoteAndUnbindsOldPad() throws {
         let mapper = PadMapper()
         // Only 15 notes observed — auto-map has not completed, so pads are
-        // free. (Moving a note to an auto-mapped pad after mapping is a
-        // known bug, recorded in BUGS.md.)
+        // free.
         observeNotes(mapper, through: 15)
         // Bind note 7 to pad 6, then move it to pad 10.
         try mapper.remap(note: 7, toPad: 6)
@@ -194,21 +198,7 @@ final class PadMapperTests: XCTestCase {
         XCTAssertEqual(mapper.note(PadEvent(note: 31, velocity: 127)), 8)
     }
 
-    func testPadTakenErrorCarriesExistingAndNewNote() throws {
-        let mapper = PadMapper()
-        observeNotes(mapper, through: 16)
-        // Pad 3 is bound to note 4 by auto-map; trying note 5 must fail
-        // with the pad and both note numbers in the error payload.
-        XCTAssertThrowsError(try mapper.remap(note: 5, toPad: 3)) { error in
-            guard case let PadMapper.RemapError.padTaken(pad, existingNote, newNote) = error else {
-                XCTFail("expected padTaken, got \(error)")
-                return
-            }
-            XCTAssertEqual(pad, 3)
-            XCTAssertEqual(existingNote, 4)
-            XCTAssertEqual(newNote, 5)
-        }
-    }
+
 
     func testRemapBeforeAutoMapThenMovedAgain() throws {
         let mapper = PadMapper()

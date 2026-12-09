@@ -8,6 +8,14 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
+_None yet._
+
+## Verified
+
+- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
+
+## Fixed
+
 - PadMapper.remap cannot move a note to a pad already bound by auto-map (found by the coverage role 2026-12-08)
   Symptom: after auto-map completes, `remap(note:toPad:)` throws `padTaken` for every pad whose
   auto-mapped note differs from the note being moved, so a manual remap can only ever target a pad
@@ -16,19 +24,12 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   Reproduce: observe notes 1...16 (auto-map done), then `try mapper.remap(note: 7, toPad: 10)` —
   throws `padTaken(pad: 10, existingNote: 11, newNote: 7)` even though note 7 is being moved, not
   added.
-  Suspected cause: `PadMapper.remap` checks `noteForPad[pad]` before unbinding the note's old pad,
-  and nothing ever releases the destination pad's existing binding; the doc comment says "the caller
-  resolves conflicts" but no caller-side API exists to free a pad.
-  Fix direction (bugfix role's call): either let `remap` displace the destination pad's existing
-  note (leaving it unmapped) or add an explicit unbind API; either way the moved note's old pad
-  must be freed (the unbind path exists and the coverage tests added 2026-12-08 cover it, but only
-  pre-auto-map — post-auto-map the destination check throws before the unbind can run).
-
-## Verified
-
-- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
-
-## Fixed
+  Fix: `remap` now displaces the destination pad's existing note — it is unbound and left unmapped
+  — instead of throwing `padTaken`; the moved note's old pad is still freed. The now-unused
+  `RemapError.padTaken` case was removed and the doc comments updated. Tests:
+  testRemapDisplacesExistingNoteAfterAutoMap replaces the two padTaken tests in PadMapperTests.swift.
+  **Validation gap:** none — the new unit test reproduced the padTaken throw before the fix and passed after.
+  — fixed 2026-12-08 by the bugfix role
 
 - PadMapper.observe counted velocity-0 release events toward the 16-distinct-notes auto-map (found by the coverage role 2026-12-08)
   Symptom: a release (note-on velocity 0) observed before auto-map completed occupied one of the 16

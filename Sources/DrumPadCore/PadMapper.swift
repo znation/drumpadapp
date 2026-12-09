@@ -17,7 +17,8 @@ struct PadEvent {
 /// after mapping is complete are ignored for mapping purposes.
 ///
 /// Manual overrides via `remap(note:toPad:)` survive later auto-map
-/// observations; the caller resolves conflicts.
+/// observations; remapping onto an occupied pad displaces the note that
+/// held it (leaving that note unmapped).
 final class PadMapper {
     /// Number of distinct notes that complete an auto-map.
     static let padCount = 16
@@ -73,15 +74,18 @@ final class PadMapper {
     }
 
     /// Manually binds one note to one pad. Throws when `pad` is out of
-    /// 0–15 or when `pad` is already bound to a different note (the caller
-    /// resolves the conflict). Remapped bindings survive later auto-map
-    /// observations.
+    /// 0–15. If `pad` is already bound to a different note, that note is
+    /// displaced: it is unbound and left unmapped. The moved note's
+    /// previous pad, if any, is freed. Remapped bindings survive later
+    /// auto-map observations.
     func remap(note: Int, toPad pad: Int) throws {
         guard (0..<Self.padCount).contains(pad) else {
             throw RemapError.padOutOfRange(pad)
         }
+        // Displace the destination pad's existing note, if any: it is
+        // unbound and left unmapped.
         if let existing = noteForPad[pad], existing != note {
-            throw RemapError.padTaken(pad: pad, existingNote: existing, newNote: note)
+            padForNote[existing] = nil
         }
         // Unbind the note's previous pad, if any.
         if let oldPad = padForNote[note] {
@@ -94,7 +98,6 @@ final class PadMapper {
 
     enum RemapError: Error, Equatable {
         case padOutOfRange(Int)
-        case padTaken(pad: Int, existingNote: Int, newNote: Int)
     }
 
     private func completeAutoMap() {
