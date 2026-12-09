@@ -1,3 +1,5 @@
+// SplitMix64Tests.swift — Tests for SplitMix64 seeded PRNG.
+
 import XCTest
 @testable import DrumPadCore
 

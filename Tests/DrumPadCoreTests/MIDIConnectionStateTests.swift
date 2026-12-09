@@ -1,3 +1,5 @@
+// MIDIConnectionStateTests.swift — Tests for ConnectionTracker MIDI connection state tracking.
+
 import Testing
 @testable import DrumPadCore
 

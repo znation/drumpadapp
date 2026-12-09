@@ -1,3 +1,5 @@
+// MIDIServiceTests.swift — Tests for MIDIService: EndpointRegistry and PortSelector.
+
 import XCTest
 @testable import DrumPadCore
 

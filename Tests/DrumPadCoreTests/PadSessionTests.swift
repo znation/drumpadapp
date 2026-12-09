@@ -1,3 +1,5 @@
+// PadSessionTests.swift — Tests for PadSession event-routing spine.
+
 import XCTest
 @testable import DrumPadCore
 

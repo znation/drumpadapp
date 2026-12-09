@@ -1,3 +1,5 @@
+// VoicePoolTests.swift — Tests for VoicePool 16-voice playback pool.
+
 import XCTest
 @testable import DrumPadCore
 

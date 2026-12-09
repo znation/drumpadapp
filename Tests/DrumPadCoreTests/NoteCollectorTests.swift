@@ -1,3 +1,5 @@
+// NoteCollectorTests.swift — Tests for NoteCollector per-endpoint note collection.
+
 import Testing
 @testable import DrumPadCore
 

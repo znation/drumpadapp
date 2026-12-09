@@ -1,3 +1,5 @@
+// TestAudioAnalysis.swift — Shared signal-analysis helpers for DrumPadCore tests.
+
 import Foundation
 
 /// Shared signal-analysis helpers for DrumPadCore tests.

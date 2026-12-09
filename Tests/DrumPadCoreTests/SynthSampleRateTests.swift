@@ -1,3 +1,5 @@
+// SynthSampleRateTests.swift — Tests for SynthKit sample-rate boundary validation.
+
 import XCTest
 @testable import DrumPadCore
 

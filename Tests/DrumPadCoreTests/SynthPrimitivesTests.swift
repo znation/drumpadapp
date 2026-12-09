@@ -1,3 +1,5 @@
+// SynthPrimitivesTests.swift — Tests for SynthPrimitives shared render primitives.
+
 import XCTest
 @testable import DrumPadCore
 

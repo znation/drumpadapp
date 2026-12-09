@@ -1,3 +1,5 @@
+// RecordingSessionTests.swift — Tests for RecordingSession record-gesture state machine.
+
 import XCTest
 @testable import DrumPadCore
 

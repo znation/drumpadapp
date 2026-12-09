@@ -1,3 +1,5 @@
+// SynthKitTests.swift — Tests for SynthKit procedural sound synthesis.
+
 import XCTest
 @testable import DrumPadCore
 

@@ -1,3 +1,5 @@
+// PadMapperTests.swift — Tests for PadMapper auto-map and remap logic.
+
 import XCTest
 @testable import DrumPadCore
 
