@@ -114,6 +114,13 @@ commit when a merge changes a guarantee.
   Pinned by: `testCommitForDifferentPadEndsGestureAndOverridesNamedPad`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- `resetOverrides()` clears all voice-pool overrides, restoring every pad to its kit default.
+  Recording state, mapping, master volume, and flash state are untouched. A reset on a session
+  with no overrides is a no-op: subsequent strikes return identical outcomes.
+  Pinned by: `testResetOverridesRestoresKitDefault`, `testResetOverridesOnCleanSessionIsNoOp`,
+  `testResetOverridesLeavesUnrelatedStateIntact`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadSession endpoint lifecycle
 
 - A fresh session reports `connectionStatus == .disconnected`; the first

@@ -810,4 +810,79 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNil(session.handle(PadEvent(note: 5, velocity: 0), from: endpoint))
         XCTAssertEqual(session.masterVolume, 0.4)
     }
+
+    // MARK: - resetOverrides
+
+    func testResetOverridesRestoresKitDefault() throws {
+        let (session, clock) = try makeMappedSession()
+        // Note 3 maps to pad 2 (notes 1–16 ascending → pads 0–15).
+        clock.time = 1.0
+        let before = session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)
+        XCTAssertEqual(before?.pad, 2)
+        XCTAssertFalse(before!.voiceIsOverride)
+
+        // Commit an override on pad 2.
+        try session.pool.setOverride([0.5, 0.3, 0.1], forPad: 2)
+        clock.time = 1.05
+        let afterOverride = session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)
+        XCTAssertEqual(afterOverride?.pad, 2)
+        XCTAssertTrue(afterOverride!.voiceIsOverride)
+
+        // Reset — kit default returns.
+        session.resetOverrides()
+        clock.time = 1.1
+        let afterReset = session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)
+        XCTAssertEqual(afterReset?.pad, 2)
+        XCTAssertFalse(afterReset!.voiceIsOverride)
+    }
+
+    func testResetOverridesOnCleanSessionIsNoOp() throws {
+        let (session, clock) = try makeMappedSession()
+        // Record the outcomes for all mapped notes (1–16).
+        var outcomesBefore: [Int: PadSessionOutcome?] = [:]
+        for note in 1...16 {
+            clock.time = Double(note) * 0.01
+            let outcome = session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+            outcomesBefore[note] = outcome
+        }
+        session.resetOverrides()
+        // Strikes after reset must return the same outcomes.
+        for (note, expected) in outcomesBefore {
+            clock.time = 100.0 + Double(note) * 0.01
+            let outcome = session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+            // Both should be non-nil (all notes are mapped).
+            XCTAssertNotNil(outcome)
+            XCTAssertNotNil(expected)
+            XCTAssertEqual(outcome?.pad, expected?.pad)
+            XCTAssertEqual(outcome?.gain, expected?.gain)
+            XCTAssertEqual(outcome?.note, expected?.note)
+            XCTAssertEqual(outcome?.voiceIsOverride, expected?.voiceIsOverride)
+        }
+        // No pad holds an override.
+        for pad in 0..<16 {
+            XCTAssertFalse(session.pool.hasOverride(pad: pad))
+        }
+    }
+
+    func testResetOverridesLeavesUnrelatedStateIntact() throws {
+        let (session, _) = try makeMappedSession()
+        // Set a non-default master volume.
+        try session.setMasterVolume(0.7)
+        // Commit an override on pad 2.
+        try session.pool.setOverride([0.5, 0.3, 0.1], forPad: 2)
+
+        // Start a pending record gesture on pad 3.
+        let press = session.record(pad: 3, at: 0)
+        XCTAssertEqual(press, .pendingLongPress(pad: 3))
+
+        // Reset overrides — gesture and volume should survive.
+        session.resetOverrides()
+
+        // The pending record gesture still returns .cancelled on release.
+        let released = session.release()
+        XCTAssertEqual(released, .cancelled)
+
+        // Master volume is untouched.
+        XCTAssertEqual(session.masterVolume, 0.7)
+    }
 }

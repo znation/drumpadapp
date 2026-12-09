@@ -204,6 +204,15 @@ final class PadSession {
         mapper.restore(from: data)
     }
 
+    // MARK: - Reset
+
+    /// Restores every pad to its kit default — the session-level model of the
+    /// brief's "vanish when the app restarts". Recording state, mapping, master
+    /// volume, and flash state are untouched.
+    func resetOverrides() {
+        pool.clearOverrides()
+    }
+
     // MARK: - Endpoint lifecycle
 
     /// Registers a discovered endpoint with the connection tracker and the
