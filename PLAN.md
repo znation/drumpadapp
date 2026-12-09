@@ -1,6 +1,6 @@
 # DrumPad (working title) — a cheap, simplified Koala-style pad sampler for iPad
 
-**Repo:** `drumpadapp` · **Platform:** iPadOS, native (Swift) · **Status:** plan, not started
+**Repo:** `drumpadapp` · **Platform:** iPadOS, native (Swift) · **Status:** in progress — DrumPadCore library and DrumPadApp target exist; milestone progress tracked in PLANS.md
 
 ## 1. Summary
 
