@@ -186,26 +186,6 @@ final class SynthKitTests: XCTestCase {
 
     // MARK: - Per-sound character
 
-    /// Counts zero crossings (negative-to-positive or positive-to-negative
-    /// transitions) in `buffer[start..<end]`.
-    private func zeroCrossings(_ buffer: [Float], from start: Int, to end: Int) -> Int {
-        var crossings = 0
-        for i in (start + 1)..<end {
-            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
-                crossings += 1
-            }
-        }
-        return crossings
-    }
-
-    /// Estimates the dominant frequency of a buffer segment via zero-crossing
-    /// counting: crossings / (2 * duration). Valid for a single dominant tone.
-    private func estimatedFrequency(_ buffer: [Float], from start: Int, to end: Int, sampleRate: Double) -> Double {
-        let crossings = zeroCrossings(buffer, from: start, to: end)
-        let duration = Double(end - start) / sampleRate
-        return Double(crossings) / (2.0 * duration)
-    }
-
     /// Peak absolute amplitude of `buffer[start..<end]` (0 if empty).
     private func peakAmplitude(_ buffer: [Float], from start: Int, to end: Int) -> Float {
         buffer[start..<end].map { abs($0) }.max() ?? 0

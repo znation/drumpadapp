@@ -173,19 +173,7 @@ final class SynthPrimitivesTests: XCTestCase {
     }
     
     // MARK: - renderSweep basic properties
-    
-    /// Estimates a segment's mean frequency by counting zero crossings:
-    /// crossings / (2 * duration). Valid for a single dominant tone.
-    private func estimatedFrequency(_ buffer: [Float], from start: Int, to end: Int, sampleRate: Double) -> Double {
-        var crossings = 0
-        for i in (start + 1)..<end {
-            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
-                crossings += 1
-            }
-        }
-        return Double(crossings) / (2.0 * Double(end - start) / sampleRate)
-    }
-    
+
     func testRenderSweepInterpolatesThenHoldsAtEndFreq() {
         // renderSweep contract: frequency moves linearly startFreq→endFreq
         // over sweepDuration, then HOLDS endFreq for the rest of the buffer.
