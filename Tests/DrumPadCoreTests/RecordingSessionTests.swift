@@ -269,6 +269,31 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .idle)
     }
 
+    func testInvalidPadPressDoesNotDisturbArmedCandidate() {
+        // An out-of-range press while a candidate is pending must be ignored
+        // without touching the candidate: a later tick still arms the
+        // recording on the originally held pad.
+        let session = RecordingSession()
+        _ = session.padDown(pad: 5, at: 0.0)
+        XCTAssertNil(session.padDown(pad: 16, at: 0.2))
+        XCTAssertNil(session.padDown(pad: -3, at: 0.3))
+        XCTAssertEqual(session.tick(now: 0.6), .recordingStarted(pad: 5))
+        XCTAssertEqual(session.state, .recording(pad: 5))
+    }
+
+    func testInvalidPadPressDoesNotDisturbRunningRecording() {
+        // An out-of-range press during a recording must not stop it; the
+        // eventual release still reports the recording's own pad.
+        let session = RecordingSession()
+        _ = session.padDown(pad: 9, at: 0.0)
+        _ = session.tick(now: 0.6)
+        XCTAssertNil(session.padDown(pad: 16, at: 0.7))
+        XCTAssertNil(session.padDown(pad: -1, at: 0.8))
+        XCTAssertEqual(session.state, .recording(pad: 9))
+        XCTAssertEqual(session.padUp(), .stopped(pad: 9, reason: .manual))
+        XCTAssertEqual(session.state, .idle)
+    }
+
     func testPadDownWithNegativePadIsIgnored() {
         let session = RecordingSession()
 
