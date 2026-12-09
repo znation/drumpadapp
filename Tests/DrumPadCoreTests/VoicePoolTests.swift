@@ -180,7 +180,7 @@ final class VoicePoolTests: XCTestCase {
         let trigger = pool.trigger(event, using: mapper)
         XCTAssertNotNil(trigger)
         XCTAssertEqual(trigger?.pad, 6)
-        XCTAssertEqual(trigger?.gain, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(trigger!.gain, 1.0, accuracy: 1e-6)
     }
 
     func testTriggerWithMidVelocity() {
