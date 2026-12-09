@@ -23,14 +23,18 @@ struct KitAssignment {
     /// Pads 0–15 get `KitSound.allCases` in declaration order:
     /// kick, snare, closedHat, openHat, clap, tomLow, tomHigh, rim,
     /// xylophone, bubblePop, laser, shaker, toyPiano, marimba, thunder, animalBlip.
-    static var defaultKit: KitAssignment {
+    ///
+    /// Built once, lazily, on first access (Swift's `static let` guarantee):
+    /// repeated reads reuse the same assignment instead of rebuilding the
+    /// 16-entry dictionary each time.
+    static let defaultKit: KitAssignment = {
         let cases = KitSound.allCases
         var mapping = [Int: KitSound]()
         for (index, sound) in cases.enumerated() {
             mapping[index] = sound
         }
         return KitAssignment(mapping)!
-    }
+    }()
 
     /// Creates a validated assignment from a pad→sound mapping.
     ///
