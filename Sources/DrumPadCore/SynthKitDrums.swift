@@ -2,6 +2,8 @@ import Foundation
 
 // MARK: - Drum render functions
 
+/// Kick drum: 0.4 s sine sweep from 120 down to 50 Hz (sweep completes in
+/// 0.15 s) with an exponential decay, plus a 5 ms noise click transient.
 func renderKick(sampleRate: Double) -> [Float] {
     let count = Int(0.4 * sampleRate)
     var buffer = [Float](repeating: 0, count: count)
@@ -46,6 +48,7 @@ func renderKick(sampleRate: Double) -> [Float] {
     return buffer
 }
 
+/// Snare drum: 0.2 s decaying noise burst mixed with a 180 Hz tone.
 func renderSnare(sampleRate: Double) -> [Float] {
     let count = Int(0.2 * sampleRate)
     var buffer = renderNoise(
@@ -66,6 +69,7 @@ func renderSnare(sampleRate: Double) -> [Float] {
     return buffer
 }
 
+/// Closed hi-hat: 0.05 s noise burst with a fast decay (simulated high-pass).
 func renderClosedHat(sampleRate: Double) -> [Float] {
     // High-passed noise (simulated with fast decay)
     return finish(
@@ -77,6 +81,7 @@ func renderClosedHat(sampleRate: Double) -> [Float] {
     )
 }
 
+/// Open hi-hat: 0.6 s noise burst with a slow decay.
 func renderOpenHat(sampleRate: Double) -> [Float] {
     // Longer noise burst with slower decay
     return finish(
@@ -88,6 +93,7 @@ func renderOpenHat(sampleRate: Double) -> [Float] {
     )
 }
 
+/// Clap: three 20 ms noise bursts starting at 0, 30 ms, and 60 ms.
 func renderClap(sampleRate: Double) -> [Float] {
     let count = Int(0.3 * sampleRate)
     var buffer = [Float](repeating: 0, count: count)
@@ -115,6 +121,7 @@ func renderClap(sampleRate: Double) -> [Float] {
     return buffer
 }
 
+/// Low tom: 0.3 s sine sweep from 100 down to 60 Hz.
 func renderTomLow(sampleRate: Double) -> [Float] {
     // Sine sweep 100→60 Hz
     return finish(
@@ -126,6 +133,7 @@ func renderTomLow(sampleRate: Double) -> [Float] {
     )
 }
 
+/// High tom: 0.25 s sine sweep from 200 down to 120 Hz.
 func renderTomHigh(sampleRate: Double) -> [Float] {
     // Sine sweep 200→120 Hz
     return finish(
@@ -137,6 +145,7 @@ func renderTomHigh(sampleRate: Double) -> [Float] {
     )
 }
 
+/// Rim shot: 0.05 s click — a short 800 Hz tone with a fast decay.
 func renderRim(sampleRate: Double) -> [Float] {
     // Short click with high-frequency tone
     return finish(
