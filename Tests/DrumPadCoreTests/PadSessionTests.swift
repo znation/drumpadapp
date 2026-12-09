@@ -1029,8 +1029,8 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNotNil(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint))
         XCTAssertTrue(session.isFlashing(pad: 4))
         // Queries outside 0–15 never match any pad: the grid holds only real
-        // pads, so out-of-range is false now, after the flash expires, and
-        // after a full clear — an index that can never flash stays false.
+        // pads, so out-of-range is false during and after a flash — an index
+        // that can never flash stays false.
         XCTAssertFalse(session.isFlashing(pad: -1))
         XCTAssertFalse(session.isFlashing(pad: 16))
         clock.time = 1.3 // past the flash expiry
