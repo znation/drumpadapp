@@ -36,7 +36,7 @@ PLAN.md in this repo holds the detailed engineering plan (architecture, mileston
 ## Status
 
 <!-- tumwater:status:start -->
-Early development: a SwiftPM package with the DrumPadCore library — PadMapper (auto-map MIDI notes to pads; remap validates note range), SynthKit (16 procedural drum sounds, split into focused modules), MIDIService (endpoint discovery and filtering), ConnectionTracker (connected/disconnected status from endpoint events), NoteCollector/EndpointNoteStore (per-endpoint note collection feeding PortSelector), PadLayout/RemapPersistence (grid layout, remap persistence with corruption guard), GridSessionState (time-injected flash state), VoicePool (16-voice playback with velocity and session overrides; init rejects non-finite or out-of-range sample rates and bad kit keys), KitAssignment (pad→sound mapping with default layout and validation), RecordingSession (record-gesture state machine: long-press arm, 8 s auto-cap, manual stop) — with tests; no app UI yet. The engineering plan is [PLAN.md](PLAN.md).
+Early development: SwiftPM package with DrumPadCore library providing MIDI mapping, synthesis, voice playback, pad grid state, recording, and note collection — no app UI yet.
 
 Open work lives in [PLANS.md](PLANS.md), [BUGS.md](BUGS.md) and [QUESTIONS.md](QUESTIONS.md).
 <!-- tumwater:status:end -->
