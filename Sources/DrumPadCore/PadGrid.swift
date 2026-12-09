@@ -44,6 +44,9 @@ enum PadLayout {
 
 enum PadGridError: Error {
     case indexOutOfRange(Int)
+    /// Decoded persisted bindings are not a valid note→pad mapping: a note
+    /// number outside 0–127 (MIDI note range) or a pad outside 0–15.
+    case invalidBindings(String)
 }
 
 // MARK: - GridSessionState
@@ -85,5 +88,28 @@ enum RemapPersistence {
     /// Decodes a note→pad dictionary from JSON data. Returns nil for malformed data.
     static func decode(_ data: Data) -> [Int: Int]? {
         try? JSONDecoder().decode([Int: Int].self, from: data)
+    }
+
+    /// Decodes persisted bindings and validates them: note numbers must be in
+    /// 0–127 (the MIDI note range) and pad indices in 0–15.
+    ///
+    /// Throws `nil`-returning decode failures as a thrown error (so the caller
+    /// can tell "no persisted bindings yet" from "persisted bindings are");
+    /// throws `PadGridError.invalidBindings` when the decoded values are
+    /// garbage. `JSONDecoder`'s `[Int: Int]` otherwise accepts any JSON
+    /// object — including objects whose values exceed the pad count or whose
+    /// keys are negative — and that garbage would silently masquerade as the
+    /// user's remaps on relaunch.
+    static func decodeBindingData(_ data: Data) throws -> [Int: Int] {
+        let decoded = try JSONDecoder().decode([Int: Int].self, from: data)
+        for (note, pad) in decoded {
+            guard (0...127).contains(note) else {
+                throw PadGridError.invalidBindings("note \(note) outside 0–127")
+            }
+            guard (0..<16).contains(pad) else {
+                throw PadGridError.invalidBindings("pad \(pad) outside 0–15")
+            }
+        }
+        return decoded
     }
 }

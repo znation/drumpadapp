@@ -116,6 +116,43 @@ final class PadGridTests: XCTestCase {
         XCTAssertNil(RemapPersistence.decode(Data("\"hello\"".utf8)))
     }
 
+    // MARK: - RemapPersistence.decodeBindingData validation
+
+    func testDecodeBindingDataRoundTripValid() throws {
+        let bindings: [Int: Int] = [5: 3, 127: 15, 0: 0]
+        let data = try RemapPersistence.encode(bindings: bindings)
+        let decoded = try RemapPersistence.decodeBindingData(data)
+        XCTAssertEqual(decoded, bindings)
+    }
+
+    func testDecodeBindingDataCorruptedFileThrowsInsteadOfSilentlyResetting() {
+        // A truncated/garbage persisted file must not decode as "no bindings".
+        XCTAssertThrowsError(try RemapPersistence.decodeBindingData(Data("{\"5\":".utf8)))
+    }
+
+    func testDecodeBindingDataRejectsOutOfPadRangeValues() {
+        // [Int: Int] decodes any JSON object; out-of-range pads are garbage.
+        XCTAssertThrowsError(
+            try RemapPersistence.decodeBindingData(Data("{\"60\": 16}".utf8))
+        ) { error in
+            guard case PadGridError.invalidBindings = error else {
+                return XCTFail("expected invalidBindings, got \(error)")
+            }
+        }
+    }
+
+    func testDecodeBindingDataRejectsNegativeNoteKeys() {
+        XCTAssertThrowsError(
+            try RemapPersistence.decodeBindingData(Data("{\"-1\": 2}".utf8))
+        )
+    }
+
+    func testDecodeBindingDataRejectsNotesAboveMIDIRange() {
+        XCTAssertThrowsError(
+            try RemapPersistence.decodeBindingData(Data("{\"128\": 2}".utf8))
+        )
+    }
+
     func testPadIndexNegativeRowReturnsNil() {
         XCTAssertNil(PadLayout.padIndex(row: -1, column: 0))
         XCTAssertNil(PadLayout.padIndex(row: 0, column: -1))
