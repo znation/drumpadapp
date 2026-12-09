@@ -17,7 +17,7 @@ M0's real-SMC-PAD hardware logging step needs the user's device and cannot be pl
 code; if the user has not confirmed hardware access, that is a QUESTIONS.md entry, not a plan.
 The PadMapper.remap padTaken bug is fixed (displacement semantics); see BUGS.md → Fixed.
 
-### Implement MIDI connection-status tracker as pure logic (planned 2026-12-08 by the plan role)
+### Implement MIDI connection-status tracker as pure logic (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** The pure-logic core of the connection status dot (PLAN.md §7 "Connection UI: status
 dot (connected/disconnected)"): a tracker that turns endpoint appear/disappear events into a
