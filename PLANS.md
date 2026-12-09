@@ -17,52 +17,6 @@ M0's real-SMC-PAD hardware logging step needs the user's device and cannot be pl
 code; if the user has not confirmed hardware access, that is a QUESTIONS.md entry, not a plan.
 The PadMapper.remap padTaken bug is fixed (displacement semantics); see BUGS.md → Fixed.
 
-### Implement KitAssignment default kit layout and validation (planned 2026-12-08 by the plan role)
-
-**Goal.** The pure-logic model of the app's kit layout (PLAN.md §6: the audio graph is keyed by
-"a kit assignment `[Int: KitSound]` (pad index → kit sound, 0–15)"): a value type that owns the
-pad→sound mapping, provides the default 16-sound layout from PLAN.md §9, and validates any
-assignment before it is used. Today no module produces or checks a kit assignment — `KitSound`
-exists (`SynthKit.swift`) but nothing maps pads to sounds. This is the input contract the waiting
-VoicePool plan consumes, so it merges independently and in either order.
-
-**Approach.**
-- Add `Sources/DrumPadCore/KitAssignment.swift`:
-  - `struct KitAssignment` — stores a `[Int: KitSound]` mapping. Value type.
-    - `static var defaultKit` — the PLAN.md §9 default: pads 0–15 in reading order get
-      `KitSound.allCases` in declaration order (kick, snare, closedHat, openHat, clap, tomLow,
-      tomHigh, rim, xylophone, bubblePop, laser, shaker, toyPiano, marimba, thunder, animalBlip),
-      so pad 0 = kick … pad 15 = animalBlip.
-    - `init?(_ mapping: [Int: KitSound])` — nil when the mapping is invalid: any key outside
-      0–15, or fewer than 16 entries (a pad with no sound cannot play).
-    - `let mapping: [Int: KitSound]` — the stored pad→sound dictionary, readable by callers.
-    - `func sound(forPad index: Int) -> KitSound?` — the pad's sound; nil for an index outside
-      0–15 (defensive; a valid assignment covers all 16).
-    - `func remapped(_ mapping: [Int: KitSound]) -> KitAssignment?` — returns a new assignment
-      with the given entries applied on top of this one (models a future kit selector / v1.5 CC0
-      pack); nil when the result would be invalid. The receiver is untouched.
-  - `enum KitAssignmentError: Error` — `padOutOfRange(Int)`, `incomplete(count: Int)` — used by a
-    throwing initializer `init(validating:)` that throws instead of returning nil, so callers can
-    report which rule failed.
-- Add `Tests/DrumPadCoreTests/KitAssignmentTests.swift`.
-
-**Files touched.** `Sources/DrumPadCore/KitAssignment.swift` (new),
-`Tests/DrumPadCoreTests/KitAssignmentTests.swift` (new).
-
-**Acceptance criteria.**
-- `KitAssignment.defaultKit.sound(forPad: 0)` is `.kick` and `sound(forPad: 15)` is
-  `.animalBlip`; for every pad 0–15 the sound equals `KitSound.allCases[pad]`.
-- `KitAssignment(mapping)` round trip: an assignment built from a valid `[Int: KitSound]` with
-  exactly keys 0–15 returns that sound for every pad via `sound(forPad:)`.
-- The nil initializer rejects a mapping missing any pad (15 entries), a mapping with a key of −1
-  or 16, and an empty mapping; it accepts a full valid mapping.
-- `init(validating:)` throws `incomplete(count: 15)` for a 15-entry mapping and `padOutOfRange(16)`
-  for a mapping containing key 16 (checked even when the mapping also has 16 entries).
-- `remapped([3: .laser])` on `defaultKit` returns an assignment whose pad 3 is `.laser` and every
-  other pad is unchanged; `remapped([16: .laser])` returns nil; the original assignment still has
-  `.clap` at pad 3 afterwards.
-- `sound(forPad:)` returns nil for −1 and 16 on a valid assignment.
-
 ### Implement MIDI connection-status tracker as pure logic (planned 2026-12-08 by the plan role)
 
 **Goal.** The pure-logic core of the connection status dot (PLAN.md §7 "Connection UI: status

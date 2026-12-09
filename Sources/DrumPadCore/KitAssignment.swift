@@ -1,0 +1,95 @@
+// KitAssignment.swift — Pad→sound mapping with default layout and validation.
+
+// MARK: - KitAssignmentError
+
+/// Validation errors for a kit assignment.
+enum KitAssignmentError: Error {
+    case padOutOfRange(Int)
+    case incomplete(count: Int)
+}
+
+// MARK: - KitAssignment
+
+/// A complete pad-to-sound mapping for all 16 pads (0–15).
+///
+/// A valid assignment covers every pad exactly once. The default layout
+/// assigns `KitSound.allCases` in declaration order (pad 0 = kick … pad 15 = animalBlip).
+struct KitAssignment {
+    /// The pad→sound mapping. Keys are 0–15; values are kit sounds.
+    let mapping: [Int: KitSound]
+
+    /// The default 16-sound layout from PLAN.md §9.
+    ///
+    /// Pads 0–15 get `KitSound.allCases` in declaration order:
+    /// kick, snare, closedHat, openHat, clap, tomLow, tomHigh, rim,
+    /// xylophone, bubblePop, laser, shaker, toyPiano, marimba, thunder, animalBlip.
+    static var defaultKit: KitAssignment {
+        let cases = KitSound.allCases
+        var mapping = [Int: KitSound]()
+        for (index, sound) in cases.enumerated() {
+            mapping[index] = sound
+        }
+        return KitAssignment(mapping)!
+    }
+
+    /// Creates a validated assignment from a pad→sound mapping.
+    ///
+    /// Returns `nil` when the mapping is invalid (missing pads, out-of-range keys).
+    init?(_ mapping: [Int: KitSound]) {
+        // Check that every key is in 0–15.
+        for key in mapping.keys {
+            if key < 0 || key > 15 {
+                return nil
+            }
+        }
+        // Check that all 16 pads are covered.
+        if mapping.count != 16 {
+            return nil
+        }
+        self.mapping = mapping
+    }
+
+    /// Creates a validated assignment from a pad→sound mapping, throwing on failure.
+    ///
+    /// Throws `.padOutOfRange(Int)` when a key is outside 0–15.
+    /// Throws `.incomplete(count: Int)` when the mapping has fewer than 16 entries.
+    ///
+    /// Note: out-of-range check runs even when the mapping has 16 entries,
+    /// so a full mapping with one bad key still throws `.padOutOfRange`.
+    init(validating mapping: [Int: KitSound]) throws {
+        // Check that every key is in 0–15 (report the first bad key found).
+        for key in mapping.keys {
+            if key < 0 || key > 15 {
+                throw KitAssignmentError.padOutOfRange(key)
+            }
+        }
+        // Check that all 16 pads are covered.
+        if mapping.count != 16 {
+            throw KitAssignmentError.incomplete(count: mapping.count)
+        }
+        self.mapping = mapping
+    }
+
+    /// Returns the sound assigned to the given pad.
+    ///
+    /// Returns `nil` if the pad index is outside 0–15. A valid assignment
+    /// covers all 16 pads, so this only returns `nil` for defensive checks.
+    func sound(forPad index: Int) -> KitSound? {
+        guard index >= 0 && index <= 15 else {
+            return nil
+        }
+        return mapping[index]
+    }
+
+    /// Returns a new assignment with the given entries applied on top of this one.
+    ///
+    /// The receiver is untouched. Returns `nil` if the result would be invalid
+    /// (e.g., out-of-range keys). This models a kit selector or CC0 pack override.
+    func remapped(_ overrides: [Int: KitSound]) -> KitAssignment? {
+        var newMapping = mapping
+        for (key, value) in overrides {
+            newMapping[key] = value
+        }
+        return KitAssignment(newMapping)
+    }
+}
