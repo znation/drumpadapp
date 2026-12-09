@@ -166,8 +166,13 @@ final class VoicePool {
             return
         }
 
-        let scale = Float(1.0 / Double(peak))
-        let normalized = buffer.map { $0 * scale }
+        // Scale in the Double domain: `Float(1.0 / peak)` would overflow to
+        // .infinity for denormal peaks (below ~Float.leastNormalMagnitude),
+        // turning every sample into ±inf or NaN (0 * inf) — a near-silent
+        // recording would be stored as garbage. Double holds 1/peak for any
+        // positive finite Float peak, and each product is ≤ 1 in magnitude.
+        let scale = 1.0 / Double(peak)
+        let normalized = buffer.map { Float(Double($0) * scale) }
         overrides[index] = normalized
     }
 

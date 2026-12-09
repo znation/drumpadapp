@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Denormal-peak override normalizes to ±inf/NaN: Float scale overflows in VoicePool.setOverride (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: a near-silent recording whose peak sample is a denormal Float (e.g.
+  `Float.leastNonzeroMagnitude` ≈ 1.4e-45) passed the new non-finite input
+  guard, then `Float(1.0 / Double(peak))` overflowed to `.infinity` (1/peak ≈
+  7.1e44 > Float.max ≈ 3.4e38), so every normalized sample became ±inf — or
+  NaN via `0 * Infinity` — and was stored as the pad's override: a silently
+  garbage voice reported as `voiceIsOverride == true`, exactly the failure the
+  input guard exists to prevent.
+  Reproduce: `swift test --filter
+  VoicePoolTests/testSetOverrideNormalizesDenormalPeakWithoutOverflow` — 9
+  assertion failures before the fix (inf/NaN samples, peak ≠ 1.0), 0 after.
+  Cause: the scale was computed in the `Float` domain; only the input side of
+  normalization had a finiteness guard.
+  Fix: normalize in the `Double` domain — `scale = 1.0 / Double(peak)` (Double
+  holds any positive finite Float reciprocal), each sample
+  `Float(Double($0) * scale)` (|sample| ≤ peak keeps every product within
+  ±1.0). New test pins finite, within-±1.0 samples and exact peak 1.0 / zero 0
+  for a denormal-peak buffer; docs/invariants.md records the Double-domain
+  guarantee next to the non-finite-input rule.
+
+  **Validation gap:** none — a new deterministic unit test reproduced it (9 failures before the fix, green after); the existing suite needed no new harness.
+
 ### A stray note below a controller's preset shifts the pad-note window off the pads, costing the pad port its qualification (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: `PortSelector.padNoteRange(from:)` anchored the pad-note window at the

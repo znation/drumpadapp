@@ -193,6 +193,33 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
+    // A near-silent recording whose peak is a denormal Float (e.g. mic capture
+    // of silence with DC offset) must still normalize cleanly: `Float(1.0 / peak)`
+    // would overflow to .infinity for peaks below ~Float.leastNormalMagnitude,
+    // turning every sample into ±inf or NaN — the same garbage the non-finite
+    // input guard exists to prevent, smuggled in through the normalization math.
+    func testSetOverrideNormalizesDenormalPeakWithoutOverflow() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Denormal peak: 1/peak ≈ 7.1e44 overflows Float (max ≈ 3.4e38).
+        let denormalPeak = Float.leastNonzeroMagnitude
+        let buffer: [Float] = [denormalPeak, 0.0, -denormalPeak]
+        XCTAssertNoThrow(try pool.setOverride(buffer, forPad: 5))
+
+        let voice = pool.voice(forPad: 5)
+        XCTAssertNotNil(voice)
+        for sample in voice?.buffer ?? [] {
+            XCTAssertTrue(sample.isFinite,
+                          "Normalized samples must stay finite: got \(sample)")
+            XCTAssertLessThanOrEqual(abs(sample), 1.0)
+        }
+        // The peak sample normalizes to 1.0, the zero sample stays 0.
+        XCTAssertEqual(voice?.buffer[0], 1.0)
+        XCTAssertEqual(voice?.buffer[1], 0.0)
+        XCTAssertEqual(voice?.buffer[2], -1.0)
+    }
+
     func testSetOverrideThrowsBufferTooLong() throws {
         let assignment = makeFullKitAssignment()
         let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)

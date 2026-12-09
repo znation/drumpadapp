@@ -68,6 +68,14 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadCoreTests/VoicePoolTests.swift) and by
   `testVoicePoolErrorDescriptions` (Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift).
 
+- `setOverride` normalization scales in the `Double` domain (`scale = 1.0 /
+  Double(peak)`, each sample `Float(Double(sample) * scale)`), so a denormal
+  peak (near-silent recording) cannot overflow the scale to `.infinity` and
+  store ±inf/NaN samples — every accepted override's samples are finite and
+  within ±1.0. Pinned by
+  `testSetOverrideNormalizesDenormalPeakWithoutOverflow`
+  (Tests/DrumPadCoreTests/VoicePoolTests.swift).
+
 ## GridSessionState (flash state)
 
 - A flash records an expiry (`time + GridSessionState.defaultFlashDurationSeconds`, default 0.2 s)
