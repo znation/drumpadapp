@@ -265,76 +265,78 @@ final class SynthKitTests: XCTestCase {
             "Snare early segment (missing noise burst)")
     }
 
+    /// Measures the early and late segment mean frequencies of a rendered
+    /// sweep (48 kHz) and asserts its direction: the late mean below the
+    /// early mean when descending, above it when ascending. The bounds on
+    /// the raw frequencies stay in the caller; this helper owns the window
+    /// arithmetic, the estimates, and the direction assertion shared by the
+    /// per-sweep tests.
+    private func assertSweepDirection(
+        _ sound: KitSound,
+        name: String,
+        descending: Bool,
+        earlyEnd: Double,
+        lateStart: Double,
+        lateEnd: Double,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> (early: Double, late: Double) {
+        let sr = 48000.0
+        let buffer = try renderAt48k(sound)
+        let early = estimatedFrequency(buffer, from: 0, to: Int(earlyEnd * sr), sampleRate: sr)
+        let late = estimatedFrequency(
+            buffer, from: Int(lateStart * sr), to: Int(lateEnd * sr), sampleRate: sr)
+        if descending {
+            XCTAssertLessThan(late, early, "\(name) sweep did not descend", file: file, line: line)
+        } else {
+            XCTAssertGreaterThan(late, early, "\(name) sweep did not ascend", file: file, line: line)
+        }
+        return (early, late)
+    }
+
     func testTomLowSweepsDownward() throws {
         // Tom Low contract: sine sweep 100→60 Hz, settling at 60 Hz after 0.1 s.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.tomLow)
-
         // First 20 ms: the sweep runs 100→60 Hz over 0.1 s, so the mean
         // frequency here is ~88 Hz — above the 60 Hz settled end frequency.
-        let earlyEnd = Int(0.02 * sr)
-        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        // 150–190 ms: the sweep has settled at the 60 Hz end frequency.
+        let (earlyFreq, lateFreq) = try assertSweepDirection(
+            .tomLow, name: "Tom Low", descending: true,
+            earlyEnd: 0.02, lateStart: 0.15, lateEnd: 0.19)
         XCTAssertGreaterThan(earlyFreq, 70.0,
             "Tom Low early frequency \(earlyFreq) Hz, expected above the 60 Hz end")
-
-        // 150–190 ms: sweep has settled at the 60 Hz end frequency.
-        let lateStart = Int(0.15 * sr)
-        let lateEnd = Int(0.19 * sr)
-        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
         XCTAssertLessThan(abs(lateFreq - 60.0), 15.0,
             "Tom Low late frequency \(lateFreq) Hz, expected ~60 Hz end")
-
-        // The sweep must actually descend: late frequency below early frequency.
-        XCTAssertLessThan(lateFreq, earlyFreq, "Tom Low sweep did not descend")
     }
 
     func testTomHighSweepsDownward() throws {
         // Tom High contract: sine sweep 200→120 Hz, settling at 120 Hz after 0.08 s.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.tomHigh)
-
         // First 10 ms: the sweep runs 200→120 Hz over 0.08 s, so the mean
         // frequency here is ~180 Hz — above the 120 Hz settled end frequency.
         // (The phase=2π·f(t)·t form inflates the instantaneous frequency,
         // so the measured early mean can exceed 180 Hz; only the lower
-        // bound is asserted.)
-        let earlyEnd = Int(0.01 * sr)
-        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
+        // bound is asserted.) 150–190 ms: settled at the 120 Hz end.
+        let (earlyFreq, lateFreq) = try assertSweepDirection(
+            .tomHigh, name: "Tom High", descending: true,
+            earlyEnd: 0.01, lateStart: 0.15, lateEnd: 0.19)
         XCTAssertGreaterThan(earlyFreq, 130.0,
             "Tom High early frequency \(earlyFreq) Hz, expected above the 120 Hz end")
-
-        // 150–190 ms: sweep has settled at the 120 Hz end frequency.
-        let lateStart = Int(0.15 * sr)
-        let lateEnd = Int(0.19 * sr)
-        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
         XCTAssertLessThan(abs(lateFreq - 120.0), 20.0,
             "Tom High late frequency \(lateFreq) Hz, expected ~120 Hz end")
-
-        // The sweep must actually descend: late frequency below early frequency.
-        XCTAssertLessThan(lateFreq, earlyFreq, "Tom High sweep did not descend")
     }
 
     func testLaserSweepsDownward() throws {
         // Laser contract: downward sweep 1000→100 Hz over its 0.3 s duration.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.laser)
-
         // First 10 ms: near the 1000 Hz start.
-        let earlyEnd = Int(0.01 * sr)
-        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
-        XCTAssertGreaterThan(earlyFreq, 700.0,
-            "Laser early frequency \(earlyFreq) Hz, expected near 1000 Hz start")
-
         // 250–290 ms: the sweep is fast (1000→100 Hz over 0.3 s), so the
         // late-segment mean frequency is still a few hundred Hz — well below
         // the 1000 Hz start but not near the 100 Hz end.
-        let lateStart = Int(0.25 * sr)
-        let lateEnd = Int(0.29 * sr)
-        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        let (earlyFreq, lateFreq) = try assertSweepDirection(
+            .laser, name: "Laser", descending: true,
+            earlyEnd: 0.01, lateStart: 0.25, lateEnd: 0.29)
+        XCTAssertGreaterThan(earlyFreq, 700.0,
+            "Laser early frequency \(earlyFreq) Hz, expected near 1000 Hz start")
         XCTAssertLessThan(lateFreq, 800.0,
             "Laser late frequency \(lateFreq) Hz, expected well below the 1000 Hz start")
-
-        XCTAssertLessThan(lateFreq, earlyFreq, "Laser sweep did not descend")
     }
 
     func testXylophoneDominantFrequency() throws {
@@ -361,31 +363,22 @@ final class SynthKitTests: XCTestCase {
 
     func testBubblePopSweepsUpward() throws {
         // Bubble Pop contract: upward sweep 200→800 Hz over its 0.15 s duration.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.bubblePop)
-
         // First 10 ms: near the 200 Hz start (sweep is linear, so the mean
         // over the window is ~220 Hz — above the start but far below the end).
-        let earlyEnd = Int(0.01 * sr)
-        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
-        XCTAssertGreaterThan(earlyFreq, 150.0,
-            "Bubble Pop early frequency \(earlyFreq) Hz, expected near 200 Hz start")
-        XCTAssertLessThan(earlyFreq, 300.0,
-            "Bubble Pop early frequency \(earlyFreq) Hz, expected near 200 Hz start")
-
         // 130–145 ms: the sweep is fast (200→800 Hz over 0.15 s), so the
         // late-segment mean is ~660 Hz — well above the start. (The upper
         // bound is loose: the render uses phase = 2π·f(t)·t, whose
         // instantaneous frequency exceeds f(t), so zero-crossing counts run
         // above the nominal sweep — the contract tested here is the ascent.)
-        let lateStart = Int(0.13 * sr)
-        let lateEnd = Int(0.145 * sr)
-        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        let (earlyFreq, lateFreq) = try assertSweepDirection(
+            .bubblePop, name: "Bubble Pop", descending: false,
+            earlyEnd: 0.01, lateStart: 0.13, lateEnd: 0.145)
+        XCTAssertGreaterThan(earlyFreq, 150.0,
+            "Bubble Pop early frequency \(earlyFreq) Hz, expected near 200 Hz start")
+        XCTAssertLessThan(earlyFreq, 300.0,
+            "Bubble Pop early frequency \(earlyFreq) Hz, expected near 200 Hz start")
         XCTAssertGreaterThan(lateFreq, 500.0,
             "Bubble Pop late frequency \(lateFreq) Hz, expected well above the 200 Hz start")
-
-        // The sweep must actually ascend: late frequency above early frequency.
-        XCTAssertGreaterThan(lateFreq, earlyFreq, "Bubble Pop sweep did not ascend")
     }
 
     func testToyPianoDominantFrequency() throws {
@@ -414,29 +407,20 @@ final class SynthKitTests: XCTestCase {
 
     func testAnimalBlipSweepsUpward() throws {
         // Animal Blip contract: upward sweep 400→1200 Hz over its 0.2 s duration.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.animalBlip)
-
         // First 10 ms: near the 400 Hz start (mean over the window ~420 Hz).
-        let earlyEnd = Int(0.01 * sr)
-        let earlyFreq = estimatedFrequency(buffer, from: 0, to: earlyEnd, sampleRate: sr)
-        XCTAssertGreaterThan(earlyFreq, 350.0,
-            "Animal Blip early frequency \(earlyFreq) Hz, expected near 400 Hz start")
-        XCTAssertLessThan(earlyFreq, 500.0,
-            "Animal Blip early frequency \(earlyFreq) Hz, expected near 400 Hz start")
-
         // 180–195 ms: the sweep is fast (400→1200 Hz over 0.2 s), so the
         // late-segment mean is ~1080 Hz — well above the start. (Upper
         // bounds are loose here for the same phase-formula reason as the
         // Bubble Pop test above; the contract tested is the ascent.)
-        let lateStart = Int(0.18 * sr)
-        let lateEnd = Int(0.195 * sr)
-        let lateFreq = estimatedFrequency(buffer, from: lateStart, to: lateEnd, sampleRate: sr)
+        let (earlyFreq, lateFreq) = try assertSweepDirection(
+            .animalBlip, name: "Animal Blip", descending: false,
+            earlyEnd: 0.01, lateStart: 0.18, lateEnd: 0.195)
+        XCTAssertGreaterThan(earlyFreq, 350.0,
+            "Animal Blip early frequency \(earlyFreq) Hz, expected near 400 Hz start")
+        XCTAssertLessThan(earlyFreq, 500.0,
+            "Animal Blip early frequency \(earlyFreq) Hz, expected near 400 Hz start")
         XCTAssertGreaterThan(lateFreq, 900.0,
             "Animal Blip late frequency \(lateFreq) Hz, expected well above the 400 Hz start")
-
-        // The sweep must actually ascend: late frequency above early frequency.
-        XCTAssertGreaterThan(lateFreq, earlyFreq, "Animal Blip sweep did not ascend")
     }
 
     // MARK: - Noise-based sounds (envelope/peak character)
