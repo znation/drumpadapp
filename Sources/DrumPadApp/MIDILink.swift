@@ -2,15 +2,17 @@
 // glue layer that receives packets from every MIDI source and forwards the
 // raw bytes to AppState's tested seams (`midiData`, `midiEndpointAppeared`,
 // `midiEndpointDisappeared`). All decoding and routing happens behind those
-// seams; this file is verified only on a device (the user's M0 hardware
-// pass exercises it).
+// seams; `deliver`'s MIDIPacketList byte extraction is pinned by
+// MIDILinkTests, and the remaining CoreMIDI wiring is verified only on a
+// device (the user's M0 hardware pass exercises it).
 
 import CoreMIDI
 import Foundation
 
 /// Identity of one connected MIDI source, handed to CoreMIDI as the
 /// connection refCon so the read callback can tell sources apart.
-private final class SourceIdentity {
+/// internal (not private) so tests can construct one for `deliver`.
+final class SourceIdentity {
     let id: String
     let name: String
     init(id: String, name: String) {
@@ -82,8 +84,9 @@ final class MIDILink {
 
     /// Reads the raw bytes of every packet in the list and delivers them to
     /// AppState on the main actor. Called from CoreMIDI's receive thread,
-    /// hence nonisolated.
-    nonisolated private func deliver(_ packetList: UnsafePointer<MIDIPacketList>, identity: SourceIdentity?) {
+    /// hence nonisolated. internal (not private) so tests can pin the
+    /// MIDIPacketList byte extraction without a device.
+    nonisolated func deliver(_ packetList: UnsafePointer<MIDIPacketList>, identity: SourceIdentity?) {
         var bytes: [UInt8] = []
         let packetCount = Int(packetList.pointee.numPackets)
         if packetCount > 0 {

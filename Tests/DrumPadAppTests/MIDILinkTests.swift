@@ -1,0 +1,133 @@
+// MIDILinkTests.swift — Pins MIDILink.deliver's MIDIPacketList byte
+// extraction. The list is built with CoreMIDI's own MIDIPacketListInit /
+// MIDIPacketListAdd (the real struct layout), so a wrong offset or stride in
+// deliver's pointer arithmetic shows up as bytes that never reach AppState.
+// Delivery lands on the main actor via a Task, so each test awaits the
+// observable effect through a Combine sink.
+
+import Combine
+import CoreMIDI
+import XCTest
+@testable import DrumPadApp
+@testable import DrumPadCore
+
+@MainActor
+final class MIDILinkTests: XCTestCase {
+    /// Builds a real MIDIPacketList whose packets carry the given messages.
+    /// Returns the raw buffer; the caller must deallocate it.
+    private func makePacketList(_ messages: [[UInt8]]) -> UnsafeMutableRawPointer {
+        let count = max(messages.count, 1)
+        let size = MemoryLayout<MIDIPacketList>.stride
+            + (count - 1) * MemoryLayout<MIDIPacket>.stride
+        let buffer = UnsafeMutableRawPointer.allocate(
+            byteCount: size, alignment: MemoryLayout<MIDIPacketList>.alignment)
+        buffer.initializeMemory(as: UInt8.self, repeating: 0, count: size)
+        let list = buffer.assumingMemoryBound(to: MIDIPacketList.self)
+        var packet = MIDIPacketListInit(list)
+        for message in messages {
+            packet = message.withUnsafeBufferPointer { pointer in
+                MIDIPacketListAdd(list, size, packet, 0,
+                                  message.count, pointer.baseAddress!)
+            }
+        }
+        if messages.isEmpty {
+            list.pointee.numPackets = 0
+        }
+        return buffer
+    }
+
+    /// Builds one note-on message per note (channel 0, velocity 100).
+    private func noteOnBytes(_ notes: [Int]) -> [UInt8] {
+        notes.flatMap { [0x90, UInt8($0), 100] }
+    }
+
+    private func makeState() throws -> AppState {
+        try AppState(sampleRate: 48_000)
+    }
+
+    /// Awaits the first `connectionStatus` change away from `.disconnected`.
+    private func awaitStatus(_ state: AppState) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var cancellable: AnyCancellable?
+            cancellable = state.$connectionStatus
+                .dropFirst()
+                .sink { value in
+                    guard value != .disconnected else { return }
+                    cancellable?.cancel()
+                    continuation.resume()
+                }
+        }
+    }
+
+    /// Awaits the first `flashingPads` value that is non-empty.
+    private func awaitFlash(_ state: AppState) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            var cancellable: AnyCancellable?
+            cancellable = state.$flashingPads
+                .dropFirst()
+                .sink { value in
+                    guard !value.isEmpty else { return }
+                    cancellable?.cancel()
+                    continuation.resume()
+                }
+        }
+    }
+
+    func testDeliverExtractsSinglePacketBytesIntoMidiData() async throws {
+        let state = try makeState()
+        let link = MIDILink(appState: state)
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+        // 16 note-ons in one packet (48 bytes): extraction that drops or
+        // misaligns any byte cannot complete discovery and auto-map.
+        let buffer = makePacketList([noteOnBytes(Array(1...16))])
+        defer { buffer.deallocate() }
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitStatus(state)
+        XCTAssertTrue(state.isMapped)
+        // A second delivery striking note 1 (the smallest distinct note)
+        // flashes its mapped pad 0 — proving the first stream's mapping took.
+        let strike = makePacketList([noteOnBytes([1])])
+        defer { strike.deallocate() }
+        link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitFlash(state)
+        XCTAssertTrue(state.flashingPads.contains(0))
+    }
+
+    func testDeliverConcatenatesMultiplePacketsInOrder() async throws {
+        let state = try makeState()
+        let link = MIDILink(appState: state)
+        // 16 note-ons split across three packets; only the concatenation in
+        // packet order forms the full 16-note discovery stream.
+        let notes = Array(1...16)
+        let buffer = makePacketList([
+            noteOnBytes(Array(notes[0..<5])),
+            noteOnBytes(Array(notes[5..<11])),
+            noteOnBytes(Array(notes[11..<16])),
+        ])
+        defer { buffer.deallocate() }
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitStatus(state)
+        XCTAssertTrue(state.isMapped)
+        // note 16 → pad 15 (ascending order across the concatenated packets):
+        // striking it after mapping flashes the last pad.
+        let strike = makePacketList([noteOnBytes([16])])
+        defer { strike.deallocate() }
+        link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitFlash(state)
+        XCTAssertTrue(state.flashingPads.contains(15))
+    }
+
+    func testDeliverEmptyPacketListReachesNoSeam() async throws {
+        let state = try makeState()
+        let link = MIDILink(appState: state)
+        let buffer = makePacketList([])
+        defer { buffer.deallocate() }
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        // deliver returns early on an empty byte stream: no seam fires, so
+        // give the (non-)delivery one main-actor turn and assert silence.
+        await Task.yield()
+        await Task.yield()
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+        XCTAssertFalse(state.isMapped)
+    }
+}

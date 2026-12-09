@@ -440,12 +440,19 @@ commit when a merge changes a guarantee.
   message. Pinned by `testSystemRealTimeBytesAreIgnoredMidMessage`
   (MIDIPacketParserTests.swift).
 
-## MIDILink (CoreMIDI glue, device-verified only)
+## MIDILink (CoreMIDI glue, byte extraction pinned)
 
 - `MIDILink` (Sources/DrumPadApp/MIDILink.swift) is the only file in the repo
   that imports CoreMIDI. It connects every MIDI source to one input port and
   forwards raw packet bytes to `AppState.midiData`; the client notification
   callback rescans on topology changes, reporting endpoint
-  appearance/removal through `AppState`. Its guarantees are pinned indirectly
-  by the AppState seams above; the CoreMIDI wiring itself is verified only on
-  a device (no host-side test exists for it).
+  appearance/removal through `AppState`.
+- `MIDILink.deliver` must concatenate the data bytes of every packet in a
+  `MIDIPacketList` (in packet order, skipping zero-length packets) and hand
+  the result to `AppState.midiData` on the main actor; an empty byte stream
+  reaches no seam. Pinned by `MIDILinkTests` (single-packet extraction, multi-
+  packet order, empty-list silence) against lists built with CoreMIDI's own
+  `MIDIPacketListInit`/`MIDIPacketListAdd`.
+- The remaining CoreMIDI wiring (client/port creation, source enumeration,
+  notification callbacks) is verified only on a device (no host-side test
+  exists for it).
