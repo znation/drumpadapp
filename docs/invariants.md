@@ -326,6 +326,14 @@ commit when a merge changes a guarantee.
   `testFreshStateReportsDisconnectedAndNotMapped`,
   `testDiscoveryFeedsReturnNilThenMapAndConnect`, and
   `testStrikeFlashesFifthPadAndExpiryClearsIt` (AppStateTests.swift).
+- `midiData(endpointID:endpointName:bytes:)` registers the endpoint via
+  `endpointAppeared`, decodes the raw bytes with an owned `MIDIPacketParser`,
+  and routes each completed event through the session for that endpoint;
+  `midiEndpointAppeared(id:name:)` / `midiEndpointDisappeared(id:)` forward to
+  the session's endpoint-lifecycle methods. All three refresh the `@Published`
+  mirrors. Pinned by `testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike`,
+  `testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus`, and
+  `testMidiDataRegistersEndpointSoStatusFlipsToConnected` (AppStateTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)
 
@@ -347,3 +355,31 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndReleaseRecordNoPlayback`, and
   `testAudioPlaybackPreloadsAndPlaysWithoutHardware`
   (Tests/DrumPadAppTests/AppStateTests.swift).
+
+## MIDIPacketParser (pure byte-stream decoding)
+
+- Running-status note-on (0x9n) messages decode to `PadEvent`s with their
+  wire velocity; velocity-0 note-ons pass through as velocity-0 releases.
+  Note-off (0x8n) always decodes to velocity 0, even when the controller
+  sends a nonzero release velocity. Pinned by
+  `testRunningStatusNoteOnChannelZero`, `testVelocityZeroNoteOnPassesThroughAsRelease`,
+  `testNoteOffDecodesAsVelocityZero`, and `testNoteOffWithNonzeroSecondByteIsStillRelease`
+  (Tests/DrumPadCoreTests/MIDIPacketParserTests.swift).
+- Partial messages buffer across `append(_:)` calls and emit exactly once,
+  on completion; empty and status-only appends emit nothing. Pinned by
+  `testMessageSplitAcrossAppendsEmitsOnce` and
+  `testEmptyAndStatusOnlyAppendsYieldNothing` (MIDIPacketParserTests.swift).
+- Any other status byte resets the running status and produces no events;
+  sysex (0xF0…0xF7) is swallowed whole, so a note after a sysex block still
+  decodes. Pinned by `testOtherStatusByteResetsRunningStatus` and
+  `testSysexBetweenNotesYieldsOnlyTheNoteEvent` (MIDIPacketParserTests.swift).
+
+## MIDILink (CoreMIDI glue, device-verified only)
+
+- `MIDILink` (Sources/DrumPadApp/MIDILink.swift) is the only file in the repo
+  that imports CoreMIDI. It connects every MIDI source to one input port and
+  forwards raw packet bytes to `AppState.midiData`; the client notification
+  callback rescans on topology changes, reporting endpoint
+  appearance/removal through `AppState`. Its guarantees are pinned indirectly
+  by the AppState seams above; the CoreMIDI wiring itself is verified only on
+  a device (no host-side test exists for it).

@@ -25,15 +25,21 @@ struct DrumPadApp: App {
 /// Builds the `AppState` once at launch, capturing a construction failure
 /// (an out-of-range sample rate, an invalid kit) as a value the error view
 /// can render. Audio is attached via `AppState.launch`: a started
-/// `AudioPlayback` when the engine can start, silent otherwise.
+/// `AudioPlayback` when the engine can start, silent otherwise. On success it
+/// also starts the `MIDILink` so live controller traffic reaches the session.
 @MainActor
 final class AppStateLaunch: ObservableObject {
     let result: Result<AppState, Error>
+    private var midiLink: MIDILink?
 
     init(sampleRate: Double = 48_000,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping) {
         do {
-            result = .success(try AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment))
+            let state = try AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)
+            result = .success(state)
+            let link = MIDILink(appState: state)
+            link.start()
+            midiLink = link
         } catch {
             result = .failure(error)
         }

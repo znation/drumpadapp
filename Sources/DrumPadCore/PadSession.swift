@@ -261,8 +261,12 @@ public final class PadSession {
     /// via `GridSessionState.unflashAll()`, so no pad keeps flashing after
     /// the controller is gone. A reconnect does not re-flash; the empty grid
     /// stays quiet until new strikes.
+    ///
+    /// Public so app-layer CoreMIDI glue can report endpoint-removal
+    /// notifications (no behavior change from the previous internal
+    /// visibility).
     @discardableResult
-    func endpointDisappeared(id: String) -> Bool {
+    public func endpointDisappeared(id: String) -> Bool {
         let changed = tracker.endpointDisappeared(id: id)
         registry.endpointDisappeared(id: id)
         // Go dormant: the collector's notes leave the strike gate but are

@@ -1,7 +1,8 @@
 // AppStateTests.swift — Acceptance tests for the app-target state bridge
-// (plan part 1/5): discovery feeds, mapped strikes, flash expiry via the
-// injected clock, the throwing initializer's error path, and the audio seam
-// (plan part 3/5): strikes play through the injected `PadAudio`.
+// (plan parts 1/5, 2/5, and 3/5): discovery feeds, mapped strikes, flash
+// expiry via the injected clock, the throwing initializer's error path, the
+// live-MIDI input seams (`midiData`, endpoint appearance/removal), and the
+// audio seam: strikes play through the injected `PadAudio`.
 
 import XCTest
 @testable import DrumPadApp
@@ -117,5 +118,54 @@ final class AppStateTests: XCTestCase {
         let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5, 0.25]])
         playback.play(pad: 0, gain: 0.8)
         playback.play(pad: 7, gain: 1.0)
+    }
+
+    // MARK: - Live MIDI input seams (plan part 2/5)
+
+    /// Builds one note-on message per note (channel 0, velocity 100).
+    private func noteOnBytes(_ notes: [Int]) -> [UInt8] {
+        notes.flatMap { [0x90, UInt8($0), 100] }
+    }
+
+    func testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike() throws {
+        let state = try makeState(clock: Clock())
+        // 16 distinct note-ons complete discovery and auto-map; the notes
+        // land on pads 0…15 in ascending order (note k → pad k-1).
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes(Array(1...16)))
+        XCTAssertTrue(state.isMapped)
+        XCTAssertEqual(state.connectionStatus, .connected)
+        // A later strike of note 1 (the smallest distinct note → pad 0)
+        // flashes the matching pad index.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes([1]))
+        XCTAssertTrue(state.flashingPads.contains(0))
+    }
+
+    func testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus() throws {
+        let state = try makeState(clock: Clock())
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes(Array(1...16)))
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes([5]))
+        XCTAssertTrue(state.flashingPads.contains(4))
+
+        // The endpoint disappears: status flips to disconnected and the
+        // grid panics (every flash cleared at once).
+        state.midiEndpointDisappeared(id: "smc")
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+        XCTAssertTrue(state.flashingPads.isEmpty)
+
+        // The endpoint reappears: the status returns to connected.
+        state.midiEndpointAppeared(id: "smc", name: "SMC-PAD")
+        XCTAssertEqual(state.connectionStatus, .connected)
+    }
+
+    func testMidiDataRegistersEndpointSoStatusFlipsToConnected() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes([1]))
+        XCTAssertEqual(state.connectionStatus, .connected)
     }
 }

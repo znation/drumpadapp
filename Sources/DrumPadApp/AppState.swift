@@ -24,6 +24,7 @@ final class AppState: ObservableObject {
     /// Injected so tests (and previews) can record or silence playback;
     /// `launch` swaps in a started `AudioPlayback` when hardware allows.
     private var audio: PadAudio
+    private let parser = MIDIPacketParser()
 
     /// Creates the app state.
     ///
@@ -90,6 +91,35 @@ final class AppState: ObservableObject {
     /// and refreshes the published mirrors.
     func tickFlashExpiry() {
         session.advance(now: now())
+        sync()
+    }
+
+    /// Forwards raw MIDI bytes from a CoreMIDI endpoint: decodes them with
+    /// the owned `MIDIPacketParser` and routes each completed event through
+    /// the session for that endpoint, then refreshes the published mirrors.
+    /// The endpoint is registered as a source on first data so connection
+    /// state and discovery behave as with real hardware.
+    func midiData(endpointID: String, endpointName: String, bytes: [UInt8]) {
+        let endpoint = MIDIEndpointInfo(id: endpointID, name: endpointName, isSource: true)
+        session.endpointAppeared(endpoint)
+        for event in parser.append(bytes) {
+            _ = session.handle(event, from: endpoint)
+        }
+        sync()
+    }
+
+    /// Reports a CoreMIDI endpoint appearance to the session and refreshes
+    /// the published mirrors.
+    func midiEndpointAppeared(id: String, name: String) {
+        session.endpointAppeared(MIDIEndpointInfo(id: id, name: name, isSource: true))
+        sync()
+    }
+
+    /// Reports a CoreMIDI endpoint removal to the session (panicking the
+    /// grid when it was the last endpoint) and refreshes the published
+    /// mirrors.
+    func midiEndpointDisappeared(id: String) {
+        session.endpointDisappeared(id: id)
         sync()
     }
 
