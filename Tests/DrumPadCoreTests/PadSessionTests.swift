@@ -36,6 +36,21 @@ final class PadSessionTests: XCTestCase {
         return (session, clock)
     }
 
+    /// Asserts two strike outcomes are identical across every field — a
+    /// nil-vs-nil comparison is not equality, so nil outcomes fail.
+    private func assertOutcomesEqual(
+        _ actual: PadSessionOutcome?, _ expected: PadSessionOutcome?,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let a = try? XCTUnwrap(actual, "outcome should not be nil", file: file, line: line)
+        let e = try? XCTUnwrap(expected, "expected outcome should not be nil", file: file, line: line)
+        guard let a, let e else { return }
+        XCTAssertEqual(a.pad, e.pad, file: file, line: line)
+        XCTAssertEqual(a.gain, e.gain, file: file, line: line)
+        XCTAssertEqual(a.note, e.note, file: file, line: line)
+        XCTAssertEqual(a.voiceIsOverride, e.voiceIsOverride, file: file, line: line)
+    }
+
     // MARK: - Zero-config flow
 
     func testZeroConfigFlow() throws {
@@ -727,11 +742,7 @@ final class PadSessionTests: XCTestCase {
         // The discovery history survived: the strike still returns an
         // outcome identical to the never-disconnected session's.
         let outcome = reconnect.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
-        XCTAssertNotNil(outcome)
-        XCTAssertEqual(outcome?.pad, steadyOutcome?.pad)
-        XCTAssertEqual(outcome?.gain, steadyOutcome?.gain)
-        XCTAssertEqual(outcome?.note, steadyOutcome?.note)
-        XCTAssertEqual(outcome?.voiceIsOverride, steadyOutcome?.voiceIsOverride)
+        assertOutcomesEqual(outcome, steadyOutcome)
     }
 
     func testEndpointDisappearanceDropsItsCollectorFromSelection() throws {
@@ -1037,12 +1048,7 @@ final class PadSessionTests: XCTestCase {
             clock.time = 100.0 + Double(note) * 0.01
             let outcome = session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
             // Both should be non-nil (all notes are mapped).
-            XCTAssertNotNil(outcome)
-            XCTAssertNotNil(expected)
-            XCTAssertEqual(outcome?.pad, expected?.pad)
-            XCTAssertEqual(outcome?.gain, expected?.gain)
-            XCTAssertEqual(outcome?.note, expected?.note)
-            XCTAssertEqual(outcome?.voiceIsOverride, expected?.voiceIsOverride)
+            assertOutcomesEqual(outcome, expected)
         }
         // No pad holds an override.
         for pad in 0..<16 {
