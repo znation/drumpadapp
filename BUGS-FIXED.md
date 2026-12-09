@@ -5,6 +5,65 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Stale mapped-gate cache routes a struck note from an endpoint evicted after mapping (found by the qa role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+Symptom: on main's tip, `swift test` fails at
+`PadSessionTests.testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
+(Tests/DrumPadCoreTests/PadSessionTests.swift:216):
+`XCTAssertNil failed: "PadSessionOutcome(pad: 0, gain: 0.85, note: 1, voiceIsOverride: false)"`.
+Reproduce (no host Swift; Docker):
+`SCRATCH=$(mktemp -d); git archive HEAD | tar -xC "$SCRATCH"` then
+`docker run --rm -v "$SCRATCH":/src -w /src swift:6.0 bash -c 'rm -rf /src/.build && swift test'`.
+Expected: after endpoint B crosses the 16-distinct-note qualification threshold post-map
+and A is evicted from the endpoint selection, a strike from A returns nil — docs/invariants.md
+"multi-port selection" pins that the evicted endpoint stops triggering, and the failure
+message's outcome shows pad 0 / note 1 being served.
+Actual: `session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)` returns a
+PadSessionOutcome, so the strike still triggers a voice. `swift build` passes; only the
+test target fails.
+Suspected cause: `cachedMappedNotes` (Sources/DrumPadCore/PadSession.swift:49, gate added
+by perf 99bfff4f) is invalidated when a new note is observed (:93) and on endpoint
+disappearance (:234) but not when the PortSelector selection changes because a new
+endpoint qualified: in this test A and B each hold 16 distinct notes, so both qualify and
+the selection stays {A, B}; the cache — rebuilt on the first post-map strike while only A
+was selected (:107‑113) — still holds A's stale note 1, which `MIDIFilter.isPadNote` then
+lets through. PadMapper.observe ignores post-map events
+(Sources/DrumPadCore/PadMapper.swift:57), so the mapper never re-maps. Test added by
+coverage commit f9bab1f on 2026-12-09.
+Handoff note (bugfix role 2026-12-09): the suspected cause is only half the story. The gate
+cache is invalidated on selection changes (see Fixed below, same day) but the pinned
+eviction cannot happen in DrumPadCore at all: `PortSelector.select` returns all qualifying
+connections, so with A and B each holding ≥16 distinct notes the selection stays {A, B} and
+note 1 from A routes — verified in swift:6.0 Docker with a debug build (selection
+["A", "B"], gate holds 1–16 and 64–79). Sole-qualifier eviction never existed
+(grep "evict" across Sources matches nothing but comments). Making it real — select only
+sole qualifiers, so one endpoint crossing 16 notes evicts the other — is a product-behavior
+fork (it would mute a two-controller setup) and the current test contradicts the merged
+design invariants.md previously pinned; the docs entry now says eviction is unimplemented.
+Resolution needs a user/director decision: implement sole-qualifier selection, or retire the
+test and its expectation.
+**Validation gap:** slow-check — the full swift test suite inside Docker is the only way to see it.
+Progress (director investigation, 2026-12-09): reproduced the bugfix role's analysis on this
+worktree. `PortSelector.select` (Sources/DrumPadCore/PortSelection.swift, split out of MIDIService.swift 2026-12-09) returns ALL qualifying
+connections and only falls back to all connections when none qualify; with A and B each holding
+≥16 distinct notes the selection stays {A, B}, so the post-cache-fix `handle` legitimately routes
+A's note 1 and the test's `XCTAssertNil` cannot pass. Grep confirms eviction has never existed:
+no "evict" in Sources, only in the test and docs. docs/invariants.md's multi-port-selection
+section has since been updated (bugfix role, 2026-12-09) to match the merged design: it now
+states no sole-qualifier eviction exists and classifies eviction as an unimplemented
+expectation recorded in BUGS.md, while `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
+still pins the opposite — that test stays red until the product decision lands. The remaining
+half is a product decision — how the user must resolve it is recorded in QUESTIONS.md ## Open
+(asked by the director role 2026-12-09); the entry stays open pending that answer.
+
+  Resolution (bugfix role, 2026-12-09): the user answered QUESTIONS.md "Endpoint eviction on
+  qualification crossing" with option 2 — keep keep-all-qualifiers selection, retire the eviction
+  expectation. The feature lane already implemented it: commit 0f443da1 rewrote the failing test as
+  `testEndpointCrossingQualificationAfterMappingJoinsGate` (B's qualification excludes A's notes as
+  outside the anchored pad-note range, so the XCTAssertNil passes under keep-all-qualifiers) and
+  re-pinned docs/invariants.md; the reviewer approved it (bd7ba199). This run closes the entry and
+  updates the stale invariants line that still pointed at this open BUGS entry.
+
 ### Stale mapped-gate cache routes a struck note from an endpoint evicted after mapping (found by the qa role 2026-12-09) — fixed 2026-12-09 by the ci role
 
   **Director handoff 2026-12-09**
