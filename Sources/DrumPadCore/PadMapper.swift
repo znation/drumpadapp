@@ -5,9 +5,14 @@ import Foundation
 /// A MIDI note event, decoupled from CoreMIDI so the mapping logic is pure
 /// and unit-testable. Velocity 0 means "release" (SMC-PAD sends note-on
 /// velocity 0 for releases; one-shots must not retrigger).
-struct PadEvent {
-    let note: Int
-    let velocity: Int
+public struct PadEvent {
+    public let note: Int
+    public let velocity: Int
+
+    public init(note: Int, velocity: Int) {
+        self.note = note
+        self.velocity = velocity
+    }
 }
 
 /// Maps hardware pad note numbers to on-screen pad indices 0–15.

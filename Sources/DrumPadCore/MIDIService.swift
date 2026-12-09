@@ -5,10 +5,16 @@ import Foundation
 /// A value-type snapshot of one discovered MIDI endpoint. The CoreMIDI
 /// object id is rendered as a String so this type stays free of CoreMIDI
 /// and unit-testable on any machine.
-struct MIDIEndpointInfo {
-    let id: String
-    let name: String
-    let isSource: Bool
+public struct MIDIEndpointInfo {
+    public let id: String
+    public let name: String
+    public let isSource: Bool
+
+    public init(id: String, name: String, isSource: Bool) {
+        self.id = id
+        self.name = name
+        self.isSource = isSource
+    }
 }
 
 /// Note numbers observed from one endpoint, deduplicated and ascending.

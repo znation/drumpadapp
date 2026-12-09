@@ -299,3 +299,20 @@ commit when a merge changes a guarantee.
   `testRestoreSkipsOutOfRangePairsWithoutThrowing`,
   `testRestoreSkipsNegativeNoteAndPadPairsWithoutThrowing`, `testRestoredBindingsSurviveLaterAutoMap`
   (Tests/DrumPadCoreTests/PadMapperTests.swift).
+
+## AppState (app-target state bridge)
+
+- `AppState(sampleRate:kitAssignment:now:)` is a throwing MainActor bridge over
+  `PadSession`: construction surfaces the session's validation errors (invalid
+  kit, sample rate outside `VoicePool.minSampleRate`…`maxSampleRate`) instead
+  of trapping, and `DrumPadApp`'s `AppStateLaunch` factory renders a plain
+  text error view on failure. Pinned by `testInitThrowsOnOutOfRangeSampleRate`
+  (Tests/DrumPadAppTests/AppStateTests.swift).
+- `feed(note:velocity:)` registers the stand-in endpoint via
+  `endpointAppeared` before routing the event, so discovery feeds return nil
+  while a mapped strike returns the outcome; `tickFlashExpiry()` advances the
+  grid to the injected clock. The `@Published` mirrors (`isMapped`,
+  `flashingPads`, `connectionStatus`) refresh on both seams. Pinned by
+  `testFreshStateReportsDisconnectedAndNotMapped`,
+  `testDiscoveryFeedsReturnNilThenMapAndConnect`, and
+  `testStrikeFlashesFifthPadAndExpiryClearsIt` (AppStateTests.swift).

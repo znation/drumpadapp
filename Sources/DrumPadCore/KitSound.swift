@@ -16,7 +16,7 @@ struct SynthSpec {
 /// Each case's render function lives in `SynthKitDrums.swift` (drums) or
 /// `SynthKitFun.swift` (fun/melodic); both build on the shared primitives in
 /// `SynthPrimitives.swift`.
-enum KitSound: CaseIterable, Sendable {
+public enum KitSound: CaseIterable, Sendable {
     // Drums
     case kick, snare, closedHat, openHat, clap, tomLow, tomHigh, rim
     // Fun/melodic

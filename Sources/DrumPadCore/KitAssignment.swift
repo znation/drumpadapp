@@ -14,9 +14,9 @@ enum KitAssignmentError: Error {
 ///
 /// A valid assignment covers every pad exactly once. The default layout
 /// assigns `KitSound.allCases` in declaration order (pad 0 = kick … pad 15 = animalBlip).
-struct KitAssignment {
+public struct KitAssignment {
     /// The pad→sound mapping. Keys are 0–15; values are kit sounds.
-    let mapping: [Int: KitSound]
+    public let mapping: [Int: KitSound]
 
     /// The default 16-sound layout from PLAN.md §9.
     ///
@@ -27,7 +27,7 @@ struct KitAssignment {
     /// Built once, lazily, on first access (Swift's `static let` guarantee):
     /// repeated reads reuse the same assignment instead of rebuilding the
     /// 16-entry dictionary each time.
-    static let defaultKit: KitAssignment = {
+    public static let defaultKit: KitAssignment = {
         let cases = KitSound.allCases
         var mapping = [Int: KitSound]()
         for (index, sound) in cases.enumerated() {
@@ -39,7 +39,7 @@ struct KitAssignment {
     /// Creates a validated assignment from a pad→sound mapping.
     ///
     /// Returns `nil` when the mapping is invalid (missing pads, out-of-range keys).
-    init?(_ mapping: [Int: KitSound]) {
+    public init?(_ mapping: [Int: KitSound]) {
         // Check that every key is in 0–15.
         for key in mapping.keys {
             if !PadLayout.isValid(key) {

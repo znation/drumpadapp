@@ -4,16 +4,20 @@ import PackageDescription
 let package = Package(
     name: "DrumPadCore",
     platforms: [
-        // The app target (a later milestone) is iPadOS 17+; this pure-logic
-        // package declares the lowest supported floor so it also builds and
-        // tests on Linux CI and macOS toolchains.
-        .macOS(.v13)
+        // The DrumPadApp target is iPadOS 17+ (it also builds for macOS via
+        // SwiftUI); DrumPadCore itself stays pure logic so it also builds and
+        // tests at this floor on other toolchains.
+        .macOS(.v13),
+        .iOS(.v17)
     ],
     products: [
-        .library(name: "DrumPadCore", targets: ["DrumPadCore"])
+        .library(name: "DrumPadCore", targets: ["DrumPadCore"]),
+        .executable(name: "DrumPadApp", targets: ["DrumPadApp"])
     ],
     targets: [
         .target(name: "DrumPadCore"),
-        .testTarget(name: "DrumPadCoreTests", dependencies: ["DrumPadCore"])
+        .executableTarget(name: "DrumPadApp", dependencies: ["DrumPadCore"]),
+        .testTarget(name: "DrumPadCoreTests", dependencies: ["DrumPadCore"]),
+        .testTarget(name: "DrumPadAppTests", dependencies: ["DrumPadApp"])
     ]
 )

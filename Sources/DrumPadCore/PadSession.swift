@@ -14,11 +14,11 @@ enum PadSessionVolumeError: Error {
 
 /// The result of routing one event through the session: which pad flashed,
 /// at what gain, for which note, and whether the pad has a session override.
-struct PadSessionOutcome {
-    let pad: Int
-    let gain: Double
-    let note: Int
-    let voiceIsOverride: Bool
+public struct PadSessionOutcome {
+    public let pad: Int
+    public let gain: Double
+    public let note: Int
+    public let voiceIsOverride: Bool
 }
 
 // MARK: - PadSession
@@ -29,7 +29,7 @@ struct PadSessionOutcome {
 ///
 /// No AVFoundation, no CoreMIDI, no SwiftUI. The caller injects a clock
 /// closure so tests can control time.
-final class PadSession {
+public final class PadSession {
     private let store = EndpointNoteStore()
     private let tracker = ConnectionTracker()
     private let registry = EndpointRegistry()
@@ -44,7 +44,7 @@ final class PadSession {
     private(set) var masterVolume: Double = 1.0
 
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
-    var isMapped: Bool { mapper.isMapped }
+    public var isMapped: Bool { mapper.isMapped }
 
     /// Whether a recording is currently in progress (the recording session's
     /// state is `.recording`), for UI gating.
@@ -68,8 +68,8 @@ final class PadSession {
     /// (via `PadMapper.restore(from:)`), so a relaunch with persisted remap
     /// data reconstructs the remapped session. Malformed or out-of-range data
     /// is silently skipped (the mapper stays on its default auto-map).
-    init(sampleRate: Double, kitAssignment: [Int: KitSound], now: @escaping () -> Double,
-         savedBindings: Data? = nil) throws {
+    public init(sampleRate: Double, kitAssignment: [Int: KitSound], now: @escaping () -> Double,
+                savedBindings: Data? = nil) throws {
         // Validate the kit mapping first (out-of-range keys and missing pads)
         // so the session never exists with a partial or invalid kit; the
         // pool's own range guard is the second line of defense.
@@ -100,7 +100,7 @@ final class PadSession {
     ///    still accumulating) until `endpointAppeared` re-arms it, so a pad
     ///    the controller no longer plays never makes sound.
     /// 3. Triggers the voice pool and flashes the grid.
-    func handle(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
+    public func handle(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
         // Step 1: Record in store, re-select ports, feed mapper until mapped.
         let wasMapped = mapper.isMapped
         store.observe(event, from: endpoint)
@@ -146,7 +146,7 @@ final class PadSession {
     }
 
     /// Advances the grid's flash expiry to the given time.
-    func advance(now: Double) {
+    public func advance(now: Double) {
         grid.advance(to: now)
     }
 
@@ -180,10 +180,10 @@ final class PadSession {
 
     /// Returns the grid's current flashing pads (ascending). Exposed for
     /// testing and UI integration.
-    var flashingPads: [Int] { grid.allFlashing() }
+    public var flashingPads: [Int] { grid.allFlashing() }
 
     /// Whether the given pad is currently flashing. Exposed for testing.
-    func isFlashing(pad index: Int) -> Bool { grid.isFlashing(pad: index) }
+    public func isFlashing(pad index: Int) -> Bool { grid.isFlashing(pad: index) }
 
     // MARK: - Remap persistence
 
@@ -226,7 +226,7 @@ final class PadSession {
     /// status changed as a result (only the first endpoint flips
     /// disconnected → connected).
     @discardableResult
-    func endpointAppeared(_ info: MIDIEndpointInfo) -> Bool {
+    public func endpointAppeared(_ info: MIDIEndpointInfo) -> Bool {
         let changed = tracker.endpointAppeared(info)
         registry.endpointAppeared(info)
         // Re-arm triggering: a reappearance clears any dormant mark, so the
@@ -265,7 +265,7 @@ final class PadSession {
 
     /// The connection status for the status dot: `connected` while at least
     /// one endpoint is registered, `disconnected` when none are.
-    var connectionStatus: ConnectionStatus { tracker.status }
+    public var connectionStatus: ConnectionStatus { tracker.status }
 
     // MARK: - Record gesture release
 

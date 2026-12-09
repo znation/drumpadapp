@@ -1,7 +1,7 @@
 // ConnectionTracker.swift — Connection status derivation from endpoint events.
 
 /// Whether any MIDI endpoint is currently registered.
-enum ConnectionStatus: Equatable {
+public enum ConnectionStatus: Equatable {
     case disconnected
     case connected
 }
