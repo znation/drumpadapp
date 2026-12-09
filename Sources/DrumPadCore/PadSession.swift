@@ -27,9 +27,17 @@ final class PadSession {
     private let pool: VoicePool
     private let grid = GridSessionState()
     private let now: () -> Double
+    private let recording = RecordingSession()
 
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     var isMapped: Bool { mapper.isMapped }
+
+    /// Whether a recording is currently in progress (the recording session's
+    /// state is `.recording`), for UI gating.
+    var isRecording: Bool {
+        if case .recording = recording.state { return true }
+        return false
+    }
 
     /// Creates a PadSession with the given sample rate, kit assignment, and
     /// clock closure. Propagates VoicePool init errors (e.g. bad sample rate).
@@ -72,6 +80,14 @@ final class PadSession {
             return nil
         }
 
+        // Step 3b: While a pad is being recorded, strikes of that pad are the
+        // record gesture itself — suppress the outcome (so no flash and no
+        // voice) and return nil so the gesture does not double as a trigger.
+        if case .recording(pad: let recordingPad) = recording.state,
+           trigger.pad == recordingPad {
+            return nil
+        }
+
         // Step 4: Flash the pad and return outcome.
         let currentTime = now()
         grid.flash(pad: trigger.pad, at: currentTime)
@@ -87,6 +103,34 @@ final class PadSession {
     /// Advances the grid's flash expiry to the given time.
     func advance(now: Double) {
         grid.advance(to: now)
+    }
+
+    // MARK: - Record gesture
+
+    /// Starts (or manually stops) the record gesture on a pad, delegating to
+    /// the owned `RecordingSession`. Returns the gesture's action, or nil for
+    /// a pad index outside 0–15.
+    func record(pad index: Int, at time: Double) -> RecordAction? {
+        recording.padDown(pad: index, at: time)
+    }
+
+    /// Advances the record gesture's state machine to the given time
+    /// (arming the recording at the long-press threshold, or stopping it at
+    /// the auto-cap). Returns the transition's action, or nil for no change.
+    func recordTick(now: Double) -> RecordAction? {
+        recording.tick(now: now)
+    }
+
+    /// Commits the current recording as the pad's session override, validating
+    /// and normalizing the buffer through the pool's `setOverride`. The
+    /// recording ends (whether the commit succeeds or throws) and a successful
+    /// commit makes subsequent strikes of the pad report
+    /// `voiceIsOverride == true`.
+    ///
+    /// - Throws: `VoicePoolError` from the pool's validation (pad range, empty
+    ///   or too-long buffer).
+    func commitRecording(_ buffer: [Float], forPad pad: Int) throws {
+        try recording.commit(buffer, forPad: pad, to: pool)
     }
 
     /// Returns the grid's current flashing pads (ascending). Exposed for

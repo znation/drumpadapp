@@ -55,6 +55,17 @@ commit when a merge changes a guarantee.
   session override is set; `clearOverrides()` resets all.
   Pinned by: `testHasOverrideAccessor` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+## PadSession record integration
+
+- While `RecordingSession.state == .recording(pad:)`, strikes of the recording pad are
+  suppressed: `handle` returns nil (no flash, no voice outcome). Strikes of other pads route
+  normally. After `commitRecording`, the pad plays its override (`voiceIsOverride == true`);
+  after an auto-cap stop or a failed commit, the pad still plays its kit voice.
+  Pinned by: `testRecordGestureArmsAndSuppressesRecordingPadStrikes`,
+  `testCommitRecordingMakesPadPlayOverride`, `testAutoCapStopsRecordingAndPadPlaysKitVoice`,
+  `testCommitRecordingWithInvalidBufferThrowsAndKeepsKitVoice`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`

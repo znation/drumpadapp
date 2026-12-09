@@ -231,4 +231,133 @@ final class PadSessionTests: XCTestCase {
         pool.clearOverrides()
         XCTAssertFalse(pool.hasOverride(pad: 3))
     }
+
+    // MARK: - Record-gesture integration
+
+    /// Caller-controlled clock: the session reads `time` through the closure.
+    private final class Clock {
+        var time: Double = 0
+    }
+
+    /// Builds a mapped session with a caller-controlled clock. Notes 1–16
+    /// auto-map ascending to pads 0–15.
+    private func makeMappedSession() throws -> (PadSession, Clock) {
+        let clock = Clock()
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { clock.time }
+        )
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+        return (session, clock)
+    }
+
+    func testRecordGestureArmsAndSuppressesRecordingPadStrikes() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Long-press pad 3: pending.
+        let press = session.record(pad: 3, at: 0)
+        XCTAssertEqual(press, .pendingLongPress(pad: 3))
+        XCTAssertFalse(session.isRecording)
+
+        // Before the threshold, tick does nothing.
+        XCTAssertNil(session.recordTick(now: 0.5))
+        XCTAssertFalse(session.isRecording)
+
+        // Past the threshold, recording arms.
+        let started = session.recordTick(now: 0.7)
+        XCTAssertEqual(started, .recordingStarted(pad: 3))
+        XCTAssertTrue(session.isRecording)
+
+        // Strikes of pad 3 (note 4) while recording are suppressed.
+        clock.time = 1.0
+        let strike = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNil(strike)
+        XCTAssertFalse(session.isFlashing(pad: 3))
+
+        // Strikes of another pad (note 5 → pad 4) still route.
+        let other = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(other)
+        XCTAssertEqual(other?.pad, 4)
+    }
+
+    func testCommitRecordingMakesPadPlayOverride() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Arm recording on pad 3.
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: 0.7)
+        XCTAssertTrue(session.isRecording)
+
+        // Commit a valid buffer.
+        let buffer: [Float] = [0.5, -0.25, 0.125]
+        try session.commitRecording(buffer, forPad: 3)
+        XCTAssertFalse(session.isRecording)
+
+        // Next strike of pad 3 plays the override.
+        clock.time = 2.0
+        let outcome = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertTrue(outcome!.voiceIsOverride)
+
+        // Another pad still plays its kit voice.
+        let other = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(other)
+        XCTAssertEqual(other?.pad, 4)
+        XCTAssertFalse(other!.voiceIsOverride)
+    }
+
+    func testAutoCapStopsRecordingAndPadPlaysKitVoice() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Arm recording on pad 3 (press at 0, tick at 0.6 arms it).
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: 0.6)
+        XCTAssertTrue(session.isRecording)
+
+        // Tick at exactly 8 s of recording (8.6 total — same values as
+        // RecordingSessionTests.testAutoCapStopsRecording to avoid the
+        // 0.7+8.0−0.7 floating-point gap).
+        let stopped = session.recordTick(now: 8.6)
+        XCTAssertEqual(stopped, .stopped(pad: 3, reason: .autoCap))
+        XCTAssertFalse(session.isRecording)
+
+        // The pad plays its kit voice — no override was committed.
+        clock.time = 9.0
+        let outcome = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertFalse(outcome!.voiceIsOverride)
+    }
+
+    func testCommitRecordingWithInvalidBufferThrowsAndKeepsKitVoice() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Arm recording on pad 3.
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: 0.7)
+        XCTAssertTrue(session.isRecording)
+
+        // An empty buffer is rejected by the pool.
+        XCTAssertThrowsError(try session.commitRecording([], forPad: 3)) { error in
+            guard case VoicePoolError.emptyBuffer = error else {
+                XCTFail("Expected emptyBuffer, got \(error)")
+                return
+            }
+        }
+
+        // The recording ended even though the commit threw.
+        XCTAssertFalse(session.isRecording)
+
+        // The pad still plays its kit voice.
+        clock.time = 2.0
+        let outcome = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertFalse(outcome!.voiceIsOverride)
+    }
 }
