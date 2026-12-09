@@ -111,4 +111,14 @@ final class PortSelectionTests: XCTestCase {
         XCTAssertTrue(MIDIFilter.isPadNote(
             PadEvent(note: 5, velocity: 1), mappedNotes: [5]))
     }
+
+    func testIsPadNoteRejectsNotesOutsideMIDIRange() {
+        // Even if a malformed note outside 0–127 somehow reached the
+        // mapped-note set, it must never trigger: no hardware pad could
+        // have sent it.
+        XCTAssertFalse(MIDIFilter.isPadNote(
+            PadEvent(note: 128, velocity: 100), mappedNotes: [128]))
+        XCTAssertFalse(MIDIFilter.isPadNote(
+            PadEvent(note: -1, velocity: 100), mappedNotes: [-1]))
+    }
 }

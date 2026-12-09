@@ -8,7 +8,8 @@ import Foundation
 /// note it sees, with no cap — qualification at 16 notes is `PortSelector`'s
 /// rule, not the collector's. Velocity-0 events are releases and are ignored:
 /// they are not strikes, so they never occupy a distinct-note slot, whatever
-/// their number happens to be.
+/// their number happens to be. Notes outside the MIDI note range 0–127 are
+/// rejected at the boundary (see `observe`).
 final class NoteCollector {
     /// The latest endpoint info seen for this collector's id. Settable by
     /// `EndpointNoteStore` to refresh in place on reappearance; read via
@@ -34,12 +35,15 @@ final class NoteCollector {
     /// as a strike), so a release that leaked in here would occupy a
     /// distinct-note slot despite no such strike ever arriving — and a stream
     /// of garbage/CC releases could push discovery across the 16-note
-    /// qualification without any real strike.
+    /// qualification without any real strike. Notes outside the MIDI note
+    /// range 0–127 are likewise ignored: no hardware pad could send them,
+    /// they can never become a mapping, and recording them would only inflate
+    /// the distinct-note count that qualifies an endpoint for port selection.
     ///
     /// - Parameter event: The event. Events with `velocity <= 0` are releases
-    ///   and are ignored.
+    ///   and are ignored, as are notes outside the MIDI note range 0–127.
     func observe(_ event: PadEvent) {
-        guard event.velocity > 0 else { return }
+        guard event.velocity > 0, (0...127).contains(event.note) else { return }
         notes.insert(event.note)
     }
 

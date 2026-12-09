@@ -100,6 +100,15 @@ commit when a merge changes a guarantee.
   all, so the collector-level guard cannot bind it; the mapper's own
   velocity-0 guard (`testReleaseEventsDoNotCountTowardAutoMap`) is the backstop.
 
+- Notes outside the MIDI note range 0–127 are rejected at the core's event boundary:
+  `NoteCollector.observe` never records them (they can never become a mapping, and
+  recording them would only inflate the distinct-note count that qualifies an endpoint
+  for port selection), and `MIDIFilter.isPadNote` never lets them trigger even if one
+  somehow reached a mapped-note set.
+  Pinned by: `collectorIgnoresNotesOutsideMIDIRange`
+  (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift) and
+  `testIsPadNoteRejectsNotesOutsideMIDIRange` (Tests/DrumPadCoreTests/PortSelectionTests.swift).
+
 - Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.
   In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.
   Each post-map strike gates against the freshly computed selection's note set (no cached

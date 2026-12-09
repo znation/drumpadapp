@@ -50,6 +50,22 @@ private func observeNotesDescending(
     #expect(collector.connection().notes == [20])
 }
 
+@Test func collectorIgnoresNotesOutsideMIDIRange() {
+    // A malformed or non-MIDI event (note outside 0–127) must never enter
+    // the collector: it can never become a pad mapping, so recording it
+    // would only inflate PortSelector's distinct-note count and could
+    // qualify a junk endpoint for selection.
+    let collector = NoteCollector(endpoint: infoA)
+    collector.observe(noteEvent(128))
+    collector.observe(noteEvent(200))
+    collector.observe(noteEvent(-1))
+    #expect(collector.connection().notes == [])
+    collector.observe(noteEvent(0, velocity: 100)) // note 0 IS in range: recorded
+    #expect(collector.connection().notes == [0])
+    collector.observe(noteEvent(127))
+    #expect(collector.connection().notes == [0, 127])
+}
+
 @Test func collectorIsUnboundedBeyondPadCount() {
     let collector = NoteCollector(endpoint: infoA)
     // Arrives high-to-low so the ascending-output contract is also covered.
