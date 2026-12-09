@@ -8,7 +8,32 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
-_None yet._
+- Stale mapped-gate cache routes a struck note from an endpoint evicted after mapping
+  (found by the qa role 2026-12-09)
+  Symptom: on main's tip, `swift test` fails at
+  `PadSessionTests.testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift:216):
+  `XCTAssertNil failed: "PadSessionOutcome(pad: 0, gain: 0.85, note: 1, voiceIsOverride: false)"`.
+  Reproduce (no host Swift; Docker):
+  `SCRATCH=$(mktemp -d); git archive HEAD | tar -xC "$SCRATCH"` then
+  `docker run --rm -v "$SCRATCH":/src -w /src swift:6.0 bash -c 'rm -rf /src/.build && swift test'`.
+  Expected: after endpoint B crosses the 16-distinct-note qualification threshold post-map
+  and A is evicted from the endpoint selection, a strike from A returns nil — docs/invariants.md
+  "multi-port selection" pins that the evicted endpoint stops triggering, and the failure
+  message's outcome shows pad 0 / note 1 being served.
+  Actual: `session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)` returns a
+  PadSessionOutcome, so the strike still triggers a voice. `swift build` passes; only the
+  test target fails.
+  Suspected cause: `cachedMappedNotes` (Sources/DrumPadCore/PadSession.swift:49, gate added
+  by perf 99bfff4f) is invalidated when a new note is observed (:93) and on endpoint
+  disappearance (:234) but not when the PortSelector selection changes because a new
+  endpoint qualified: in this test A and B each hold 16 distinct notes, so both qualify and
+  the selection stays {A, B}; the cache — rebuilt on the first post-map strike while only A
+  was selected (:107‑113) — still holds A's stale note 1, which `MIDIFilter.isPadNote` then
+  lets through. PadMapper.observe ignores post-map events
+  (Sources/DrumPadCore/PadMapper.swift:57), so the mapper never re-maps. Test added by
+  coverage commit f9bab1f on 2026-12-09.
+  **Validation gap:** slow-check — the full swift test suite inside Docker is the only way to see it.
 
 ## Verified
 
