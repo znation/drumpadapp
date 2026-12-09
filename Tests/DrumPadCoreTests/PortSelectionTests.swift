@@ -140,9 +140,9 @@ final class PortSelectionTests: XCTestCase {
     }
 
     func testScatteredAnchorThatDoesNotFillRangeFallsBackToAll() {
-        // A's 16 distinct notes are 1...8 plus 100...107: it anchors the
-        // range at 1 (1...16) but holds only 8 distinct notes inside it, so
-        // nothing qualifies and the merged fallback returns all connections.
+        // A's 16 distinct notes are 1...8 plus 100...107: no run of 16
+        // consecutive notes exists, so no range is derived and the merged
+        // fallback returns all connections.
         let all = PortSelector.select(from: [
             connection(id: "A", notes: Array(1...8) + Array(100...107)),
         ])
