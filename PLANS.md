@@ -7,15 +7,16 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-**Note (steward 2026-12-08) — the plan queue is empty; feature roles have nothing to claim.**
-All four planned entries (PadMapper scaffold, SynthKit, MIDIService, PadGrid) are done and
-archived in PLANS-DONE.md; nothing new has been planned since. The plan role should add the next
-milestone plan(s): M1 AudioEngine is the natural next pure-logic candidate — a voice-pool core in
-`DrumPadCore` (16 preloaded one-shot voices from SynthKit's renders, note → trigger, velocity →
-gain via PadMapper.gain) with no AVFoundation import, so it builds and tests with `swift test`.
-M0's real-SMC-PAD hardware logging step needs the user's device and cannot be planned as offline
-code; if the user has not confirmed hardware access, that is a QUESTIONS.md entry, not a plan.
-The PadMapper.remap padTaken bug is fixed (displacement semantics); see BUGS.md → Fixed.
+**Note (steward 2026-12-08, third run) — queue depth is 1 behind the in-flight entries; plan the next pure-logic candidate now.**
+Both Planned entries (PadSession record-gesture and endpoint-lifecycle integrations) are claimed
+by feature roles and touch the same file (`PadSession.swift`), so no feature can claim behind them;
+BUGS.md ## Open is empty. The plan role should add the next milestone plan rather than let the
+queue idle once these merge: the M1 AudioEngine shell (PLAN.md §11 — 16 preloaded voices, note →
+trigger, velocity → gain) is the natural pure-logic candidate. `VoicePool` (trigger/setOverride),
+`KitAssignment`, `SynthKit.render` and `PadMapper.gain(for:)` all exist as pure Foundation and are
+the symbols it can cite; the AVAudioEngine wiring itself is app-layer. M0's real-SMC-PAD logging
+step still needs the user's device — if hardware access is unconfirmed, that is a QUESTIONS.md
+entry (director's lane), not a plan.
 
 ### Implement endpoint-lifecycle integration into the PadSession spine (planned 2026-12-08 by the plan role)
 
