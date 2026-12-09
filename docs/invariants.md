@@ -135,6 +135,20 @@ commit when a merge changes a guarantee.
   afterwards. Pinned by: `testReleaseCancelsPendingCandidateAndStopsRecording`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+## PadSession remap persistence
+
+- `remap(note:toPad:)` delegates to `PadMapper.remap`, propagating `RemapError` unchanged.
+  `savedBindings()` returns the exact JSON bytes of the manual bindings for UserDefaults storage.
+  `restoreSavedBindings(from:)` delegates to `PadMapper.restore(from:)`, returning false on
+  malformed data. Pinned by: `testRemapRoutesStruckNoteToNewPad`,
+  `testRemapRejectionsDoNotChangeBindings`, `testSavedBindingsRoundTripsEmptyWhenNeverRemapped`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- A fresh session built with `savedBindings: Data` routes strikes according to the persisted
+  bindings after auto-map completes. Garbage data behaves like `nil` (no remap applied).
+  Pinned by: `testRelaunchRestoresRemapFromSavedBindings`,
+  `testGarbageSavedBindingsBehavesLikeNil` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`

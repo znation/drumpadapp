@@ -60,9 +60,18 @@ final class PadSession {
 
     /// Creates a PadSession with the given sample rate, kit assignment, and
     /// clock closure. Propagates VoicePool init errors (e.g. bad sample rate).
-    init(sampleRate: Double, kitAssignment: [Int: KitSound], now: @escaping () -> Double) throws {
+    ///
+    /// When `savedBindings` is non-nil the mapper restores from those bytes
+    /// (via `PadMapper.restore(from:)`), so a relaunch with persisted remap
+    /// data reconstructs the remapped session. Malformed or out-of-range data
+    /// is silently skipped (the mapper stays on its default auto-map).
+    init(sampleRate: Double, kitAssignment: [Int: KitSound], now: @escaping () -> Double,
+         savedBindings: Data? = nil) throws {
         self.pool = try VoicePool(sampleRate: sampleRate, kitAssignment: kitAssignment)
         self.mapper = PadMapper()
+        if let savedBindings {
+            _ = mapper.restore(from: savedBindings)
+        }
         self.now = now
     }
 
@@ -170,6 +179,30 @@ final class PadSession {
 
     /// Whether the given pad is currently flashing. Exposed for testing.
     func isFlashing(pad index: Int) -> Bool { grid.isFlashing(pad: index) }
+
+    // MARK: - Remap persistence
+
+    /// Manually remaps a note to a pad, delegating to `mapper.remap(note:toPad:)`.
+    /// Throws `PadMapper.RemapError` when the note is outside 0–127 or the pad
+    /// outside 0–15.
+    func remap(note: Int, toPad pad: Int) throws {
+        try mapper.remap(note: note, toPad: pad)
+    }
+
+    /// Returns the current manual bindings as JSON-encoded `Data` — the exact
+    /// bytes a grown-up gesture should write to `UserDefaults`. Auto-mapped
+    /// bindings are excluded (they re-derive from the note stream).
+    func savedBindings() throws -> Data {
+        try RemapPersistence.encode(bindings: mapper.bindings())
+    }
+
+    /// Re-applies persisted bindings from JSON `Data`. Returns false — leaving
+    /// the mapper untouched — when the data is malformed or holds out-of-range
+    /// bindings.
+    @discardableResult
+    func restoreSavedBindings(from data: Data) -> Bool {
+        mapper.restore(from: data)
+    }
 
     // MARK: - Endpoint lifecycle
 

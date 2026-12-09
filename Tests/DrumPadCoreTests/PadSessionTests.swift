@@ -395,6 +395,107 @@ final class PadSessionTests: XCTestCase {
         XCTAssertFalse(recorded!.voiceIsOverride)
     }
 
+    // MARK: - Remap persistence
+
+    func testRemapRoutesStruckNoteToNewPad() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Remap note 50 to pad 3.
+        try session.remap(note: 50, toPad: 3)
+
+        // Strike note 50. The store.observe call inside handle records note 50
+        // into the endpoint's note set before the filter check, so the first
+        // strike passes the filter and triggers.
+        clock.time = 1.0
+        let outcome = session.handle(PadEvent(note: 50, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertEqual(outcome?.note, 50)
+    }
+
+    func testRemapRejectionsDoNotChangeBindings() throws {
+        let (session, _) = try makeMappedSession()
+
+        // Successful remap: note 50 → pad 3.
+        try session.remap(note: 50, toPad: 3)
+
+        // Rejections.
+        XCTAssertThrowsError(try session.remap(note: 200, toPad: 3)) { error in
+            guard case PadMapper.RemapError.noteOutOfRange(200) = error else {
+                return XCTFail("Expected noteOutOfRange(200), got \(error)")
+            }
+        }
+        XCTAssertThrowsError(try session.remap(note: 50, toPad: 16)) { error in
+            guard case PadMapper.RemapError.padOutOfRange(16) = error else {
+                return XCTFail("Expected padOutOfRange(16), got \(error)")
+            }
+        }
+
+        // Bindings still hold the successful remap.
+        let data = try session.savedBindings()
+        let decoded = try RemapPersistence.decodeBindingData(data)
+        XCTAssertEqual(decoded[50], 3)
+    }
+
+    func testSavedBindingsRoundTripsEmptyWhenNeverRemapped() throws {
+        let (session, _) = try makeMappedSession()
+
+        let data = try session.savedBindings()
+        let decoded = try RemapPersistence.decodeBindingData(data)
+        XCTAssertTrue(decoded.isEmpty)
+    }
+
+    func testRelaunchRestoresRemapFromSavedBindings() throws {
+        let (session, _) = try makeMappedSession()
+
+        // Remap note 50 → pad 3 and save.
+        try session.remap(note: 50, toPad: 3)
+        let saved = try session.savedBindings()
+
+        // Fresh session with saved bindings.
+        let clock = Clock()
+        let restored = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { clock.time },
+            savedBindings: saved
+        )
+
+        // Feed notes 1–16 to trigger auto-map, then strike note 50.
+        for note in 1...16 {
+            restored.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(restored.isMapped)
+
+        // First strike of note 50 records it in the store and triggers.
+        clock.time = 1.0
+        let outcome = restored.handle(PadEvent(note: 50, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+    }
+
+    func testGarbageSavedBindingsBehavesLikeNil() throws {
+        let clock = Clock()
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { clock.time },
+            savedBindings: Data("garbage".utf8)
+        )
+
+        // Feed 16 notes for auto-map.
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // Strike note 5 (5th ascending → pad 4). No remap applied.
+        clock.time = 1.0
+        let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 4)
+    }
+
     // MARK: - Endpoint lifecycle
 
     func testConnectionStatusFlipsOnEndpointLifecycle() throws {
