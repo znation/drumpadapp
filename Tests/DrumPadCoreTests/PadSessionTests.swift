@@ -790,7 +790,7 @@ final class PadSessionTests: XCTestCase {
         // only and B's stale note can no longer route.
         XCTAssertTrue(session.endpointDisappeared(id: bInfo.id))
         clock.time = 2.0
-        // A's own strikes still route: eviction dropped only B's collector.
+        // A's own strikes still route: B's collector only went dormant.
         let aOutcome = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
         XCTAssertNotNil(aOutcome)
         XCTAssertEqual(aOutcome?.pad, 5)

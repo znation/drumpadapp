@@ -276,9 +276,10 @@ commit when a merge changes a guarantee.
   `testDiscoveryHistorySurvivesTransientDisconnect`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
-- A vanished endpoint stops participating: `endpointDisappeared(id:)` drops
-  the endpoint's collector from the note store, so its notes leave the port
-  selection and repeated disconnect/reconnect cycles do not grow the store;
+- A vanished endpoint stops participating: `endpointDisappeared(id:)` marks
+  the endpoint's collector dormant — kept in the note store, so its notes
+  leave the port selection and repeated disconnect/reconnect cycles do not
+  grow the store;
   the mapper's auto-map is untouched, so the endpoint's own reappearance and
   strikes resume normally. Pinned by:
   `testEndpointDisappearanceDropsItsCollectorFromSelection`,
