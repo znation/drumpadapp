@@ -1,0 +1,122 @@
+import Foundation
+
+// MARK: - PadVoice
+
+/// One pad's current sound: the pad index and the mono buffer to play.
+struct PadVoice {
+    let pad: Int
+    let buffer: [Float]
+}
+
+// MARK: - Trigger
+
+/// The pool's output decision: which pad to play and at what gain.
+struct Trigger {
+    let pad: Int
+    let gain: Double
+}
+
+// MARK: - VoicePoolError
+
+enum VoicePoolError: Error, Equatable {
+    case padOutOfRange(Int)
+    case emptyBuffer
+    case bufferTooLong(samples: Int, cap: Int)
+}
+
+// MARK: - VoicePool
+
+/// A 16-pad voice pool that preloads kit sounds and resolves events to triggers.
+///
+/// Initialized with a sample rate and a kit assignment (pad index → KitSound).
+/// Preloads all assigned voices at init by calling `SynthKit.render` once per sound.
+/// Supports session-only per-pad sound overrides (memory-only; a fresh pool never
+/// sees them).
+final class VoicePool {
+    /// Maximum override buffer length: 8 seconds at the pool's sample rate.
+    static let maxDurationSeconds: Double = 8.0
+
+    let sampleRate: Double
+    private let kitAssignment: [Int: KitSound]
+
+    /// Preloaded kit-default buffers, keyed by pad index.
+    private var kitBuffers: [Int: [Float]] = [:]
+
+    /// Session-only overrides, keyed by pad index.
+    private var overrides: [Int: [Float]] = [:]
+
+    /// The maximum buffer length in samples (8 s at the pool's sample rate).
+    private let bufferCap: Int
+
+    /// Creates a voice pool at the given sample rate with the given kit assignment.
+    ///
+    /// - Parameters:
+    ///   - sampleRate: The sample rate in Hz (e.g. 48000).
+    ///   - kitAssignment: A dictionary mapping pad indices (0–15) to KitSound values.
+    ///     Pads not present in the dictionary have no kit default.
+    init(sampleRate: Double, kitAssignment: [Int: KitSound]) {
+        self.sampleRate = sampleRate
+        self.kitAssignment = kitAssignment
+        self.bufferCap = Int(Self.maxDurationSeconds * sampleRate)
+
+        // Preload all assigned voices.
+        for (pad, sound) in kitAssignment {
+            guard (0..<16).contains(pad) else { continue }
+            kitBuffers[pad] = SynthKit.render(sound, sampleRate: sampleRate)
+        }
+    }
+
+    /// Returns the pad's current voice: its session override if one is set,
+    /// else the kit default. Returns `nil` for an index outside 0–15 or a pad
+    /// with no kit assignment and no override.
+    func voice(forPad index: Int) -> PadVoice? {
+        guard (0..<16).contains(index) else { return nil }
+        let buffer = overrides[index] ?? kitBuffers[index]
+        guard let buffer = buffer else { return nil }
+        return PadVoice(pad: index, buffer: buffer)
+    }
+
+    /// Replaces the pad's sound for the session. The buffer is peak-normalized
+    /// to 1.0. Throws `VoicePoolError` for an out-of-range pad, an empty buffer,
+    /// or a buffer longer than 8 seconds at the pool's sample rate.
+    ///
+    /// The override is memory-only: a fresh `VoicePool` never sees it.
+    func setOverride(_ buffer: [Float], forPad index: Int) throws {
+        guard (0..<16).contains(index) else {
+            throw VoicePoolError.padOutOfRange(index)
+        }
+        guard !buffer.isEmpty else {
+            throw VoicePoolError.emptyBuffer
+        }
+        guard buffer.count <= bufferCap else {
+            throw VoicePoolError.bufferTooLong(samples: buffer.count, cap: bufferCap)
+        }
+
+        // Peak-normalize: find the maximum absolute sample, then scale.
+        let peak = buffer.map { abs($0) }.max() ?? 0.0
+        guard peak > 0 else {
+            // All zeros: store as-is (already normalized to 0, which is ≤ 1.0).
+            overrides[index] = buffer
+            return
+        }
+
+        let scale = Float(1.0 / Double(peak))
+        let normalized = buffer.map { $0 * scale }
+        overrides[index] = normalized
+    }
+
+    /// Restores every pad to its kit default (models relaunch).
+    func clearOverrides() {
+        overrides.removeAll()
+    }
+
+    /// Resolves a `PadEvent` to a `Trigger` using the given mapper.
+    ///
+    /// Returns `nil` when the mapper returns no pad (unmapped note or velocity-0
+    /// release); otherwise returns `Trigger(pad: <pad>, gain: mapper.gain(for: event.velocity))`.
+    func trigger(_ event: PadEvent, using mapper: PadMapper) -> Trigger? {
+        guard let pad = mapper.note(event) else { return nil }
+        let gain = mapper.gain(for: event.velocity)
+        return Trigger(pad: pad, gain: gain)
+    }
+}

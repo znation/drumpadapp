@@ -1,0 +1,255 @@
+import XCTest
+@testable import DrumPadCore
+
+final class VoicePoolTests: XCTestCase {
+    /// Creates a kit assignment mapping pads 0–15 to distinct KitSound values.
+    private func makeFullKitAssignment() -> [Int: KitSound] {
+        let sounds = KitSound.allCases
+        var assignment: [Int: KitSound] = [:]
+        for (pad, sound) in sounds.enumerated() {
+            assignment[pad] = sound
+        }
+        return assignment
+    }
+
+    func testPreloadMatchesSynthKitRender() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        for pad in 0..<16 {
+            guard let sound = assignment[pad] else {
+                XCTFail("Pad \(pad) should have a kit assignment")
+                continue
+            }
+            let expected = SynthKit.render(sound, sampleRate: 48000.0)
+            let voice = pool.voice(forPad: pad)
+            XCTAssertNotNil(voice, "Pad \(pad) should have a voice")
+            XCTAssertEqual(voice?.buffer, expected,
+                           "Pad \(pad) buffer should match SynthKit.render exactly")
+        }
+    }
+
+    func testVoiceForOutOfRangePadReturnsNil() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        XCTAssertNil(pool.voice(forPad: -1), "Pad -1 should return nil")
+        XCTAssertNil(pool.voice(forPad: 16), "Pad 16 should return nil")
+        XCTAssertNil(pool.voice(forPad: 100), "Pad 100 should return nil")
+    }
+
+    func testVoiceForUnassignedPadReturnsNil() {
+        // Only assign pads 0–7, leaving 8–15 unassigned.
+        let sounds = KitSound.allCases.prefix(8)
+        var assignment: [Int: KitSound] = [:]
+        for (pad, sound) in sounds.enumerated() {
+            assignment[pad] = sound
+        }
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        XCTAssertNotNil(pool.voice(forPad: 0))
+        XCTAssertNotNil(pool.voice(forPad: 7))
+        XCTAssertNil(pool.voice(forPad: 8), "Pad 8 should return nil (unassigned)")
+        XCTAssertNil(pool.voice(forPad: 15), "Pad 15 should return nil (unassigned)")
+    }
+
+    func testSetOverrideReplacesKitDefault() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        let kitDefault = pool.voice(forPad: 3)?.buffer
+        XCTAssertNotNil(kitDefault)
+
+        // Create a simple override buffer (100 samples of 0.5).
+        let overrideBuffer = [Float](repeating: 0.5, count: 100)
+        try? pool.setOverride(overrideBuffer, forPad: 3)
+
+        let overridden = pool.voice(forPad: 3)
+        XCTAssertNotNil(overridden)
+        // After peak-normalization, 0.5 becomes 1.0.
+        XCTAssertEqual(overridden?.buffer, [Float](repeating: 1.0, count: 100))
+
+        // Other pads still return their kit defaults.
+        let pad0 = pool.voice(forPad: 0)
+        let expectedPad0 = SynthKit.render(assignment[0]!, sampleRate: 48000.0)
+        XCTAssertEqual(pad0?.buffer, expectedPad0)
+    }
+
+    func testClearOverridesRestoresKitDefaults() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        let kitDefault = pool.voice(forPad: 3)?.buffer
+        XCTAssertNotNil(kitDefault)
+
+        let overrideBuffer = [Float](repeating: 0.3, count: 50)
+        try? pool.setOverride(overrideBuffer, forPad: 3)
+
+        let overridden = pool.voice(forPad: 3)
+        XCTAssertNotEqual(overridden?.buffer, kitDefault)
+
+        pool.clearOverrides()
+
+        let restored = pool.voice(forPad: 3)
+        XCTAssertEqual(restored?.buffer, kitDefault,
+                       "After clearOverrides, pad 3 should return its kit default")
+    }
+
+    func testSetOverrideThrowsPadOutOfRange() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        let buffer = [Float](repeating: 0.5, count: 100)
+        XCTAssertThrowsError(try pool.setOverride(buffer, forPad: 16)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .padOutOfRange(16))
+        }
+        XCTAssertThrowsError(try pool.setOverride(buffer, forPad: -1)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .padOutOfRange(-1))
+        }
+    }
+
+    func testSetOverrideThrowsEmptyBuffer() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        XCTAssertThrowsError(try pool.setOverride([], forPad: 0)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .emptyBuffer)
+        }
+    }
+
+    func testSetOverrideThrowsBufferTooLong() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // 8 seconds + 1 sample at 48000 Hz = 384001 samples.
+        let cap = Int(8.0 * 48000.0) // 384000
+        let tooLong = [Float](repeating: 0.5, count: cap + 1)
+
+        XCTAssertThrowsError(try pool.setOverride(tooLong, forPad: 0)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .bufferTooLong(samples: cap + 1, cap: cap))
+        }
+    }
+
+    func testSetOverrideAcceptsExactlyEightSeconds() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Exactly 8 seconds at 48000 Hz = 384000 samples.
+        let cap = Int(8.0 * 48000.0)
+        let exact = [Float](repeating: 0.5, count: cap)
+
+        XCTAssertNoThrow(try pool.setOverride(exact, forPad: 0))
+    }
+
+    func testSetOverridePeakNormalizes() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Buffer with peak 0.25.
+        let buffer: [Float] = [0.1, 0.25, -0.2, 0.05]
+        try? pool.setOverride(buffer, forPad: 0)
+
+        let voice = pool.voice(forPad: 0)
+        XCTAssertNotNil(voice)
+        guard let normalized = voice?.buffer else { return }
+
+        // Peak should be 1.0 (or within 1e-6).
+        let peak = normalized.map { abs($0) }.max() ?? 0.0
+        XCTAssertEqual(peak, 1.0, accuracy: 1e-6,
+                       "Peak-normalized buffer should have max absolute sample 1.0")
+
+        // No sample should exceed 1.0 in absolute value.
+        for sample in normalized {
+            XCTAssertLessThanOrEqual(abs(sample), 1.0 + 1e-6,
+                                     "No sample should exceed 1.0 in absolute value")
+        }
+    }
+
+    func testTriggerWithAutoMappedNotes() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Auto-map notes 1–16.
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+
+        // Note 7 at velocity 127 should trigger pad 6 with gain 1.0.
+        let event = PadEvent(note: 7, velocity: 127)
+        let trigger = pool.trigger(event, using: mapper)
+        XCTAssertNotNil(trigger)
+        XCTAssertEqual(trigger?.pad, 6)
+        XCTAssertEqual(trigger?.gain, 1.0, accuracy: 1e-6)
+    }
+
+    func testTriggerWithMidVelocity() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+
+        // Note 7 at velocity 64 should trigger pad 6 with gain in (0.3, 1.0).
+        let event = PadEvent(note: 7, velocity: 64)
+        let trigger = pool.trigger(event, using: mapper)
+        XCTAssertNotNil(trigger)
+        XCTAssertEqual(trigger?.pad, 6)
+        XCTAssertGreaterThan(trigger!.gain, 0.3)
+        XCTAssertLessThan(trigger!.gain, 1.0)
+    }
+
+    func testTriggerWithVelocityZeroReturnsNil() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+
+        // Velocity 0 is a release; trigger should return nil.
+        let event = PadEvent(note: 7, velocity: 0)
+        let trigger = pool.trigger(event, using: mapper)
+        XCTAssertNil(trigger)
+    }
+
+    func testTriggerWithUnmappedNoteReturnsNil() {
+        let assignment = makeFullKitAssignment()
+        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Only map notes 1–16.
+        let mapper = PadMapper()
+        for n in 1...16 {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+
+        // Note 100 is unmapped.
+        let event = PadEvent(note: 100, velocity: 127)
+        let trigger = pool.trigger(event, using: mapper)
+        XCTAssertNil(trigger)
+    }
+
+    func testOverridesAreSessionOnly() {
+        let assignment = makeFullKitAssignment()
+        let pool1 = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool2 = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Set an override on pool1.
+        let overrideBuffer = [Float](repeating: 0.7, count: 100)
+        try? pool1.setOverride(overrideBuffer, forPad: 5)
+
+        // Pool1's pad 5 should have the override.
+        let pool1Voice = pool1.voice(forPad: 5)
+        XCTAssertNotNil(pool1Voice)
+        XCTAssertEqual(pool1Voice?.buffer, [Float](repeating: 1.0, count: 100))
+
+        // Pool2's pad 5 should still have its kit default.
+        let pool2Voice = pool2.voice(forPad: 5)
+        let expectedKitDefault = SynthKit.render(assignment[5]!, sampleRate: 48000.0)
+        XCTAssertEqual(pool2Voice?.buffer, expectedKitDefault,
+                       "Pool2 should not see pool1's override")
+    }
+}
