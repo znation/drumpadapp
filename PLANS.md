@@ -60,6 +60,79 @@ later SwiftUI milestone renders `status` as the dot; nothing here touches UI or 
 - After disconnect, `endpointAppeared(infoA)` again returns `true` and status returns to
   `.connected` (reconnect works).
 
+### Implement RecordingSession pure-logic record-gesture state machine (planned 2026-12-08 by the plan role)
+
+**Goal.** The pure-logic core of M4 (PLAN.md §8 "Recording"): a state machine that turns pad
+press/release events into the record lifecycle — long-press (~0.6 s) arms recording (red pulse),
+long-press again or the 8 s auto-cap stops it — and commits the captured buffer as a session
+override. No AVFoundation: the captured samples arrive as a `[Float]` buffer and the commit
+delegates to the existing `VoicePool.setOverride` (`Sources/DrumPadCore/VoicePool.swift`), which
+already enforces pad range, empty-buffer and 8 s-cap validation and peak normalization. Grep
+confirms no `RecordingSession`/`longPress`/`armed` symbol exists in Sources, Tests, PLANS.md,
+PLANS-DONE.md, or BUGS.md, and no planned or done entry covers the gesture state machine
+(PLANS-DONE.md mentions M4 only in passing). So it builds and tests with `swift test`.
+
+**Approach.**
+- Add `Sources/DrumPadCore/RecordingSession.swift`:
+  - `enum RecordState: Equatable` — `idle`, `recording(pad: Int)`. (§8's "recording arms (red
+    pulse)" is the recording state itself; the UI renders it as the red pulse.)
+  - `final class RecordingSession` — pure time-in logic: the caller supplies elapsed seconds,
+    the class owns no timers.
+    - `private(set) var state: RecordState` — starts `.idle`.
+    - `func padDown(pad: Int, at time: Double) -> RecordAction?` — a press during `idle` starts a
+      candidate long-press (remembering the pad and the press time) and returns
+      `.pendingLongPress(pad:)`; a press during `recording` stops it (the "long-press again" stop
+      gesture of §8 — any press stops, which is the child-proof reading of "no mode toggle to
+      forget") and returns `.stopped(pad:, reason: .manual)`. One recording at a time: a press on
+      any pad while recording stops the current one rather than starting a new candidate.
+    - `func padUp(at time: Double) -> RecordAction?` — a release before the 0.6 s
+      long-press threshold cancels the candidate and returns `.cancelled` (a short tap must never
+      start recording — the child-proofing of §8); with no candidate, no-op (`nil`).
+    - `func tick(now: Double) -> RecordAction?` — called with the current elapsed time; returns
+      `.recordingStarted(pad:)` once the candidate long-press has been held for `longPressThreshold`
+      (0.6 s from the press time) and state becomes `.recording(pad)`; once recording, returns
+      `.stopped(pad:, reason: .autoCap)` and state returns to `.idle` when the recording reaches
+      `autoCapSeconds` (8 s) past its start; otherwise `nil`.
+    - `func commit(_ buffer: [Float], forPad pad: Int, to pool: VoicePool) throws` — ends the
+      current recording (state back to `.idle`) and calls `pool.setOverride(buffer, forPad: pad)`,
+      propagating its `VoicePoolError` (pad range, empty buffer, 8 s cap). The recording ends even
+      when the commit throws.
+    - `enum RecordAction: Equatable` — `pendingLongPress(pad: Int)`, `recordingStarted(pad: Int)`,
+      `cancelled`, `stopped(pad: Int, reason: StopReason)`; `enum StopReason: Equatable` —
+      `manual`, `autoCap`.
+  - Constants `longPressThreshold: Double = 0.6` and `autoCapSeconds: Double = 8.0` as static
+    lets on `RecordingSession`, matching PLAN.md §8.
+- Add `Tests/DrumPadCoreTests/RecordingSessionTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/RecordingSession.swift` (new),
+`Tests/DrumPadCoreTests/RecordingSessionTests.swift` (new).
+
+**Approach notes.** The session holds no `VoicePool` of its own — `commit` receives the pool as a
+parameter so validation and normalization stay in `VoicePool.setOverride` (one home for the 8 s
+contract). Timing is injected via `at:`/`now:` arguments so tests are deterministic with no
+sleeps. The later AVFoundation milestone drives these same transitions from `UILongPressGesture`
+and an `AVAudioEngine` input tap; nothing here touches UI or hardware.
+
+**Acceptance criteria.**
+- A fresh `RecordingSession` has `state == .idle`.
+- `padDown(pad: 3, at: 0)` returns `.pendingLongPress(pad: 3)`; `padUp(at: 0.3)` returns
+  `.cancelled` and `state` stays `.idle` (a short tap never starts recording); `padUp` with no
+  candidate returns `nil`.
+- `padDown(pad: 3, at: 0)` then `tick(now: 0.59)` returns `nil` and `state` stays `.idle`;
+  `tick(now: 0.6)` returns `.recordingStarted(pad: 3)` and `state` becomes `.recording(pad: 3)`;
+  further ticks before the cap return `nil`.
+- Recording started at 0: `tick(now: 7.9)` returns `nil`; `tick(now: 8.0)` returns
+  `.stopped(pad: 3, reason: .autoCap)` and `state` returns to `.idle`.
+- While `recording(pad: 3)`, `padDown(pad: 7, at: t)` returns `.stopped(pad: 3, reason: .manual)`
+  and `state` returns to `.idle` (a press on any pad stops the current recording; it does not
+  start a new candidate).
+- `padDown(pad: 5, at: 0)` then `tick(now: 0.6)` records pad 5 (a candidate on a different pad
+  after a cancelled candidate starts cleanly).
+- `commit(buffer, forPad: 3, to: pool)` while recording pad 3, on a pool whose pad 3 has a kit
+  default: `state` is `.idle` afterward and `pool.voice(forPad: 3)` returns the normalized
+  buffer; `commit([], forPad: 3, to: pool)` throws `VoicePoolError.emptyBuffer` and still leaves
+  `state` `.idle` (the recording ends even when the commit throws).
+
 ## Done
 
 ### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
