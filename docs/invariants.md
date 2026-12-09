@@ -176,7 +176,8 @@ commit when a merge changes a guarantee.
   `savedBindings()` returns the exact JSON bytes of the manual bindings for UserDefaults storage.
   `restoreSavedBindings(from:)` delegates to `PadMapper.restore(from:)`, returning false on
   malformed data. Pinned by: `testRemapRoutesStruckNoteToNewPad`,
-  `testRemapRejectionsDoNotChangeBindings`, `testSavedBindingsRoundTripsEmptyWhenNeverRemapped`
+  `testRemapRejectionsDoNotChangeBindings`, `testSavedBindingsRoundTripsEmptyWhenNeverRemapped`,
+  `testRestoreSavedBindingsAppliesPersistedBindingsAndRejectsGarbage`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - A fresh session built with `savedBindings: Data` routes strikes according to the persisted

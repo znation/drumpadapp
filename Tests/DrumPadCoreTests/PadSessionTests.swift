@@ -628,6 +628,32 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(outcome?.pad, 4)
     }
 
+    func testRestoreSavedBindingsAppliesPersistedBindingsAndRejectsGarbage() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Garbage data: restoreSavedBindings returns false and changes nothing.
+        XCTAssertFalse(session.restoreSavedBindings(from: Data("garbage".utf8)))
+        clock.time = 1.0
+        // Note 5 was auto-mapped (5th ascending note → pad 4); a failed restore
+        // leaves the routing exactly as auto-map produced it.
+        let before = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(before)
+        XCTAssertEqual(before?.pad, 4)
+
+        // Well-formed persisted bindings (note 50 → pad 3), built by hand so the
+        // expected value does not come from the code under test.
+        let good = try JSONEncoder().encode([50: 3])
+        XCTAssertTrue(session.restoreSavedBindings(from: good))
+        let decoded = try RemapPersistence.decodeBindingData(try session.savedBindings())
+        XCTAssertEqual(decoded[50], 3)
+
+        // The restored binding routes a strike of note 50 to pad 3.
+        clock.time = 2.0
+        let outcome = session.handle(PadEvent(note: 50, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+    }
+
     // MARK: - Endpoint lifecycle
 
     func testConnectionStatusFlipsOnEndpointLifecycle() throws {
