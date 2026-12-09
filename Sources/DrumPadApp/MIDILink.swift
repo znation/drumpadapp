@@ -11,7 +11,8 @@ import Foundation
 
 /// Identity of one connected MIDI source, handed to CoreMIDI as the
 /// connection refCon so the read callback can tell sources apart.
-/// internal (not private) so tests can construct one for `deliver`.
+/// internal (not private): `deliver` is internal for MIDILinkTests, so its
+/// `identity` parameter type must be internal too. Tests pass `nil`.
 final class SourceIdentity {
     let id: String
     let name: String
