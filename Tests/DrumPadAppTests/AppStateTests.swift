@@ -182,4 +182,59 @@ final class AppStateTests: XCTestCase {
                        bytes: noteOnBytes([1]))
         XCTAssertEqual(state.connectionStatus, .connected)
     }
+
+    // MARK: - Master volume (plan part 4/5)
+
+    func testMasterVolumeStartsAtDefault() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertEqual(state.masterVolume, 1.0)
+        discover(with: state)
+        // The mirror survives mapping and every sync() refresh.
+        XCTAssertEqual(state.masterVolume, 1.0)
+    }
+
+    func testSetMasterVolumeHalvesStrikeGainExactly() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        discover(with: state)
+
+        // Baseline: velocity 127 triggers gain 1.0 (0.3 + 0.7·126/126),
+        // master volume 1.0, so the outcome gain is 1.0.
+        let baseline = state.feed(note: 5, velocity: 127)
+        XCTAssertEqual(baseline?.gain ?? 0, 1.0, accuracy: 1e-9)
+
+        state.setMasterVolume(0.5)
+        XCTAssertEqual(state.masterVolume, 0.5)
+        // Same strike at half volume: gain is exactly half (1.0 → 0.5),
+        // and the audio seam receives the same scaled gain.
+        let halved = state.feed(note: 5, velocity: 127)
+        XCTAssertEqual(halved?.gain ?? 0, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(audio.calls.last?.gain ?? 0, 0.5, accuracy: 1e-9)
+    }
+
+    func testSetMasterVolumeClampsOutOfRangeWithoutThrowing() throws {
+        let state = try makeState(clock: Clock())
+        discover(with: state)
+        state.setMasterVolume(1.5)
+        XCTAssertEqual(state.masterVolume, 1.0)
+        state.setMasterVolume(-1)
+        XCTAssertEqual(state.masterVolume, 0.0)
+        // NaN clamps to 0.0 rather than trapping the core setter.
+        state.setMasterVolume(.nan)
+        XCTAssertEqual(state.masterVolume, 0.0)
+    }
+
+    func testVolumeZeroStillFlashesPadsAndPlaysSilence() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        discover(with: state)
+        state.setMasterVolume(0)
+        // Core semantics at volume 0: the strike still flashes its pad and
+        // returns an outcome whose gain is 0.0; playback is silent.
+        let outcome = state.feed(note: 5, velocity: 127)
+        XCTAssertEqual(outcome?.gain ?? 0, 0.0)
+        XCTAssertTrue(state.flashingPads.contains(4))
+        XCTAssertEqual(audio.calls.count, 1)
+        XCTAssertEqual(audio.calls.first?.gain ?? 0, 0.0)
+    }
 }

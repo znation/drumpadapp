@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published private(set) var isMapped: Bool
     @Published private(set) var flashingPads: [Int]
     @Published private(set) var connectionStatus: ConnectionStatus
+    @Published private(set) var masterVolume: Double
 
     private let session: PadSession
     private let now: () -> Double
@@ -42,6 +43,7 @@ final class AppState: ObservableObject {
         isMapped = session.isMapped
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
+        masterVolume = session.masterVolume
     }
 
     /// Builds the launch-time `AppState` with real audio: preloads every
@@ -125,9 +127,26 @@ final class AppState: ObservableObject {
         sync()
     }
 
+    /// Sets the session's master volume from the UI: clamps the value into
+    /// `0.0...1.0` (NaN to 0.0) so the throwing core setter can never reject
+    /// it, forwards, and refreshes the published mirrors.
+    func setMasterVolume(_ value: Double) {
+        let clamped: Double
+        if value.isNaN {
+            clamped = 0.0
+        } else {
+            clamped = min(max(value, 0.0), 1.0)
+        }
+        // Safe: `clamped` is within the core setter's accepted range by
+        // construction, so the throw path is unreachable.
+        try! session.setMasterVolume(clamped)
+        sync()
+    }
+
     private func sync() {
         isMapped = session.isMapped
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
+        masterVolume = session.masterVolume
     }
 }

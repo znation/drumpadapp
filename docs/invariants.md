@@ -361,6 +361,17 @@ commit when a merge changes a guarantee.
   `testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus`,
   `testMidiDataRegistersEndpointSoStatusFlipsToConnected`, and
   `testMidiDataPlaysMappedStrikesThroughAudio` (AppStateTests.swift).
+- `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
+  (now `public private(set)`), refreshed by `init` and every `sync()`;
+  `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`
+  (NaN to 0.0) before forwarding to the throwing core setter, so the UI can
+  never hand the session a rejected value. `RootView` shows the volume slider
+  only after a long-press on the status text — the grown-ups gate — and pads
+  carry their reading-order number (1–16, top-left first) as an overlay.
+  Pinned by `testMasterVolumeStartsAtDefault`,
+  `testSetMasterVolumeHalvesStrikeGainExactly`,
+  `testSetMasterVolumeClampsOutOfRangeWithoutThrowing`, and
+  `testVolumeZeroStillFlashesPadsAndPlaysSilence` (AppStateTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)
 

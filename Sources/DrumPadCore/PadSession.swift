@@ -40,8 +40,10 @@ public final class PadSession {
     private let grid = GridSessionState()
     private let now: () -> Double
     private let recording = RecordingSession()
-    /// Session-level volume multiplier applied to every strike's outcome gain.
-    private(set) var masterVolume: Double = 1.0
+    /// Session-level volume multiplier applied to every strike's outcome
+    /// gain. Public so the app target can mirror it; set only through
+    /// `setMasterVolume(_:)`.
+    public private(set) var masterVolume: Double = 1.0
 
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     public var isMapped: Bool { mapper.isMapped }
@@ -303,7 +305,7 @@ public final class PadSession {
     ///
     /// - Throws: `PadSessionVolumeError.outOfRange` when `value` is not within
     ///   `0.0...1.0` (NaN is out of range by this rule).
-    func setMasterVolume(_ value: Double) throws {
+    public func setMasterVolume(_ value: Double) throws {
         guard (0.0...1.0).contains(value) else {
             throw PadSessionVolumeError.outOfRange(value)
         }

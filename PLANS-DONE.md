@@ -5,6 +5,70 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Grid polish and a grown-ups-only master volume in the app UI (planned 2026-12-09 by the plan role — part 4/5 of the app-target series) — done 2026-12-09 by the feature role
+
+**Note (steward 2026-12-09):** this entry sat under `## Done` but was never implemented — the
+plan-role commit that added it (3166ef5) appended it after the pad-range plan had already moved
+to Done, and no feature commit or `DrumPadApp` code carries it (no master-volume or grown-ups
+surface exists in `Sources/DrumPadApp`). Refiled here at the back of the queue; the plan role
+should treat it as open work, and part 5/5 (recording/mic capture, referenced by part 3/5) is
+still unplanned.
+
+**Goal.** PLAN.md §10: "top bar with kit name, master volume, and a ⚙️ grown-ups sheet";
+the brief: "Everything configurable lives behind a grown-ups gesture; a child mashing pads
+cannot break or permanently change anything" and "4×4 grid … in the hardware's reading order
+(top-left = first)". The core multiplier already exists and is tested (`PadSession.masterVolume`,
+`setMasterVolume(_:)` throwing `PadSessionVolumeError.outOfRange`, gain multiplied once at the
+outcome — done 2026-12-09, "Add master-volume surface to PadSession" in PLANS-DONE.md, which
+defined the slider UI as app-layer work left for this entry). `RootView` shows a bare grid with
+no pad identity, and both symbols are internal to DrumPadCore (lesson L2 pattern), so this entry
+adds: numbered pads in reading order, and a master-volume slider reachable only through a
+long-press (grown-ups) gesture on the status text.
+
+**Approach.** Three files, no new dependencies:
+
+1. `Sources/DrumPadCore/PadSession.swift` — visibility only: make `masterVolume` a
+   `public private(set)` property and `setMasterVolume(_:)` `public` (same forwarder pattern as
+   `voiceBuffer(forPad:)` in part 3/5). No behavior change; existing PadSessionTests are the
+   behavior pin.
+2. `Sources/DrumPadApp/AppState.swift` — add `@Published private(set) var masterVolume: Double`
+   mirrored from the session in `init` and `sync()`, plus
+   `func setMasterVolume(_ value: Double)` that clamps to `0.0...1.0` (so the throwing core
+   setter can never reject the UI's value) and forwards, then `sync()`s.
+3. `Sources/DrumPadApp/RootView.swift` — label each pad with its reading-order number
+   (index + 1, 1–16, top-left first) as overlay text on the pad shape; add a slider
+   (`0.0...1.0`) bound to `appState.masterVolume` via `appState.setMasterVolume`, hidden by
+   default and toggled by `.onLongPressGesture` on the status text. Update the file's header
+   comment, which currently says siblings own master volume.
+
+No AVFoundation, no CoreMIDI: builds with `swift build`.
+
+**Files touched.** `Sources/DrumPadCore/PadSession.swift`, `Sources/DrumPadApp/AppState.swift`,
+`Sources/DrumPadApp/RootView.swift`, `Tests/DrumPadAppTests/AppStateTests.swift`,
+`docs/invariants.md` (new bullets under the existing "AppState (app-target state bridge)"
+section).
+
+**Acceptance criteria.**
+
+1. Volume surface (new tests in `AppStateTests`): after feeding 16 distinct notes so the session
+   maps, `appState.masterVolume` starts at `1.0`; after `setMasterVolume(0.5)`, a strike of a
+   mapped note returns an outcome whose gain is exactly half the gain the same strike returned
+   at default volume (velocity 127: 1.0 → 0.5); `setMasterVolume(1.5)` and `setMasterVolume(-1)
+   ` clamp to `1.0` and `0.0` respectively and never throw; the flashing pad list is unchanged
+   at volume 0 (existing core semantics). `sync()` refresh means the published mirror matches
+   `session.masterVolume` after each call.
+2. Pad identity (verifiable by reading `RootView`): the grid renders 16 pads labeled `1`…`16`
+   row-major with `1` at top-left, matching the hardware reading order; existing flash
+   highlighting is untouched.
+3. Grown-ups gate (verifiable by reading `RootView`): the volume slider is not in the default
+   view; a long-press on the status text reveals it, and dragging it within `0...1` updates
+   `appState.masterVolume` through `setMasterVolume`. A child tapping pads cannot reach it
+   (no tap gesture reveals it).
+4. Layering: no new imports anywhere (`grep -rn "import" Sources/DrumPadApp` unchanged set:
+   SwiftUI, Foundation, DrumPadCore); `PadSession.swift` changes are visibility modifiers only.
+5. `swift build` and `swift test` pass with the new tests included; the existing
+   master-volume PadSessionTests pass unchanged.
+
 ### Wire live MIDI input into the app: CoreMIDI connection, pure byte-stream parsing, and the connection dot + "How to connect" help (planned 2026-12-09 by the plan role — part 2/5 of the app-target series) — done 2026-12-09 by the feature role
 
 **Goal.** PLAN.md R2/M0: the app connects to the SMC-PAD over Bluetooth MIDI
