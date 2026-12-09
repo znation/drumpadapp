@@ -8,6 +8,25 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
+- Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
+  Cluster (top warning of the window, 4×): "main's tip <sha> fails the diff rules: md-only BUGS.md edit
+  moves …" — 3× on merged 8ac01ab1, 1× on merged 9497b431.
+  Symptom: the gate marks main's tip as failing the diff rules whenever an md-only commit moves a BUGS.md
+  entry between sections or into BUGS-FIXED.md — the exact settlement flow BUGS.md's own header
+  prescribes ("Move fixed bugs to Fixed … tumwater then archives them in BUGS-FIXED.md"). Verified
+  against the tree: `git show 8ac01ab1` removes only the e86e302b entry from ## Open (BUGS.md −4) and
+  archives it to BUGS-FIXED.md (+8); `git show 9497b431` moves the isLive entry under ## Fixed with its
+  stamp and Fix paragraph (BUGS.md only, +14/−6). Neither touches code.
+  Wrong response: the verdict latched — the same 8ac01ab1 tip failure re-warned 3× across checks until a
+  later merge replaced the tip, while the digest shows no run errors, no merge failures, and no ci run to
+  repair anything. Nothing in this repo can clear the flag because nothing in the repo is wrong, so each
+  md-only settlement degrades the merge-gate signal with a false failure on main's tip.
+  Reproduce: run the gate's diff-rule check against 8ac01ab1 or 9497b431 and observe the "md-only … edit
+  moves …" failure; compare with `git show` of each (pure entry moves, no content lost).
+  Suspected cause: the diff rule treats any text move in an md-only edit as a violation and does not
+  whitelist the sanctioned backlog-settlement pattern (Open→Fixed move, BUGS-FIXED.md archive), and the
+  tip-failure verdict re-fires on every check until the tip changes.
+
 ## Verified
 
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
