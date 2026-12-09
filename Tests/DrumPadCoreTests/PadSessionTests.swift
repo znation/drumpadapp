@@ -568,6 +568,77 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, steadyOutcome?.voiceIsOverride)
     }
 
+    // MARK: - Disconnect panic
+
+    func testDisconnectPanicsGridImmediately() throws {
+        let (session, clock) = try makeMappedSession()
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        XCTAssertFalse(session.endpointAppeared(endpointB))
+
+        // Strike notes 1 and 4 → pads 0 and 3 flash.
+        clock.time = 1.0
+        _ = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        _ = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertEqual(session.flashingPads, [0, 3])
+
+        // Removing the non-last endpoint keeps the session connected and the
+        // flashes untouched; the panic fires only on the flip to disconnected.
+        XCTAssertFalse(session.endpointDisappeared(id: endpoint.id))
+        XCTAssertEqual(session.connectionStatus, .connected)
+        XCTAssertEqual(session.flashingPads, [0, 3])
+
+        // Disappearing the last endpoint flips to disconnected and panics the
+        // grid at once — no `advance(to:)` needed, even though the flash
+        // expiry (1.2) still lies in the future.
+        XCTAssertTrue(session.endpointDisappeared(id: endpointB.id))
+        XCTAssertEqual(session.connectionStatus, .disconnected)
+        XCTAssertEqual(session.flashingPads, [])
+        XCTAssertFalse(session.isFlashing(pad: 0))
+        XCTAssertFalse(session.isFlashing(pad: 3))
+    }
+
+    func testReconnectDoesNotReFlashAfterPanic() throws {
+        let (session, clock) = try makeMappedSession()
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+
+        clock.time = 1.0
+        _ = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        _ = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertTrue(session.endpointDisappeared(id: endpoint.id))
+        XCTAssertEqual(session.flashingPads, [])
+
+        // A new endpoint appears: status flips to connected, but the grid
+        // stays empty — no re-flash on reconnect.
+        let newEndpoint = MIDIEndpointInfo(id: "C", name: "ThirdCtrl", isSource: true)
+        XCTAssertTrue(session.endpointAppeared(newEndpoint))
+        XCTAssertEqual(session.connectionStatus, .connected)
+        XCTAssertEqual(session.flashingPads, [])
+
+        // The next struck mapped note flashes only its own pad.
+        clock.time = 2.0
+        let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: newEndpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 4)
+        XCTAssertEqual(session.flashingPads, [4])
+    }
+
+    func testNonLastEndpointDisappearanceDoesNotPanic() throws {
+        let (session, clock) = try makeMappedSession()
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        XCTAssertFalse(session.endpointAppeared(endpointB))
+
+        clock.time = 1.0
+        _ = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        _ = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertEqual(session.flashingPads, [0, 3])
+
+        // Disappearing the first of two endpoints does not disconnect, and
+        // the flashes survive.
+        XCTAssertFalse(session.endpointDisappeared(id: endpoint.id))
+        XCTAssertEqual(session.connectionStatus, .connected)
+        XCTAssertEqual(session.flashingPads, [0, 3])
+    }
+
     // MARK: - Record gesture release
 
     func testReleaseCancelsPendingCandidateAndStopsRecording() throws {

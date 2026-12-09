@@ -27,6 +27,15 @@ final class GridSessionState {
         flashExpiry.removeValue(forKey: index)
     }
 
+    /// Unflashes every pad and drops every expiry record (the panic surface:
+    /// a controller disconnect clears the grid at once). A no-op when no pad
+    /// is flashing.
+    func unflashAll() {
+        for pad in allFlashing() {
+            unflash(pad: pad)
+        }
+    }
+
     /// Returns the indices of flashing pads whose expiry is `<= now`, ascending.
     /// Pure query: does not mutate state.
     func expiredPads(now: Double) -> [Int] {

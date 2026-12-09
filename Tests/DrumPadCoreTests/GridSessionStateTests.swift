@@ -118,4 +118,28 @@ final class GridSessionStateTests: XCTestCase {
         state.advance(to: 7.0)
         XCTAssertEqual(state.allFlashing(), [15])
     }
+
+    // MARK: - GridSessionState unflashAll (disconnect panic)
+
+    func testUnflashAllEmptiesGridAndDropsExpiries() {
+        let state = GridSessionState()
+        state.flash(pad: 3, at: 1.0)
+        state.flash(pad: 8, at: 1.0)
+        XCTAssertEqual(state.allFlashing(), [3, 8])
+
+        state.unflashAll()
+        XCTAssertEqual(state.allFlashing(), [])
+        XCTAssertFalse(state.isFlashing(pad: 3))
+        XCTAssertFalse(state.isFlashing(pad: 8))
+
+        // Expiry records were dropped: a far-future advance is a no-op and
+        // cannot re-flash or resurrect anything.
+        state.advance(to: 1_000)
+        XCTAssertEqual(state.allFlashing(), [])
+        XCTAssertEqual(state.expiredPads(now: 1_000), [])
+
+        // A no-op when already empty.
+        state.unflashAll()
+        XCTAssertEqual(state.allFlashing(), [])
+    }
 }

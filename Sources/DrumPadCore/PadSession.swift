@@ -222,8 +222,11 @@ final class PadSession {
     ///
     /// The internal note store keeps its discovery history — `NoteCollector`
     /// has no removal path — so a transient disconnect does not lose the
-    /// mapping, and `flashingPads` is untouched (flash expiry is time-driven,
-    /// not endpoint-driven).
+    /// mapping. When the flip to disconnected happens (the last registered
+    /// endpoint disappears), the grid panics: every flash is cleared at once
+    /// via `GridSessionState.unflashAll()`, so no pad keeps flashing after
+    /// the controller is gone. A reconnect does not re-flash; the empty grid
+    /// stays quiet until new strikes.
     @discardableResult
     func endpointDisappeared(id: String) -> Bool {
         // Reappearance can refresh a collector's endpoint info, which may
@@ -231,6 +234,9 @@ final class PadSession {
         cachedMappedNotes = nil
         let changed = tracker.endpointDisappeared(id: id)
         registry.endpointDisappeared(id: id)
+        if changed {
+            grid.unflashAll()
+        }
         return changed
     }
 

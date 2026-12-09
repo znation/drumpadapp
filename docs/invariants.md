@@ -122,6 +122,16 @@ commit when a merge changes a guarantee.
   and a following strike still routes normally. Pinned by:
   `testUnknownEndpointDisappearanceIsNoOp` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- The flip to disconnected panics the grid: when the last registered endpoint
+  disappears, `endpointDisappeared(id:)` returns `true` and every flash is
+  cleared at once (`flashingPads` empty, expiries dropped) without waiting for
+  `advance(to:)`. Removing a non-last endpoint leaves the flashes untouched,
+  and a reconnect does not re-flash — the next strike flashes only its own pad.
+  Pinned by: `testDisconnectPanicsGridImmediately`,
+  `testNonLastEndpointDisappearanceDoesNotPanic`,
+  `testReconnectDoesNotReFlashAfterPanic`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 - Discovery history survives a transient disconnect: after an endpoint
   disappears and re-appears, strikes of previously discovered notes still return
   outcomes whose pad/gain/note/`voiceIsOverride` match the same strike on a
