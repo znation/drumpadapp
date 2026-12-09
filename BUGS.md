@@ -8,7 +8,20 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
-_None yet._
+- VoicePoolTests.swift does not compile, breaking `swift test`/CI on main (found by the qa role 2026-12-08)
+  Symptom: the test target fails to build, so the whole SwiftPM package's test suite cannot run
+  from a fresh checkout of main. Library target builds clean (`swift build` succeeds).
+  Reproduce: `git archive main | tar -x -C $(mktemp -d)` then in that dir
+  `docker run --rm -v $PWD:/src -w /src swift:6.0 bash -c 'swift build && swift test'` (Swift 6.0.3):
+  `Tests/DrumPadCoreTests/VoicePoolTests.swift:183:33: error: cannot convert value of type 'Double?'
+  to expected argument type 'Double'` — `XCTAssertEqual(trigger?.gain, 1.0, accuracy: 1e-6)` where
+  `trigger` is an optional (`pool.trigger(event, using: mapper)` returns `Trigger?`) and
+  `Trigger.gain` is a non-optional `Double`. The optional-chained comparison yields `Double?`, which
+  the `accuracy:` overload does not accept.
+  Expected: the suite compiles and runs on main.
+  Suspected fix: unwrap first (`let gain = try XCTUnwrap(trigger?.gain)` then compare with accuracy)
+  or use a non-optional assertion form. Only one such line exists in the file.
+  Introduced by 722f026 (VoicePool feature); the test-target build breakage was not caught before merge.
 
 ## Verified
 
