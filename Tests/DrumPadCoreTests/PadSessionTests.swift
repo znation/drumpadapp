@@ -200,14 +200,22 @@ final class PadSessionTests: XCTestCase {
 
         // B accumulates 16 distinct notes post-map (64...79), crossing the
         // qualification threshold. With B selected alone, B's note 64 is the
-        // 17th ascending mapped note → pad 16, out of the 16-pad range, so
-        // pool.trigger returns nil for it — B produces no outcome.
+        // 17th ascending mapped note, but the auto-map bound only notes
+        // 1–16, so note 64 has no pad and pool.trigger returns nil for it —
+        // B produces no outcome.
         for note in 64...79 {
             session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
         }
         let bStrike = session.handle(PadEvent(note: 64, velocity: 100), from: endpointB)
         XCTAssertNil(bStrike)
         XCTAssertTrue(session.isMapped)
+
+        // The join is exercised with a positive case: B's note 70 is in the
+        // auto-mapped set (bound to pad 5), so with B selected alone it still
+        // triggers through the freshly rebuilt gate set.
+        let mappedBStrike = session.handle(PadEvent(note: 70, velocity: 100), from: endpointB)
+        XCTAssertNotNil(mappedBStrike)
+        XCTAssertEqual(mappedBStrike?.pad, 5)
 
         // A no longer qualifies, so A is evicted from the selection: an A
         // strike must not trigger — the gate reflects the current selection.
