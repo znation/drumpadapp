@@ -228,9 +228,11 @@ final class PadSession {
     /// endpoint registry. Returns whether the connection status changed as a
     /// result (only the last endpoint flips connected → disconnected).
     ///
-    /// The internal note store keeps its discovery history — `NoteCollector`
-    /// has no removal path — so a transient disconnect does not lose the
-    /// mapping. When the flip to disconnected happens (the last registered
+    /// The disappeared endpoint's collector is dropped from the note store,
+    /// so its notes stop feeding port selection and repeated disconnect/reconnect
+    /// cycles cannot grow the store without bound; the mapping itself
+    /// (`PadMapper`) is untouched, so a reconnect does not lose the auto-map.
+    /// When the flip to disconnected happens (the last registered
     /// endpoint disappears), the grid panics: every flash is cleared at once
     /// via `GridSessionState.unflashAll()`, so no pad keeps flashing after
     /// the controller is gone. A reconnect does not re-flash; the empty grid
@@ -239,6 +241,10 @@ final class PadSession {
     func endpointDisappeared(id: String) -> Bool {
         let changed = tracker.endpointDisappeared(id: id)
         registry.endpointDisappeared(id: id)
+        // Drop the vanished endpoint's collector: its notes must not keep
+        // participating in port selection, and the store must not grow with
+        // every reconnect of a cycling endpoint.
+        store.remove(id: id)
         if changed {
             grid.unflashAll()
         }

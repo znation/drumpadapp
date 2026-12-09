@@ -95,6 +95,41 @@ private func observeNotesDescending(
     #expect(connections[1].notes == [9])
 }
 
+@Test func removeDropsCollectorSoItsNotesLeaveSelection() {
+    let store = EndpointNoteStore()
+    for note in 0..<16 {
+        store.observe(noteEvent(note), from: infoA)
+    }
+    store.observe(noteEvent(50), from: infoB)
+    store.remove(id: "A")
+    // A's collector is gone: only B remains in the selection, and A's
+    // notes no longer keep the non-qualifying B out of the merge fallback.
+    #expect(store.connections().map(\.endpoint.id) == ["B"])
+    #expect(store.connections()[0].notes == [50])
+    #expect(PortSelector.select(from: store.connections()).map(\.endpoint.id) == ["B"])
+}
+
+@Test func removeOfUnknownIdIsNoOp() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.remove(id: "never-seen")
+    #expect(store.connections().map(\.endpoint.id) == ["A"])
+    #expect(store.collectorCount == 1)
+}
+
+@Test func repeatedRemoveAfterReappearanceKeepsCollectorCountBounded() {
+    let store = EndpointNoteStore()
+    // A cycling endpoint: observe, disappear, re-observe — many times.
+    // Without removal the collectors array would grow one entry per cycle.
+    for cycle in 0..<10 {
+        store.observe(noteEvent(1 + cycle), from: infoA)
+        store.remove(id: "A")
+    }
+    store.observe(noteEvent(1), from: infoA)
+    #expect(store.collectorCount == 1)
+    #expect(store.connections()[0].notes == [1])
+}
+
 // MARK: - End-to-end with PortSelector
 
 @Test func portSelectorKeepsOnlyTheEndpointReachingPadCount() {

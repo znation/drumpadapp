@@ -726,6 +726,60 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, steadyOutcome?.voiceIsOverride)
     }
 
+    func testEndpointDisappearanceDropsItsCollectorFromSelection() throws {
+        // Endpoint A auto-maps alone (notes 1–16). Endpoint B then appears
+        // and strikes a note that is mapped — note 5 — without reaching the
+        // 16-note qualification threshold, so the merged fallback keeps both
+        // endpoints selected and B's note 5 routes.
+        let (session, clock) = try makeMappedSession()
+        let bInfo = MIDIEndpointInfo(id: "C", name: "GhostSource", isSource: true)
+        XCTAssertTrue(session.endpointAppeared(bInfo))
+        clock.time = 1.0
+        let routed = session.handle(PadEvent(note: 5, velocity: 100), from: bInfo)
+        XCTAssertNotNil(routed, "precondition: B's note 5 routes while B is live")
+        XCTAssertEqual(routed?.pad, 4)
+
+        // B disappears for good: its collector must leave the note store, so
+        // the merge-fallback selection closes to A alone and A's stale gate
+        // is rebuilt from A's notes only.
+        XCTAssertTrue(session.endpointDisappeared(id: bInfo.id))
+        clock.time = 2.0
+        // A's own strikes still route: eviction dropped only B's collector.
+        let aOutcome = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
+        XCTAssertNotNil(aOutcome)
+        XCTAssertEqual(aOutcome?.pad, 5)
+    }
+
+    func testRepeatedEndpointCyclesKeepSelectionBounded() throws {
+        // Each disconnect/reconnect cycle of a cycling endpoint appends a
+        // collector if disappearance never removes it, so the merge-fallback
+        // selection grows with every cycle. With removal, the selection after
+        // the cycles holds only the live endpoint plus the mapped one — the
+        // last cycle's stale note can no longer pass the gate.
+        let (session, clock) = try makeMappedSession()
+        for cycle in 0..<5 {
+            let cycling = MIDIEndpointInfo(id: "cycle-\(cycle)", name: "Cycling", isSource: true)
+            session.endpointAppeared(cycling)
+            session.handle(PadEvent(note: 5, velocity: 100), from: cycling)
+            session.endpointDisappeared(id: cycling.id)
+        }
+
+        // One cycle survives: the cycling endpoint strikes mapped note 5
+        // while live, then disappears for good — its collector must be gone
+        // from the store, so its stale note no longer passes the gate.
+        let last = MIDIEndpointInfo(id: "last", name: "LastCycle", isSource: true)
+        session.endpointAppeared(last)
+        clock.time = 1.0
+        XCTAssertNotNil(session.handle(PadEvent(note: 5, velocity: 100), from: last))
+        XCTAssertTrue(session.endpointDisappeared(id: last.id))
+        clock.time = 2.0
+        // A's own strikes still route: only the vanished endpoints' collectors
+        // were dropped.
+        let aOutcome = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
+        XCTAssertNotNil(aOutcome)
+        XCTAssertEqual(aOutcome?.pad, 5)
+    }
+
     // MARK: - Disconnect panic
 
     func testDisconnectPanicsGridImmediately() throws {

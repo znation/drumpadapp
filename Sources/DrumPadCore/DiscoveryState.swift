@@ -46,6 +46,12 @@ final class NoteCollector {
 final class EndpointNoteStore {
     private var collectors: [NoteCollector] = []
 
+    /// The number of collectors currently held. The store is bounded by the
+    /// live endpoint population: every id passed to `remove` stops being
+    /// held, so an endpoint that disconnects and reconnects repeatedly never
+    /// leaves a collector behind.
+    var collectorCount: Int { collectors.count }
+
     /// Records an event from `info`, creating the collector for `info.id` on
     /// its first event. A reappearing id updates that collector's endpoint
     /// info in place, keeping its position.
@@ -66,5 +72,13 @@ final class EndpointNoteStore {
     /// Snapshots in first-seen endpoint order.
     func connections() -> [MIDIConnection] {
         collectors.map { $0.connection() }
+    }
+
+    /// Drops the collector for `id`, if one exists; removing an unknown id
+    /// is a no-op. Called when an endpoint disappears so its notes stop
+    /// feeding port selection — a vanished endpoint must never keep its
+    /// (possibly stale) note set in the selected connections.
+    func remove(id: String) {
+        collectors.removeAll { $0.endpointInfo.id == id }
     }
 }
