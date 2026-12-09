@@ -1,3 +1,5 @@
+// GridSessionStateTrapProbe.swift — Pins GridSessionState.flash's out-of-range trap in a subprocess.
+
 import XCTest
 @testable import DrumPadCore
 
