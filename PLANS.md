@@ -20,43 +20,74 @@ entry (director's lane), not a plan.
 
 ### Count endpoint qualification from pad-range notes only (planned 2026-12-09 by the plan role)
 
-**Needs review 2026-12-09 by feature: plan defect — Approach step 2 and acceptance criterion 2 specify opposite rules for mixed pad-plus-junk connections, and either resolution breaks a guarantee and a test the entry does not cover.** (1) Step 2: "A connection with junk mixed into an otherwise valid set (pad notes plus out-of-range notes) is disqualified"; criterion 2: "a connection holding 1...16 plus note 200 → it still qualifies". No rule can satisfy both. (2) PadSessionTests.`testEndpointCrossingQualificationAfterMappingEvictsOldSelection` (Tests/DrumPadCoreTests/PadSessionTests.swift, ~line 244) has endpoint B accumulate 16 distinct notes (64...79) alongside A's 1...16: under any pad-range rule the range anchors at 1...16, B falls entirely outside it and is excluded, so B's note-70 strike — expected non-nil at pad 5 — returns nil at the `mappedNotes` gate, and the docs/invariants.md guarantee "when both endpoints hold ≥16 distinct notes, PortSelector keeps both" (~line 123) is overturned. Neither PadSessionTests.swift nor the eviction/keeps-both invariant is in the entry's files-touched list or anticipated by its criteria; the plan needs to pick the mixed-set rule and decide the eviction-test/invariants fate before this can be built.
+**Reworked 2026-12-09 by the plan role after the feature role's plan-defect note: the mixed-set rule is now the in-range count (Approach step 2), and the eviction-test/invariants fate is decided in the entry below.**
 
 **Goal.** PLAN.md §7: "with multiple enumerated ports, prefer the port that emits
 pad notes, else merge all" — a port "emits pad notes" only when its notes fall in the
 detected pad range. Today `PortSelector.select` (Sources/DrumPadCore/PortSelection.swift)
 qualifies a connection on its raw distinct-note count
 (`Set($0.notes).count >= PadMapper.padCount`), so noise notes qualify junk endpoints:
-each 0–127 guard is per-note, not per-port, and the sibling in-flight plan ("Ignore MIDI
+each 0–127 guard is per-note, not per-port, and the sibling plan ("Ignore MIDI
 notes outside 0–127 wherever they enter the core") closes only that one source. Any
 future junk source — a function-button note the controller re-labels into range, a
 duplicate endpoint — still qualifies, and `handle` merges the junk endpoint's gate
 notes with the pad endpoint's (merged fallback), reintroducing the wrong-route the
-qualification exists to prevent. With the planned per-note guard merged, all observed
-notes are 0–127, so the existing count qualifies everything and this plan's range rule
-becomes the only active filter — the observable behavior change is at the port level.
+qualification exists to prevent. With the per-note 0–127 guard merged (2026-12-09),
+out-of-range notes never enter a connection's note set, so the existing count qualifies
+everything and this plan's range rule becomes the only active filter — the observable
+behavior change is at the port level.
 
 **Approach.** Replace the raw count in `PortSelector.select` with a pad-range count:
 
 1. New pure helper in PortSelection.swift: `static func padNoteRange(
-   from connections: [MIDIConnection]) -> Range<Int>?` — pick the lowest note of
-   each connection whose note set holds at least `PadMapper.padCount` (16) distinct
-   notes; the range is that lowest note through lowest + 15, or nil when no connection
-   holds 16 notes. It answers the spec's first clause (the single-controller case
-   determines the range; no connection, no range).
-2. Qualification becomes: a connection qualifies iff **every** one of its notes lies
-   in that range. A connection with junk mixed into an otherwise valid set (pad notes
-   plus out-of-range notes) is disqualified — it is not a pad port — and if nothing
-   qualifies the merged fallback returns all connections unchanged (today's contract).
-3. `PortSelector` stays the only place the rule lives; `handle` and the store keep
-   passing full note sets. Doc comment: state "prefer the port that emits pad notes"
-   as the range rule and that mixed pad-plus-junk sets do not qualify.
+   from connections: [MIDIConnection]) -> Range<Int>?` — the first connection, in
+   first-seen order, whose note set holds at least `PadMapper.padCount` (16) distinct
+   notes anchors the range: its lowest note through lowest + 15, or nil when no
+   connection holds 16 distinct notes. It answers the spec's first clause (the
+   single-controller case determines the range; no connection, no range).
+2. Qualification becomes: a connection qualifies iff its note set holds at least
+   `PadMapper.padCount` (16) distinct notes **inside the derived range**. Junk notes
+   mixed into an otherwise valid set do not disqualify the connection — a controller
+   emitting pad notes plus an occasional extra note inside 0–127 (e.g. note 17 beside
+   1…16) is still the pad port — while a connection whose notes all lie outside the
+   range never qualifies. If nothing qualifies the merged fallback returns all
+   connections unchanged (today's contract). This is the mixed-set rule the defect
+   note asked the plan to pick: the in-range count, not an all-notes-in-range test.
+3. `PortSelector` stays the only place the rule lives; `handle` (step-2 gate) and
+   `feedMapperUntilMapped` keep calling `select` and passing full note sets. Doc
+   comment: state "prefer the port that emits pad notes" as the range rule — a port
+   qualifies on ≥16 distinct notes inside the derived range — and that mixed
+   pad-plus-extra sets still qualify.
 
 No AVFoundation, no CoreMIDI, no SwiftUI: builds and tests with `swift test`.
 
+**Eviction-test and invariant fate (defect 2).**
+`testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
+(Tests/DrumPadCoreTests/PadSessionTests.swift) pins a sole-qualifier eviction that has
+never existed; it is red on main's tip and owned by the open BUGS.md entry and the open
+QUESTIONS.md decision "Endpoint eviction on qualification crossing". This plan rewrites
+it — QUESTIONS.md option 2's "rewrite ... for a case the current contract supports" —
+as `testEndpointWithOutOfRangeNotesNeverQualifies`, pinning the range rule at the
+session level: with A auto-mapped from 1…16 and B accumulating 64…79 (16 distinct,
+none inside range 1–16), B never joins the selection — B's note-70 strike returns nil
+— while A keeps serving (note 1 routes to pad 0, `connectionStatus == .connected`).
+The rewrite does not decide the eviction question: the BUGS.md entry and the
+QUESTIONS.md entry stay open and untouched, and if the user later chooses
+sole-qualifier eviction, that work revisits this test's A-routes assertion.
+docs/invariants.md's multi-port guarantee is re-pinned to the range rule (qualify =
+≥16 distinct notes inside the derived range; all qualifiers are kept —
+keep-all-qualifiers is unchanged; eviction remains an unimplemented expectation per the
+open question) and its pin list names the rewritten test. In PadSessionTests, also
+correct `testEndpointDisappearanceDropsItsCollectorFromSelection`'s comment: it claims
+the merged fallback keeps both endpoints selected, but A qualifies alone both before
+and after this change (B's single note 5 is inside the range but below 16 distinct);
+B's note-5 strike routes through A's gate because note 5 is among A's notes.
+
 **Files touched.** `Sources/DrumPadCore/PortSelection.swift`,
-`Tests/DrumPadCoreTests/PortSelectionTests.swift`, `docs/invariants.md` (extend the
-multi-port-selection guarantee with the pad-range rule; the spec names §7 filtering).
+`Tests/DrumPadCoreTests/PortSelectionTests.swift`,
+`Tests/DrumPadCoreTests/PadSessionTests.swift` (the eviction-test rewrite and the one
+stale comment), `docs/invariants.md` (re-pin the multi-port-selection guarantee with
+the pad-range rule; the spec names §7 filtering).
 
 **Acceptance criteria.** Given connections built from `MIDIEndpointInfo` with note
 sets (a fresh `PortSelector` call each time):
@@ -66,15 +97,30 @@ sets (a fresh `PortSelector` call each time):
    1...16 connection first-seen: the derived range anchors at 1 (1–16), the
    101...116 set lies outside it, and the selection is {1...16} only — the
    pad-only port wins, which is §7's "prefer the port that emits pad notes".
-2. Junk mixed into one set: a connection holding 1...16 plus note 200 → it still
-   qualifies (the range anchors at its 16-note minimum, 1–16, and the gate is built
-   from mapped notes, so the junk never routes); a connection of pure junk
-   (e.g. notes 100...115, all outside 1–16) → excluded from the selection.
-3. No connection holds 16 distinct notes → merged fallback: `select` returns all
-   connections (existing fallback tests keep passing).
-4. Two controllers whose note sets both fit one derived range qualify both; the
-   existing `PortSelectionTests` cases whose note sets stay within their derived
-   ranges keep passing unchanged (the change is invisible to in-range-only inputs).
+2. Mixed set: a connection holding 1...16 plus note 17 (17 distinct, 16 inside the
+   derived range 1–16) → it qualifies and `select` includes it; a connection of pure
+   junk (notes 100...115, all outside 1–16) → excluded from the selection when
+   another connection qualifies.
+3. No connection holds 16 distinct notes — or none holds 16 distinct notes inside
+   the derived range (a scattered 16-note set can anchor a range it does not fill) —
+   → merged fallback: `select` returns all connections (existing fallback tests keep
+   passing).
+4. Session level: the rewritten `testEndpointWithOutOfRangeNotesNeverQualifies` passes
+   — B's out-of-range accumulation never joins the selection (B's strikes return nil)
+   and A's mapped strikes keep routing.
+5. The existing tests keep passing unchanged —
+   `testSelectPrefersQualifyingConnectionsInFirstSeenOrder`,
+   `testSelectFallsBackToAllWhenNoneQualify`, `testSelectQualifiesOnDistinctNotesNotDuplicates`,
+   `testSelectWithEmptyInputReturnsEmpty`, `testMultiPortOnlySelectedTrigger`,
+   `testMergedFallbackMultiPort`, `testEndpointCrossingQualificationAfterMappingJoinsGate`,
+   `testEndpointDisappearanceDropsItsCollectorFromSelection` — each one's note sets stay
+   within their derived range or hold under 16 distinct notes, so the range rule is
+   invisible to them.
+
+**Verification note.** `swift build` passes on main's tip; `swift test` cannot compile
+the test target until the open BUGS.md entry "EndpointNoteStoreTests do not compile"
+(the `isLive` break) is fixed. If that bugfix has not merged when this plan is claimed,
+record a plan-defect note rather than verify around a suite that cannot run.
 
 ### Add the DrumPadApp executable target: app entry, session-backed AppState, and a status + flash view (planned 2026-12-09 by the plan role — part 1/5 of the app-target series)
 
