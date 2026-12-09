@@ -102,7 +102,7 @@ final class PadMapper {
         guard (0...127).contains(note) else {
             throw RemapError.noteOutOfRange(note)
         }
-        guard (0..<Self.padCount).contains(pad) else {
+        guard PadLayout.isValid(pad) else {
             throw RemapError.padOutOfRange(pad)
         }
         // Displace the destination pad's existing note, if any: it is
@@ -142,7 +142,7 @@ final class PadMapper {
     func restore(bindings: [Int: Int]) {
         for (note, pad) in bindings {
             guard (0...127).contains(note) else { continue }
-            guard (0..<Self.padCount).contains(pad) else { continue }
+            guard PadLayout.isValid(pad) else { continue }
             // Identical to remap(note:toPad:) minus the throws: the range
             // guards are the only divergent code, so the displacement
             // semantics cannot drift from the live path.
