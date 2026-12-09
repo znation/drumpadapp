@@ -42,13 +42,6 @@ final class PadSession {
     private let recording = RecordingSession()
     /// Session-level volume multiplier applied to every strike's outcome gain.
     private(set) var masterVolume: Double = 1.0
-    /// Cache of the note set used to gate post-map strikes, built from the
-    /// currently selected connections' notes. `nil` until the mapper is
-    /// mapped; invalidated whenever new notes can enter the store or the
-    /// port selection changes, so the next `handle` rebuilds it once.
-    private var cachedMappedNotes: Set<Int>?
-    /// The endpoint ids the cache was built from; a change evicts the cache.
-    private var cachedSelection: [String] = []
 
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     var isMapped: Bool { mapper.isMapped }
@@ -82,17 +75,16 @@ final class PadSession {
     /// returns the outcome of flashing the triggered pad.
     ///
     /// On each event:
-    /// 1. Records the event in the note store (invalidating the cached gate
-    ///    set) and re-runs port selection and auto-map feeding.
-    /// 2. Once mapped, checks if the event is a pad note in the cached set of
-    ///    the selected connections' notes, rebuilt only when invalidated.
+    /// 1. Records the event in the note store and re-runs port selection and
+    ///    auto-map feeding.
+    /// 2. Once mapped, checks if the event is a pad note in the freshly
+    ///    computed selection's note set (rebuilt per strike — at most 16
+    ///    distinct notes per endpoint, so a caching layer would be
+    ///    sub-microsecond and risks stale gates when the selection changes).
     /// 3. Triggers the voice pool and flashes the grid.
     func handle(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
         // Step 1: Record in store, re-select ports, feed mapper until mapped.
         let wasMapped = mapper.isMapped
-        // Any observed note can join the store's collectors, so the cached
-        // gate set is stale from here until rebuilt.
-        cachedMappedNotes = nil
         store.observe(event, from: endpoint)
         feedMapperUntilMapped()
 
@@ -102,20 +94,10 @@ final class PadSession {
         guard wasMapped else { return nil }
 
         // Step 2: Check the event's note against the mapped notes. Releases
-        // are dropped first so ordinary note-ups never rebuild anything; the
-        // note set is cached and only rebuilt when invalidated by new notes.
+        // are dropped first so ordinary note-ups never do any selection work.
         guard event.velocity > 0 else { return nil }
         let selected = PortSelector.select(from: store.connections())
-        let mappedNotes: Set<Int>
-        if let cached = cachedMappedNotes, selected.map(\.endpoint.id) == cachedSelection {
-            mappedNotes = cached
-        } else {
-            // The selection changed (an endpoint qualified or lost its
-            // qualification), so the cached gate set is stale: rebuild.
-            mappedNotes = Set(selected.flatMap { $0.notes })
-            cachedMappedNotes = mappedNotes
-            cachedSelection = selected.map { $0.endpoint.id }
-        }
+        let mappedNotes = Set(selected.flatMap { $0.notes })
         guard MIDIFilter.isPadNote(event, mappedNotes: mappedNotes) else {
             return nil
         }
@@ -243,9 +225,6 @@ final class PadSession {
     /// stays quiet until new strikes.
     @discardableResult
     func endpointDisappeared(id: String) -> Bool {
-        // Reappearance can refresh a collector's endpoint info, which may
-        // change port selection; drop the cache so the next `handle` rebuilds it.
-        cachedMappedNotes = nil
         let changed = tracker.endpointDisappeared(id: id)
         registry.endpointDisappeared(id: id)
         if changed {

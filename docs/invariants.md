@@ -66,14 +66,13 @@ commit when a merge changes a guarantee.
 
 - Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.
   In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.
-  The selected connections' note set is cached on the session and invalidated whenever new
-  notes can enter the store or the selection's endpoint ids change, so its contents always
-  equal the freshly computed gate set — including when an endpoint crosses the
-  16-distinct-note qualification threshold after mapping: the newly qualifying endpoint
-  joins the gate. Note: when both endpoints hold ≥16 distinct notes, PortSelector keeps
-  both (no sole-qualifier eviction exists), so an older qualified endpoint is not evicted;
-  eviction of a previously qualified endpoint is an unimplemented expectation recorded in
-  BUGS.md, not a current guarantee.
+  Each post-map strike gates against the freshly computed selection's note set (no cached
+  gate), so the gate always reflects the current selection — including when an endpoint
+  crosses the 16-distinct-note qualification threshold after mapping: the newly qualifying
+  endpoint joins the gate. Note: when both endpoints hold ≥16 distinct notes, PortSelector
+  keeps both (no sole-qualifier eviction exists), so an older qualified endpoint is not
+  evicted; eviction of a previously qualified endpoint is an unimplemented expectation
+  recorded in BUGS.md, not a current guarantee.
   Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`,
   `testEndpointCrossingQualificationAfterMappingJoinsGate`,
   `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`

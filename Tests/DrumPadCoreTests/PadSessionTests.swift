@@ -177,7 +177,8 @@ final class PadSessionTests: XCTestCase {
         session.handle(PadEvent(note: 200, velocity: 100), from: endpointB)
 
         // Now B qualifies alone, so A is no longer selected: a fresh strike
-        // of a mapped A note must NOT trigger (its stale cache would).
+        // of a mapped A note must NOT trigger (the gate is the current
+        // selection's notes, not the pre-crossing set).
         let staleStrike = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
         XCTAssertNil(staleStrike)
 
@@ -189,8 +190,7 @@ final class PadSessionTests: XCTestCase {
 
     func testEndpointCrossingQualificationAfterMappingEvictsOldSelection()
     throws {
-        // Steady state: notes 1–16 auto-mapped from A; A qualifies alone,
-        // and the first post-map strike caches the gate set from A.
+        // Steady state: notes 1–16 auto-mapped from A; A qualifies alone.
         let (session, _) = try makeMappedSession()
         XCTAssertNotNil(session.handle(PadEvent(note: 1, velocity: 100), from: endpoint))
 
@@ -210,8 +210,7 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(session.isMapped)
 
         // A no longer qualifies, so A is evicted from the selection: an A
-        // strike must not trigger. A stale gate cache (one never rebuilt
-        // after the selection changed) would still route it.
+        // strike must not trigger — the gate reflects the current selection.
         let staleStrike = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
         XCTAssertNil(staleStrike)
 
