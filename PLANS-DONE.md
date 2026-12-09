@@ -128,7 +128,8 @@ semantics are unchanged: a flashed pad is flashing until an explicit `unflash` o
 - `advance(to:)` past multiple expiries at once clears every expired pad and leaves non-expired
   pads untouched.
 
-### Implement PadMapper restore path for persisted remap bindings (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role)
+### Implement PadMapper restore path for persisted remap bindings (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
+
 
 **Goal.** PLAN.md §7: "Remap (grown-ups gesture) … Bindings persist in `UserDefaults`". The
 encode/decode half exists (`RemapPersistence` in `Sources/DrumPadCore/PadGrid.swift`), and
