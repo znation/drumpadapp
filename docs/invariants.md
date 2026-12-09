@@ -11,6 +11,13 @@ commit when a merge changes a guarantee.
   Pinned by: `testPadDownWithOutOfRangePadIsIgnored`, `testPadDownWithNegativePadIsIgnored`,
   `testInvalidPadDuringRecordingDoesNotStopIt` (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
+- `commit(_:forPad:to:)` ends the recording (state returns to `.idle`) regardless of the commit
+  outcome — including when the pool rejects the pad (out-of-range, positive or negative) or the
+  buffer. A rejected commit leaves no residue: the next long-press arms cleanly.
+  Pinned by: `testCommitPropagatesOutOfRangeError`, `testCommitWithNegativePadThrowsAndLeavesIdle`,
+  `testCommitWhileRecordingEndsAndOverrides`, `testCommitWithEmptyBufferThrowsButEndsRecording`,
+  `testCommitPropagatesBufferTooLongError` (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
+
 - A release always ends the gesture: `padUp` never leaves a candidate armed or a recording running.
   With a pending candidate it clears it and returns `.cancelled` regardless of held duration (a later
   `tick` can never arm a released pad); during `.recording` it stops manually
@@ -50,6 +57,12 @@ commit when a merge changes a guarantee.
   In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.
   Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- `VoicePool.voice(forPad:)` accepts every index in 0–15: pad 15 (the range's last valid index)
+  returns its override or kit voice, and 16 returns nil — the missing-voice and out-of-range
+  guards are pinned on both sides of the boundary.
+  Pinned by: `testVoiceForBoundaryPad15WithOverride`, `testVoiceForUnassignedPadReturnsNil`,
+  `testVoiceForOutOfRangePadReturnsNil` (Tests/DrumPadCoreTests/VoicePoolTests.swift).
 
 - `VoicePool.hasOverride(pad:)` returns false for indices outside 0–15 and true only when a
   session override is set; `clearOverrides()` resets all.

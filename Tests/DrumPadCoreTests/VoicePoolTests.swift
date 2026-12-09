@@ -49,8 +49,10 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testVoiceForUnassignedPadReturnsNil() throws {
-        // Only assign pads 0–7, leaving 8–15 unassigned.
-        let sounds = KitSound.allCases.prefix(8)
+        // Only assign pads 0–14, leaving pad 15 unassigned — the last valid
+        // index, so the nil comes from the missing-kit-voice guard rather
+        // than the range guard.
+        let sounds = KitSound.allCases.prefix(15)
         var assignment: [Int: KitSound] = [:]
         for (pad, sound) in sounds.enumerated() {
             assignment[pad] = sound
@@ -59,8 +61,9 @@ final class VoicePoolTests: XCTestCase {
 
         XCTAssertNotNil(pool.voice(forPad: 0))
         XCTAssertNotNil(pool.voice(forPad: 7))
-        XCTAssertNil(pool.voice(forPad: 8), "Pad 8 should return nil (unassigned)")
+        XCTAssertNotNil(pool.voice(forPad: 14))
         XCTAssertNil(pool.voice(forPad: 15), "Pad 15 should return nil (unassigned)")
+        XCTAssertNil(pool.voice(forPad: 16), "Pad 16 should return nil (out of range)")
     }
 
     func testSetOverrideReplacesKitDefault() throws {
@@ -194,6 +197,26 @@ final class VoicePoolTests: XCTestCase {
             XCTAssertTrue(sample.isFinite,
                           "No stored sample may be NaN or infinite")
         }
+    }
+
+    func testVoiceForBoundaryPad15WithOverride() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Pad 15 is the last valid index: voice() must accept it. With an
+        // override set, it wins over the kit default.
+        let overrideBuffer: [Float] = [0.25, -0.5, 0.5]
+        try pool.setOverride(overrideBuffer, forPad: 15)
+        let overridden = pool.voice(forPad: 15)
+        XCTAssertNotNil(overridden)
+        XCTAssertEqual(overridden?.pad, 15)
+        // Peak is 0.5, so peak-normalization scales by 2.
+        XCTAssertEqual(overridden?.buffer, [0.5, -1.0, 1.0])
+
+        // Pad 16 is just outside the range: voice() returns nil (the other
+        // side of the same guard).
+        XCTAssertNil(pool.voice(forPad: 16),
+                     "voice(forPad: 16) must return nil — one past the valid range")
     }
 
     func testSetOverrideNormalizesNegativeOnlyBuffer() throws {

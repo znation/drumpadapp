@@ -92,6 +92,15 @@ final class RecordingSessionTests: XCTestCase {
         let action2 = session.tick(now: 8.6)  // 8.6 - 0.6 = 8.0 s.
         XCTAssertEqual(action2, .stopped(pad: 3, reason: .autoCap))
         XCTAssertEqual(session.state, .idle)
+
+        // After the auto-cap the session is idle again: a fresh long-press
+        // on another pad must arm cleanly, with no residue from the ended
+        // recording.
+        let press = session.padDown(pad: 7, at: 8.7)
+        XCTAssertEqual(press, .pendingLongPress(pad: 7))
+        let start = session.tick(now: 9.3)  // 9.3 - 8.7 = 0.6 s threshold.
+        XCTAssertEqual(start, .recordingStarted(pad: 7))
+        XCTAssertEqual(session.state, .recording(pad: 7))
     }
     
     func testAnyPressDuringRecordingStopsItManually() {
@@ -197,6 +206,37 @@ final class RecordingSessionTests: XCTestCase {
         
         // State is idle.
         XCTAssertEqual(session.state, .idle)
+
+        // The rejected pad left no residue: a new long-press on a valid pad
+        // still arms cleanly after the failed commit.
+        let press = session.padDown(pad: 3, at: 1.0)
+        XCTAssertEqual(press, .pendingLongPress(pad: 3))
+        let start = session.tick(now: 1.6)
+        XCTAssertEqual(start, .recordingStarted(pad: 3))
+        XCTAssertEqual(session.state, .recording(pad: 3))
+    }
+
+    func testCommitWithNegativePadThrowsAndLeavesIdle() throws {
+        let session = RecordingSession()
+        let pool = try makePool()
+
+        // Start recording pad 3.
+        _ = session.padDown(pad: 3, at: 0.0)
+        _ = session.tick(now: 0.6)
+
+        // Commit for pad -1: the pool's negative-side pad guard must fire.
+        let buffer = Array(repeating: Float(0.5), count: 48000)
+        do {
+            try session.commit(buffer, forPad: -1, to: pool)
+            XCTFail("Expected an error to be thrown")
+        } catch let error as VoicePoolError {
+            XCTAssertEqual(error, .padOutOfRange(-1))
+        }
+
+        // commit always ends the recording, even when it throws.
+        XCTAssertEqual(session.state, .idle)
+        XCTAssertFalse(pool.hasOverride(pad: 3))
+        XCTAssertFalse(pool.hasOverride(pad: 15))
     }
     
     func testCommitPropagatesBufferTooLongError() throws {
