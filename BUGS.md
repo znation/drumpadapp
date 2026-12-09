@@ -69,7 +69,13 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 The post-merge review of commit `3499703c468516d19601b18a5a689371bc48456f` (Add NoteCollector/EndpointNoteStore per-endpoint note collector + tests) never reached a verdict: fix pre-check withheld the repair: check failed (`docker run --rm -v "$PWD":/pkg -w /pkg swift:6.0 swift test --skip PadSessionTests`): [19/31] Compiling DrumPadCore VoicePool.swift. The reviewer's finding on the reviewed change: Code claims verified against the tree: NoteCollector/EndpointNoteStore and their tests exist at base and match the archived entry's approach and acceptance criteria; VoicePool shipped and matches its entry.; The only defect — a byte-identical duplicate paste of the NoteCollector archive entry (lines 329–434) — is repaired by deleting the second copy; the net change is now a clean single VoicePool entry addition with no duplication.; No principle violations remain: no new dependencies, no unclaimed changes, no half-done work.. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
 
-### EndpointNoteStoreTests do not compile: tests pin `EndpointNoteStore.isLive(id:)`, which a reviewer revision removed (found by the clean role 2026-12-09)
+## Verified
+
+- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
+
+## Fixed
+
+### EndpointNoteStoreTests do not compile: tests pin `EndpointNoteStore.isLive(id:)`, which a reviewer revision removed (found by the clean role 2026-12-09) — fixed 2026-12-09 by the review role
 
   Symptom: on main's tip, `swift build` passes but `swift build --build-tests` fails with 7
   `value of type 'EndpointNoteStore' has no member 'isLive'` errors, all in
@@ -91,10 +97,12 @@ The post-merge review of commit `3499703c468516d19601b18a5a689371bc48456f` (Add 
   (`liveConnections()`/`connections()`/`collectorCount`) — restoring the method is the smaller
   change and matches the tests' stated contract; note the reviewer's dead-code rationale no
   longer holds once the tests claim it.
+
+  Fix: took the first fix option — `EndpointNoteStore.isLive(id:)` is restored in
+  Sources/DrumPadCore/DiscoveryState.swift as `dormantIds.contains(id) == false` with a doc
+  comment pinning the contract (never-seen ids are live; liveness says nothing about having a
+  collector). All 7 assertions in EndpointNoteStoreTests.swift now resolve against a real
+  member, so the test target compiles; the method's semantics match every pinned expectation
+  (dormant after `markDisappeared`, live after `markLive`/`remove`, live for never-seen ids).
+
   **Validation gap:** none — a plain `swift build --build-tests` reproduces it directly.
-
-## Verified
-
-- 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
-
-## Fixed
