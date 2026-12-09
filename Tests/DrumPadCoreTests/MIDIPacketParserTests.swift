@@ -72,6 +72,24 @@ final class MIDIPacketParserTests: XCTestCase {
         XCTAssertEqual(after[0].note, 70)
     }
 
+    func testSystemRealTimeBytesAreIgnoredMidMessage() {
+        let parser = MIDIPacketParser()
+        // A timing-clock byte (0xF8) inside and between messages must not
+        // reset running status or drop the partial note.
+        let events = parser.append([0x90, 60, 100, 0xF8, 61, 101, 0xFC])
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events[0].note, 60)
+        XCTAssertEqual(events[1].note, 61)
+        XCTAssertEqual(events[1].velocity, 101)
+        // A split message survives a clock byte between its halves.
+        let first = parser.append([0x91, 64, 0xF8])
+        XCTAssertTrue(first.isEmpty)
+        let second = parser.append([127])
+        XCTAssertEqual(second.count, 1)
+        XCTAssertEqual(second[0].note, 64)
+        XCTAssertEqual(second[0].velocity, 127)
+    }
+
     func testNoteOffWithNonzeroSecondByteIsStillRelease() {
         let parser = MIDIPacketParser()
         // Some controllers send a nonzero release velocity; note-offs must

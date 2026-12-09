@@ -103,7 +103,9 @@ final class AppState: ObservableObject {
         let endpoint = MIDIEndpointInfo(id: endpointID, name: endpointName, isSource: true)
         session.endpointAppeared(endpoint)
         for event in parser.append(bytes) {
-            _ = session.handle(event, from: endpoint)
+            if let outcome = session.handle(event, from: endpoint) {
+                audio.play(pad: outcome.pad, gain: outcome.gain)
+            }
         }
         sync()
     }

@@ -46,6 +46,11 @@ public final class MIDIPacketParser {
                     // status; it also becomes the running status.
                     runningStatus = byte
                     pendingData = []
+                case 0xF8...0xFE:
+                    // System real-time (timing clock, active sensing, …):
+                    // may appear inside any message and never affects
+                    // running status or a partial note message — ignored.
+                    continue
                 case 0xF0:
                     // Sysex start: reset running status and swallow until
                     // the terminator.

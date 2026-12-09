@@ -142,6 +142,20 @@ final class AppStateTests: XCTestCase {
         XCTAssertTrue(state.flashingPads.contains(0))
     }
 
+    func testMidiDataPlaysMappedStrikesThroughAudio() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        // Discovery feeds must stay silent.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes(Array(1...16)))
+        XCTAssertTrue(audio.calls.isEmpty)
+        // A mapped strike plays through the injected PadAudio, like `feed`.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes([1]))
+        XCTAssertEqual(audio.calls.count, 1)
+        XCTAssertEqual(audio.calls[0].pad, 0)
+    }
+
     func testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus() throws {
         let state = try makeState(clock: Clock())
         state.midiData(endpointID: "smc", endpointName: "SMC-PAD",

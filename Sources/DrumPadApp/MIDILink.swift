@@ -96,8 +96,8 @@ final class MIDILink {
                 let packet = packets[index]
                 let length = Int(packet.length)
                 guard length > 0 else { continue }
-                // MIDIPacket = { timeStamp: 8 bytes, length: UInt16, data: Byte[] };
-                // data begins 10 bytes in.
+                // MIDIPacket = { timeStamp: UInt32, length: UInt16, data: Byte[] };
+                // data begins 6 bytes in (offset of `length` + its size).
                 let dataPtr = UnsafeRawPointer(packetList)
                     .advanced(by: MemoryLayout<UInt32>.size + index * MemoryLayout<MIDIPacket>.stride
                         + MemoryLayout<MIDIPacket>.offset(of: \.length)! + MemoryLayout<UInt16>.size)

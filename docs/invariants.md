@@ -352,9 +352,12 @@ commit when a merge changes a guarantee.
   and routes each completed event through the session for that endpoint;
   `midiEndpointAppeared(id:name:)` / `midiEndpointDisappeared(id:)` forward to
   the session's endpoint-lifecycle methods. All three refresh the `@Published`
-  mirrors. Pinned by `testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike`,
-  `testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus`, and
-  `testMidiDataRegistersEndpointSoStatusFlipsToConnected` (AppStateTests.swift).
+  mirrors. `midiData` plays each mapped strike through the injected `PadAudio`
+  seam exactly like `feed` does (discovery feeds stay silent). Pinned by
+  `testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike`,
+  `testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus`,
+  `testMidiDataRegistersEndpointSoStatusFlipsToConnected`, and
+  `testMidiDataPlaysMappedStrikesThroughAudio` (AppStateTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)
 
@@ -394,6 +397,10 @@ commit when a merge changes a guarantee.
   sysex (0xF0…0xF7) is swallowed whole, so a note after a sysex block still
   decodes. Pinned by `testOtherStatusByteResetsRunningStatus` and
   `testSysexBetweenNotesYieldsOnlyTheNoteEvent` (MIDIPacketParserTests.swift).
+- System real-time bytes (0xF8…0xFE, e.g. timing clock) are ignored wherever
+  they appear: they never reset running status and never drop a partial note
+  message. Pinned by `testSystemRealTimeBytesAreIgnoredMidMessage`
+  (MIDIPacketParserTests.swift).
 
 ## MIDILink (CoreMIDI glue, device-verified only)
 
