@@ -15,7 +15,7 @@ milestone plan(s): M1 AudioEngine is the natural next pure-logic candidate — a
 gain via PadMapper.gain) with no AVFoundation import, so it builds and tests with `swift test`.
 M0's real-SMC-PAD hardware logging step needs the user's device and cannot be planned as offline
 code; if the user has not confirmed hardware access, that is a QUESTIONS.md entry, not a plan.
-One open bug (PadMapper.remap padTaken after auto-map) is in BUGS.md for the bugfix role.
+The PadMapper.remap padTaken bug is fixed (displacement semantics); see BUGS.md → Fixed.
 
 ### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role)
 

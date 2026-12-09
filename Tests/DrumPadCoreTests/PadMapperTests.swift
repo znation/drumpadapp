@@ -198,8 +198,6 @@ final class PadMapperTests: XCTestCase {
         XCTAssertEqual(mapper.note(PadEvent(note: 31, velocity: 127)), 8)
     }
 
-
-
     func testRemapBeforeAutoMapThenMovedAgain() throws {
         let mapper = PadMapper()
         // 15 notes observed; auto-map not complete.
