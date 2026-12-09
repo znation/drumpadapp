@@ -8,7 +8,10 @@ import Foundation
 /// note it sees, with no cap — qualification at 16 notes is `PortSelector`'s
 /// rule, not the collector's. Velocity-0 events are releases and are ignored.
 final class NoteCollector {
-    var info: MIDIEndpointInfo
+    /// The latest endpoint info seen for this collector's id. Settable by
+    /// `EndpointNoteStore` to refresh in place on reappearance; read via
+    /// `endpointInfo`.
+    fileprivate(set) var info: MIDIEndpointInfo
     /// Distinct struck notes seen from this endpoint so far. Releases are
     /// never recorded, so the set only ever grows.
     private(set) var notes: Set<Int> = []
