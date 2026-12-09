@@ -12,7 +12,8 @@ director). Roles never block on their own questions; they check here at the star
 (fails on main's tip; tracked in BUGS.md ## Open) expects an endpoint to be **evicted** from
 selection when a second endpoint crosses the 16-distinct-note qualification threshold: with A and B
 both holding ≥16 notes, the test strikes A's mapped note and expects nil. `PortSelector.select`
-(Sources/DrumPadCore/MIDIService.swift) returns **all** qualifying connections, so A's strike
+(Sources/DrumPadCore/PortSelection.swift, split out of MIDIService.swift 2026-12-09) returns
+**all** qualifying connections, so A's strike
 legitimately routes. Sole-qualifier eviction has never existed in DrumPadCore (grep "evict" in
 Sources matches nothing), and docs/invariants.md's multi-port-selection section pins the eviction
 guarantee — the conflict reached the docs. The bugfix role fixed the gate-cache-staleness half

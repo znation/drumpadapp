@@ -71,7 +71,7 @@ No AVFoundation, no CoreMIDI, no SwiftUI: builds and tests with `swift test`.
 controller disconnects or changes bank. `handle` in
 `Sources/DrumPadCore/PadSession.swift` gates strikes on `PortSelector.select`'
 connections merged over ALL history: `EndpointNoteStore`
-(Sources/DrumPadCore/NoteCollector.swift) never removes notes and `NoteCollector.observe` accumulates them, so after
+(Sources/DrumPadCore/DiscoveryState.swift, renamed from NoteCollector.swift 2026-12-09) never removes notes and `NoteCollector.observe` accumulates them, so after
 `endpointDisappeared` the vanished endpoint's notes still fill the gate set and
 a strike carrying those notes from a fresh endpoint routes (verified in code:
 `handle` step 2 builds `mappedNotes` from `selected.flatMap { $0.notes }`, and
@@ -84,7 +84,7 @@ transient disconnect does not lose the mapping").
 
 **Approach.**
 
-1. `EndpointNoteStore` (NoteCollector.swift): add a live-endpoint view.
+1. `EndpointNoteStore` (DiscoveryState.swift, renamed from NoteCollector.swift 2026-12-09): add a live-endpoint view.
    `func liveConnections() -> [MIDIConnection]` returns the stored connections
    for endpoint ids currently live (input: the live ids, in store order);
    `func setLive(ids: Set<String>)` (or an equivalent minimal API) marks which
@@ -109,7 +109,7 @@ transient disconnect does not lose the mapping").
 
 No AVFoundation, no CoreMIDI, no SwiftUI: builds and tests with `swift test`.
 
-**Files touched.** `Sources/DrumPadCore/NoteCollector.swift`,
+**Files touched.** `Sources/DrumPadCore/DiscoveryState.swift` (holds `EndpointNoteStore`; renamed from NoteCollector.swift 2026-12-09),
 `Sources/DrumPadCore/PadSession.swift`,
 `Tests/DrumPadCoreTests/PadSessionTests.swift`, `docs/invariants.md` (extend the
 "PadSession (event-routing core)" section's gate bullet with the live-endpoint

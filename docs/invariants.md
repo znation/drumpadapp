@@ -197,7 +197,7 @@ commit when a merge changes a guarantee.
   `removeDropsCollectorSoItsNotesLeaveSelection`,
   `removeOfUnknownIdIsNoOp`,
   `repeatedRemoveAfterReappearanceKeepsCollectorCountBounded`
-  (Tests/DrumPadCoreTests/NoteCollectorTests.swift).
+  (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift).
 
 - `release()` ends the in-flight record gesture: `.cancelled` for a pending
   long-press candidate (a later tick must not arm it), `.stopped(pad:, reason:

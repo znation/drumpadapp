@@ -48,7 +48,7 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   test and its expectation.
   **Validation gap:** slow-check — the full swift test suite inside Docker is the only way to see it.
   Progress (director investigation, 2026-12-09): reproduced the bugfix role's analysis on this
-  worktree. `PortSelector.select` (Sources/DrumPadCore/MIDIService.swift) returns ALL qualifying
+  worktree. `PortSelector.select` (Sources/DrumPadCore/PortSelection.swift, split out of MIDIService.swift 2026-12-09) returns ALL qualifying
   connections and only falls back to all connections when none qualify; with A and B each holding
   ≥16 distinct notes the selection stays {A, B}, so the post-cache-fix `handle` legitimately routes
   A's note 1 and the test's `XCTAssertNil` cannot pass. Grep confirms eviction has never existed:
