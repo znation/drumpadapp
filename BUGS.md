@@ -40,6 +40,30 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Fixed
 
+### On real hardware, struck pads stay flashed forever: no app code drives flash expiry (found by the perf role 2026-12-09) — fixed 2026-12-09 by the review role
+
+  Symptom: after a mapped strike, the on-screen pad lights and never dims; only a controller
+  disconnect (grid panic) clears the grid. The brief's core experience is "the matching on-screen
+  pad flashes", and docs/invariants.md's GridSessionState section pins the 0.2 s expiry contract —
+  but the expiry is never advanced in the shipped app.
+  Cause: `GridSessionState.flash(pad:at:)` records `time + 0.2 s` and pads stay flashing until
+  `advance(to:)`/`unflash`. The only path to `advance` is `PadSession.advance(now:)` via
+  `AppState.tickFlashExpiry()`, whose sole callers are tests (no Timer/onReceive/task in
+  DrumPadApp). RootView just highlights whatever `flashingPads` contains.
+  Reproduce: run the app with hardware (or `AppState.feed` then observe without calling
+  `tickFlashExpiry`): `flashingPads` still holds the struck pad indefinitely.
+
+  Fix: followed the suspected direction — `AppStateLaunch.init` now schedules a low-rate repeating
+  `Timer` (0.1 s, `flashTickInterval`) on the main run loop that calls `state.tickFlashExpiry()`,
+  so `sync()` clears flashes within 0.1 s of their expiry; the closure weakly captures the state and
+  self-invalidates when it is gone. The injectable-clock test seam is untouched. Regression test
+  `AppStateLaunchTests.testLaunchDrivesFlashExpiryWithoutManualTick` pins the behavior: it strikes a
+  pad, never calls `tickFlashExpiry()`, and spins the main run loop until the pad dims (or a 1.5 s
+  deadline passes) — failing without the app-side ticker.
+
+  **Validation gap:** real-run-needed — the symptom only appeared in the shipped app on real
+  hardware; the shipped test pins it in-suite by driving the wall clock through the run loop.
+
 ### EndpointNoteStoreTests do not compile: tests pin `EndpointNoteStore.isLive(id:)`, which a reviewer revision removed (found by the clean role 2026-12-09) — fixed 2026-12-09 by the review role
 
   Symptom: on main's tip, `swift build` passes but `swift build --build-tests` fails with 7
