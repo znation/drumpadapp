@@ -40,16 +40,7 @@ public struct KitAssignment {
     ///
     /// Returns `nil` when the mapping is invalid (missing pads, out-of-range keys).
     public init?(_ mapping: [Int: KitSound]) {
-        // Check that every key is in 0–15.
-        for key in mapping.keys {
-            if !PadLayout.isValid(key) {
-                return nil
-            }
-        }
-        // Check that all 16 pads are covered.
-        if mapping.count != 16 {
-            return nil
-        }
+        guard Self.validationError(for: mapping) == nil else { return nil }
         self.mapping = mapping
     }
 
@@ -61,17 +52,28 @@ public struct KitAssignment {
     /// Note: out-of-range check runs even when the mapping has 16 entries,
     /// so a full mapping with one bad key still throws `.padOutOfRange`.
     init(validating mapping: [Int: KitSound]) throws {
-        // Check that every key is in 0–15 (report the first bad key found).
-        for key in mapping.keys {
-            if !PadLayout.isValid(key) {
-                throw KitAssignmentError.padOutOfRange(key)
-            }
-        }
-        // Check that all 16 pads are covered.
-        if mapping.count != 16 {
-            throw KitAssignmentError.incomplete(count: mapping.count)
+        if let error = Self.validationError(for: mapping) {
+            throw error
         }
         self.mapping = mapping
+    }
+
+    /// The single-source validation both initializers share: reports the first
+    /// out-of-range key (if any), then a missing-pad count (if any), else nil.
+    /// Key order of the dictionary is arbitrary, so "first bad key" means the
+    /// first one this iteration reaches — the same as before the factoring.
+    private static func validationError(
+        for mapping: [Int: KitSound]
+    ) -> KitAssignmentError? {
+        for key in mapping.keys {
+            if !PadLayout.isValid(key) {
+                return .padOutOfRange(key)
+            }
+        }
+        if mapping.count != 16 {
+            return .incomplete(count: mapping.count)
+        }
+        return nil
     }
 
     /// Returns the sound assigned to the given pad.
