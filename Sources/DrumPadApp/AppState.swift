@@ -127,8 +127,9 @@ final class AppState: ObservableObject {
     /// pad voices are preloaded into a fresh `AudioPlayback` and started,
     /// `AVMicCapture` becomes the capture backend, and the system permission
     /// provider gates the gesture. If the engine cannot start (no audio
-    /// hardware), the state keeps its default `SilentAudio`/`UnavailableMicCapture`
-    /// — the app stays usable silently.
+    /// hardware), the state keeps its default `SilentAudio` — the app stays
+    /// usable silently. The mic backend is attached regardless: capture needs
+    /// microphone access, not the audio engine.
     ///
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
