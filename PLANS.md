@@ -17,62 +17,6 @@ M0's real-SMC-PAD hardware logging step needs the user's device and cannot be pl
 code; if the user has not confirmed hardware access, that is a QUESTIONS.md entry, not a plan.
 The PadMapper.remap padTaken bug is fixed (displacement semantics); see BUGS.md → Fixed.
 
-### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role)
-
-**Goal.** The pure-logic core of M1 (PLAN.md §6 audio graph, §11): a 16-pad voice pool that
-resolves a `PadEvent` to "play pad N's sound at gain G", with session-only per-pad sound
-overrides (PLAN.md §6 "session sample model", R5). No AVFoundation import — the pool works on
-`[Float]` buffers from `SynthKit.render`, so it builds and tests with `swift test` on any
-machine. The later AVFoundation `AudioEngine` milestone will feed real `AVAudioPlayerNode`s
-from this logic; nothing here touches hardware.
-
-**Approach.**
-- Add `Sources/DrumPadCore/VoicePool.swift`:
-  - `struct PadVoice` — one pad's current sound: the pad index and the mono `[Float]` buffer to
-    play. Value type.
-  - `final class VoicePool` — initialized with a sample rate and a kit assignment
-    `[Int: KitSound]` (pad index → kit sound, 0–15). Preloads all 16 voices at init by calling
-    `SynthKit.render(_:sampleRate:)` once per assigned sound (PLAN.md §6 "preloaded at launch").
-    - `func voice(forPad index: Int) -> PadVoice?` — the pad's current voice: its session
-      override if one is set, else the kit default. `nil` for an index outside 0–15 or a pad
-      with no kit assignment.
-    - `func setOverride(_ buffer: [Float], forPad index: Int) throws` — replaces the pad's sound
-      for the session (PLAN.md §8: mono, peak-normalized to 1.0, capped at 8 s at the pool's
-      sample rate). Throws `VoicePoolError` for an out-of-range pad, an empty buffer, or a
-      buffer longer than the cap. The override is memory-only: a fresh `VoicePool` never sees it.
-    - `func clearOverrides()` — restores every pad to its kit default (models relaunch).
-    - `enum VoicePoolError: Error` — `padOutOfRange(Int)`, `emptyBuffer`, `bufferTooLong(samples: Int, cap: Int)`.
-  - `struct Trigger` — the pool's output decision: `pad: Int` and `gain: Double`.
-  - `func trigger(_ event: PadEvent, using mapper: PadMapper) -> Trigger?` — resolves an event:
-    `nil` when the mapper returns no pad (unmapped note or velocity-0 release); otherwise
-    `Trigger(pad: <pad>, gain: mapper.gain(for: event.velocity))`. The pool itself is not
-    consulted for the gain — `PadMapper.gain(for:)` is the single velocity→gain mapping
-    (PLAN.md §7).
-- Add `Tests/DrumPadCoreTests/VoicePoolTests.swift`.
-
-**Files touched.** `Sources/DrumPadCore/VoicePool.swift` (new),
-`Tests/DrumPadCoreTests/VoicePoolTests.swift` (new).
-
-**Acceptance criteria.**
-- A `VoicePool` built at 48000 Hz with every pad assigned a distinct `KitSound` has, for each
-  pad 0–15, a `voice(forPad:)` whose buffer equals `SynthKit.render(thatSound, sampleRate:
-  48000.0)` element-for-element (preload verified without re-rendering by the caller).
-- `voice(forPad:)` returns `nil` for indices −1 and 16, and for a pad the kit assignment does
-  not cover.
-- After `setOverride(buffer, forPad: 3)`, `voice(forPad: 3)` returns exactly that buffer while
-  every other pad still returns its kit default; after `clearOverrides()`, pad 3 returns its kit
-  default again.
-- `setOverride` throws `padOutOfRange` for pad 16, `emptyBuffer` for `[]`, and
-  `bufferTooLong` for a buffer of 8 s + 1 samples at the pool's sample rate; a buffer of exactly
-  8 s is accepted.
-- A successful `setOverride` peak-normalizes: the override's maximum absolute sample is 1.0
-  (or within 1e-6), and no sample exceeds 1.0 in absolute value.
-- `trigger(PadEvent(note: 7, velocity: 127), using: mapper)` with a mapper auto-mapped from
-  notes 1–16 returns `Trigger(pad: 6, gain: 1.0)`; velocity 64 returns a gain in (0.3, 1.0);
-  velocity 0 or an unmapped note returns `nil`.
-- Overrides are session-only: a second `VoicePool` over the same kit assignment never observes
-  the first pool's override.
-
 ### Implement KitAssignment default kit layout and validation (planned 2026-12-08 by the plan role)
 
 **Goal.** The pure-logic model of the app's kit layout (PLAN.md §6: the audio graph is keyed by
@@ -163,3 +107,59 @@ later SwiftUI milestone renders `status` as the dot; nothing here touches UI or 
   `.connected` (reconnect works).
 
 ## Done
+
+### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
+
+**Goal.** The pure-logic core of M1 (PLAN.md §6 audio graph, §11): a 16-pad voice pool that
+resolves a `PadEvent` to "play pad N's sound at gain G", with session-only per-pad sound
+overrides (PLAN.md §6 "session sample model", R5). No AVFoundation import — the pool works on
+`[Float]` buffers from `SynthKit.render`, so it builds and tests with `swift test` on any
+machine. The later AVFoundation `AudioEngine` milestone will feed real `AVAudioPlayerNode`s
+from this logic; nothing here touches hardware.
+
+**Approach.**
+- Add `Sources/DrumPadCore/VoicePool.swift`:
+  - `struct PadVoice` — one pad's current sound: the pad index and the mono `[Float]` buffer to
+    play. Value type.
+  - `final class VoicePool` — initialized with a sample rate and a kit assignment
+    `[Int: KitSound]` (pad index → kit sound, 0–15). Preloads all 16 voices at init by calling
+    `SynthKit.render(_:sampleRate:)` once per assigned sound (PLAN.md §6 "preloaded at launch").
+    - `func voice(forPad index: Int) -> PadVoice?` — the pad's current voice: its session
+      override if one is set, else the kit default. `nil` for an index outside 0–15 or a pad
+      with no kit assignment.
+    - `func setOverride(_ buffer: [Float], forPad index: Int) throws` — replaces the pad's sound
+      for the session (PLAN.md §8: mono, peak-normalized to 1.0, capped at 8 s at the pool's
+      sample rate). Throws `VoicePoolError` for an out-of-range pad, an empty buffer, or a
+      buffer longer than the cap. The override is memory-only: a fresh `VoicePool` never sees it.
+    - `func clearOverrides()` — restores every pad to its kit default (models relaunch).
+    - `enum VoicePoolError: Error` — `padOutOfRange(Int)`, `emptyBuffer`, `bufferTooLong(samples: Int, cap: Int)`.
+  - `struct Trigger` — the pool's output decision: `pad: Int` and `gain: Double`.
+  - `func trigger(_ event: PadEvent, using mapper: PadMapper) -> Trigger?` — resolves an event:
+    `nil` when the mapper returns no pad (unmapped note or velocity-0 release); otherwise
+    `Trigger(pad: <pad>, gain: mapper.gain(for: event.velocity))`. The pool itself is not
+    consulted for the gain — `PadMapper.gain(for:)` is the single velocity→gain mapping
+    (PLAN.md §7).
+- Add `Tests/DrumPadCoreTests/VoicePoolTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/VoicePool.swift` (new),
+`Tests/DrumPadCoreTests/VoicePoolTests.swift` (new).
+
+**Acceptance criteria.**
+- A `VoicePool` built at 48000 Hz with every pad assigned a distinct `KitSound` has, for each
+  pad 0–15, a `voice(forPad:)` whose buffer equals `SynthKit.render(thatSound, sampleRate:
+  48000.0)` element-for-element (preload verified without re-rendering by the caller).
+- `voice(forPad:)` returns `nil` for indices −1 and 16, and for a pad the kit assignment does
+  not cover.
+- After `setOverride(buffer, forPad: 3)`, `voice(forPad: 3)` returns exactly that buffer while
+  every other pad still returns its kit default; after `clearOverrides()`, pad 3 returns its kit
+  default again.
+- `setOverride` throws `padOutOfRange` for pad 16, `emptyBuffer` for `[]`, and
+  `bufferTooLong` for a buffer of 8 s + 1 samples at the pool's sample rate; a buffer of exactly
+  8 s is accepted.
+- A successful `setOverride` peak-normalizes: the override's maximum absolute sample is 1.0
+  (or within 1e-6), and no sample exceeds 1.0 in absolute value.
+- `trigger(PadEvent(note: 7, velocity: 127), using: mapper)` with a mapper auto-mapped from
+  notes 1–16 returns `Trigger(pad: 6, gain: 1.0)`; velocity 64 returns a gain in (0.3, 1.0);
+  velocity 0 or an unmapped note returns `nil`.
+- Overrides are session-only: a second `VoicePool` over the same kit assignment never observes
+  the first pool's override.
