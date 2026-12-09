@@ -417,6 +417,26 @@ commit when a merge changes a guarantee.
   `testNilCaptureResultKeepsKitSound`, and
   `testSilentAudioNeedsNoReplaceImplementation`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+- Remap "learn" mode (`startLearning(pad:)`, `stopLearning()`,
+  `learningPad`): while `learningPad` is set, a strike with velocity > 0 and
+  a note in the MIDI range binds to that pad (`PadSession.remap`) instead of
+  triggering — the strike is consumed (nil outcome, no playback, no flash),
+  the session's `savedBindings()` bytes go to the `RemapStore` seam, and the
+  mode clears. A velocity-0 release, an out-of-range note, or a remap throw
+  leaves the mode armed and plays nothing; `startLearning` ignores pads
+  outside `PadLayout.padRange`. Persistence is an injectable seam like
+  `PadAudio`/`MicCapture`: `RemapStore` (`load`/`save`), the real
+  `UserDefaultsRemapStore` (suite `"drumpadapp"`, key `"remapBindings"`),
+  and `NoRemapStore` (nil load, no-op save) as the tests/previews default.
+  `AppState.init` passes `remapStore.load()` as `PadSession.init`'s
+  `savedBindings:`, so a relaunch reconstructs the remapped session (malformed
+  bytes are skipped by the core restore path); `launch` uses the real store.
+  Pinned by `testLearnStrikeBindsNoteToPadPersistsAndConsumesStrike`,
+  `testReleaseAndOutOfRangeNoteDoNotBind`, `testRelaunchRestoresSavedBindings`,
+  `testStopLearningRestoresNormalTriggering`,
+  `testStartLearningIgnoresOutOfRangePad`,
+  `testUserDefaultsRemapStoreRoundTrip`, and `testNoRemapStorePersistsNothing`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)
 

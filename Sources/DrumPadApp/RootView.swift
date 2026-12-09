@@ -29,6 +29,14 @@ struct RootView: View {
                     .font(.headline)
                     .onLongPressGesture { showingVolume.toggle() }
                 Spacer()
+                Button(appState.learningPad == nil ? "Remap" : "Stop learning") {
+                    if appState.learningPad == nil {
+                        appState.startLearning(pad: 0)
+                    } else {
+                        appState.stopLearning()
+                    }
+                }
+                .font(.subheadline)
                 Button("How to connect") { showingHelp = true }
                     .font(.subheadline)
             }
@@ -48,6 +56,20 @@ struct RootView: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(appState.flashingPads.contains(index) ? Color.accentColor : Color.gray.opacity(0.25))
                         .aspectRatio(1, contentMode: .fit)
+                        .overlay(
+                            // While learning, tapping a pad retargets the
+                            // gesture to it, and the waiting pad gets a
+                            // distinct border so the grown-up sees which
+                            // pad is expecting a strike.
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(appState.learningPad == index ? Color.accentColor : Color.clear,
+                                        lineWidth: appState.learningPad == index ? 3 : 0)
+                        )
+                        .onTapGesture {
+                            if appState.learningPad != nil {
+                                appState.startLearning(pad: index)
+                            }
+                        }
                         // Reading-order identity: top-left pad is 1, labels
                         // run 1…16 row-major, matching the hardware grid.
                         .overlay(Text("\(index + 1)")

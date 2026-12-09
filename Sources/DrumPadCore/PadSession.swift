@@ -202,14 +202,14 @@ public final class PadSession {
     /// Manually remaps a note to a pad, delegating to `mapper.remap(note:toPad:)`.
     /// Throws `PadMapper.RemapError` when the note is outside 0–127 or the pad
     /// outside 0–15.
-    func remap(note: Int, toPad pad: Int) throws {
+    public func remap(note: Int, toPad pad: Int) throws {
         try mapper.remap(note: note, toPad: pad)
     }
 
     /// Returns the current manual bindings as JSON-encoded `Data` — the exact
     /// bytes a grown-up gesture should write to `UserDefaults`. Auto-mapped
     /// bindings are excluded (they re-derive from the note stream).
-    func savedBindings() throws -> Data {
+    public func savedBindings() throws -> Data {
         try RemapPersistence.encode(bindings: mapper.bindings())
     }
 

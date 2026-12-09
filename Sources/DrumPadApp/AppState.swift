@@ -28,6 +28,10 @@ final class AppState: ObservableObject {
     /// gesture's `.recordingStarted` action and cleared on `.stopped`; the
     /// UI gates the pad's record pulse on it.
     @Published private(set) var recordingPad: Int?
+    /// The pad whose strike the app is learning (nil when idle). Set by
+    /// `startLearning(pad:)`; the next note-on with velocity > 0 and a valid
+    /// note binds to this pad instead of triggering, then the mode clears.
+    @Published private(set) var learningPad: Int?
 
     private let session: PadSession
     private let now: () -> Double
@@ -38,6 +42,11 @@ final class AppState: ObservableObject {
     /// The microphone capture seam the record gesture records through.
     /// Injected so tests run headlessly; the default backend records nothing.
     private let mic: MicCapture
+    /// The remap persistence seam: bindings load from it at init (so a
+    /// relaunch reconstructs the remapped session) and a successful learn-
+    /// mode bind saves to it. `NoRemapStore` is the default so tests and
+    /// previews persist nothing; `launch` swaps in `UserDefaultsRemapStore`.
+    private let remapStore: RemapStore
     /// Whether the mic actually started for the armed gesture: distinguishes
     /// "capture is running" from "gesture armed but capture failed", so a
     /// failed start can never commit a buffer from a capture that never ran.
@@ -62,11 +71,16 @@ final class AppState: ObservableObject {
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
          now: @escaping () -> Double = { Date().timeIntervalSince1970 },
          audio: PadAudio = SilentAudio(),
-         mic: MicCapture = UnavailableMicCapture()) throws {
-        self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now)
+         mic: MicCapture = UnavailableMicCapture(),
+         remapStore: RemapStore = NoRemapStore()) throws {
+        let savedBindings = remapStore.load()
+        self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
+                                      savedBindings: savedBindings)
         self.now = now
         self.audio = audio
         self.mic = mic
+        self.remapStore = remapStore
+        learningPad = nil
         isMapped = session.isMapped
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
@@ -82,7 +96,8 @@ final class AppState: ObservableObject {
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
                        now: @escaping () -> Double = { Date().timeIntervalSince1970 }) throws -> AppState {
-        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now)
+        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
+                                 remapStore: UserDefaultsRemapStore())
         do {
             var buffers = [Int: [Float]]()
             for pad in PadLayout.padRange {
@@ -101,19 +116,56 @@ final class AppState: ObservableObject {
 
     /// Simulates one strike from the stand-in endpoint: the endpoint is
     /// registered first (so discovery and connection state behave as with
-    /// real hardware), then the event is routed through the session.
-    /// Returns the session outcome (nil during discovery and for unmapped
-    /// notes), and refreshes the published mirrors.
+    /// real hardware), then the event is routed through the session. Returns
+    /// the session outcome (nil during discovery, for unmapped notes, and for
+    /// strikes consumed by learn mode — see `routeStrike`), and refreshes the
+    /// published mirrors.
     @discardableResult
     func feed(note: Int, velocity: Int) -> PadSessionOutcome? {
         let endpoint = MIDIEndpointInfo(id: "simulated", name: "Simulated SMC-PAD", isSource: true)
         session.endpointAppeared(endpoint)
-        let outcome = session.handle(PadEvent(note: note, velocity: velocity), from: endpoint)
+        let outcome = routeStrike(PadEvent(note: note, velocity: velocity), from: endpoint)
         if let outcome {
             audio.play(pad: outcome.pad, gain: outcome.gain)
         }
         sync()
         return outcome
+    }
+
+    // MARK: - Learn mode
+
+    /// Arms learn mode on a pad: the next valid note-on binds to it instead
+    /// of triggering. No-op when the pad is outside `PadLayout.padRange`.
+    func startLearning(pad: Int) {
+        guard PadLayout.isValid(pad) else { return }
+        learningPad = pad
+    }
+
+    /// Disarms learn mode; strikes after this trigger normally.
+    func stopLearning() {
+        learningPad = nil
+    }
+
+    /// Routes one strike event: while learning, a note-on with velocity > 0
+    /// and a valid note binds to `learningPad` (persisting the bindings, and
+    /// consuming the strike — nil outcome, no playback, no flash) instead of
+    /// triggering; a velocity-0 release, an out-of-range note, or a remap
+    /// throw leaves learn mode armed and plays nothing. Otherwise the event
+    /// goes through the session normally.
+    private func routeStrike(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
+        guard let pad = learningPad else {
+            return session.handle(event, from: endpoint)
+        }
+        guard event.velocity > 0, MIDINote.isValid(event.note) else { return nil }
+        do {
+            try session.remap(note: event.note, toPad: pad)
+            remapStore.save(try session.savedBindings())
+            learningPad = nil
+            return nil
+        } catch {
+            // Unbindable (out-of-range note or pad): stay armed, play nothing.
+            return nil
+        }
     }
 
     /// Advances the grid's flash expiry to the injected clock's current time
@@ -200,7 +252,7 @@ final class AppState: ObservableObject {
         let parser = parsers[endpointID] ?? MIDIPacketParser()
         parsers[endpointID] = parser
         for event in parser.append(bytes) {
-            if let outcome = session.handle(event, from: endpoint) {
+            if let outcome = routeStrike(event, from: endpoint) {
                 audio.play(pad: outcome.pad, gain: outcome.gain)
             }
         }

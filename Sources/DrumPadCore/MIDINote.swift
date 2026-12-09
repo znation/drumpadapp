@@ -11,14 +11,14 @@ import Foundation
 /// No hardware pad can send a note outside this range, so out-of-range notes
 /// are never pad strikes: each site keeps its own contract (throwing,
 /// returning nil, or ignoring the event) but agrees on the boundary itself.
-enum MIDINote {
+public enum MIDINote {
     /// The valid MIDI note-number range, 0...127.
-    static let range: ClosedRange<Int> = 0...127
+    public static let range: ClosedRange<Int> = 0...127
 
     /// Whether `note` is a valid MIDI note number (0–127): the shared
     /// predicate the note-range guards use to reject out-of-range notes
     /// (throwing, returning nil, or ignoring them per each API's contract).
-    static func isValid(_ note: Int) -> Bool {
+    public static func isValid(_ note: Int) -> Bool {
         range.contains(note)
     }
 }

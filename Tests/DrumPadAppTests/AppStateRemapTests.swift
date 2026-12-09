@@ -1,0 +1,200 @@
+// AppStateRemapTests.swift — Acceptance tests for the grown-ups remap
+// "learn" mode: binding a struck note to a tapped pad, the persistence seam
+// (RemapStore), interception of both strike paths, and relaunch restore.
+
+import XCTest
+@testable import DrumPadApp
+@testable import DrumPadCore
+
+@MainActor
+final class AppStateRemapTests: XCTestCase {
+    /// Controllable clock so flash expiry is deterministic.
+    private final class Clock {
+        var time: Double = 0
+    }
+
+    /// Records every `play(pad:gain:)` call so tests can pin that an
+    /// intercepted strike plays nothing.
+    private final class RecordingAudio: PadAudio {
+        private(set) var calls: [(pad: Int, gain: Double)] = []
+        func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
+    }
+
+    /// Fake `RemapStore`: records saved bytes and serves a seeded `load()`.
+    private final class FakeRemapStore: RemapStore {
+        private(set) var saved: [Data] = []
+        private var stored: Data?
+
+        init(loadData: Data? = nil) {
+            stored = loadData
+        }
+
+        func load() -> Data? { stored }
+
+        func save(_ data: Data) {
+            saved.append(data)
+            stored = data
+        }
+    }
+
+    private func makeState(clock: Clock,
+                           audio: PadAudio = SilentAudio(),
+                           remapStore: RemapStore = NoRemapStore()) throws -> AppState {
+        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, remapStore: remapStore)
+    }
+
+    /// Feeds notes 1…16 (velocity 100) to complete discovery.
+    private func discover(with state: AppState) {
+        for note in 1...16 {
+            XCTAssertNil(state.feed(note: note, velocity: 100),
+                         "note \(note) is a discovery feed and must return nil")
+        }
+    }
+
+    // MARK: - Criterion 1: bind
+
+    /// A learn-mode strike binds the note to the pad, persists the session's
+    /// bindings, consumes the strike (no outcome, no playback, no flash),
+    /// clears the mode, and a later strike of the bound note flashes the pad.
+    func testLearnStrikeBindsNoteToPadPersistsAndConsumesStrike() throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let store = FakeRemapStore()
+        let state = try makeState(clock: clock, audio: audio, remapStore: store)
+        discover(with: state)
+
+        state.startLearning(pad: 4)
+        XCTAssertEqual(state.learningPad, 4)
+
+        // Note 40 auto-maps nowhere (only notes 1–16 were observed); the
+        // bind must consume the strike entirely.
+        let outcome = state.feed(note: 40, velocity: 100)
+        XCTAssertNil(outcome, "the learn strike is consumed — no playback outcome")
+        XCTAssertNil(state.learningPad, "a successful bind clears learn mode")
+        XCTAssertTrue(audio.calls.isEmpty, "the intercepted strike plays nothing")
+        XCTAssertFalse(state.flashingPads.contains(4), "the intercepted strike flashes nothing")
+
+        // The store received the session's bindings, decodable to [40: 4].
+        XCTAssertEqual(store.saved.count, 1)
+        let bindings = try RemapPersistence.decodeBindingData(store.saved[0])
+        XCTAssertEqual(bindings, [40: 4])
+
+        // A later strike of note 40 now triggers pad 4.
+        let later = state.feed(note: 40, velocity: 100)
+        XCTAssertEqual(later?.pad, 4)
+        XCTAssertEqual(later?.note, 40)
+        XCTAssertTrue(state.flashingPads.contains(4))
+    }
+
+    // MARK: - Criterion 2: non-binding events
+
+    /// While learning, a velocity-0 release and an out-of-range note leave
+    /// the mode armed, play nothing, and never touch the store.
+    func testReleaseAndOutOfRangeNoteDoNotBind() throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let store = FakeRemapStore()
+        let state = try makeState(clock: clock, audio: audio, remapStore: store)
+        discover(with: state)
+
+        state.startLearning(pad: 4)
+        XCTAssertNil(state.feed(note: 40, velocity: 0))
+        XCTAssertEqual(state.learningPad, 4, "a release leaves learn mode armed")
+        XCTAssertNil(state.feed(note: 200, velocity: 100))
+        XCTAssertEqual(state.learningPad, 4, "an out-of-range note leaves learn mode armed")
+        XCTAssertTrue(audio.calls.isEmpty)
+        XCTAssertTrue(store.saved.isEmpty, "no non-binding event persists anything")
+    }
+
+    // MARK: - Criterion 3: restore across relaunch
+
+    /// A second `AppState` built with the store's saved bytes maps note 40
+    /// to pad 4 — the relaunch reconstructs the remapped session.
+    func testRelaunchRestoresSavedBindings() throws {
+        let clock = Clock()
+        let store = FakeRemapStore()
+        let first = try makeState(clock: clock, remapStore: store)
+        discover(with: first)
+        first.startLearning(pad: 4)
+        XCTAssertNil(first.feed(note: 40, velocity: 100))
+        XCTAssertEqual(store.saved.count, 1)
+
+        // Relaunch: a fresh state on the same store (load serves the saved
+        // bytes) plus a fresh discovery.
+        let second = try makeState(clock: clock, remapStore: store)
+        discover(with: second)
+
+        // Note 40 still triggers pad 4 — discovery does not re-map it.
+        let outcome = second.feed(note: 40, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 4)
+        XCTAssertTrue(second.flashingPads.contains(4))
+    }
+
+    // MARK: - Criterion 4: stopLearning
+
+    /// `stopLearning()` clears the mode; a strike afterwards triggers
+    /// normally through the audio seam.
+    func testStopLearningRestoresNormalTriggering() throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio)
+        discover(with: state)
+
+        state.startLearning(pad: 7)
+        state.stopLearning()
+        XCTAssertNil(state.learningPad)
+
+        // Note 5 auto-maps to pad 4 (fifth ascending distinct note).
+        let outcome = state.feed(note: 5, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 4)
+        XCTAssertEqual(audio.calls.map(\.pad), [4], "the strike plays through the audio seam")
+    }
+
+    // MARK: - Criterion 5: the persistence seam
+
+    /// `startLearning` ignores pads outside the grid range.
+    func testStartLearningIgnoresOutOfRangePad() throws {
+        let state = try makeState(clock: Clock())
+        state.startLearning(pad: 16)
+        XCTAssertNil(state.learningPad)
+        state.startLearning(pad: 15)
+        XCTAssertEqual(state.learningPad, 15)
+    }
+
+    /// `UserDefaultsRemapStore` round-trips bytes through its suite/key
+    /// (a dedicated suite name so the real app's defaults stay untouched).
+    func testUserDefaultsRemapStoreRoundTrip() throws {
+        let suite = "AppStateRemapTests.\(UUID().uuidString)"
+        let store = UserDefaultsRemapStore(suite: suite, key: "remapBindings")
+        XCTAssertNil(store.load(), "a fresh suite loads nothing")
+
+        let bytes = Data([0x7b, 0x7d]) // "{}"
+        store.save(bytes)
+        XCTAssertEqual(store.load(), bytes)
+
+        // A second store instance on the same suite sees the saved bytes.
+        let reopening = UserDefaultsRemapStore(suite: suite, key: "remapBindings")
+        XCTAssertEqual(reopening.load(), bytes)
+
+        // Clean up the dedicated suite so repeated runs stay isolated.
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    /// `NoRemapStore` (the default) never loads and never persists, so a
+    /// default-constructed `AppState` starts unmapped-by-remap and a bind
+    /// leaves nothing behind.
+    func testNoRemapStorePersistsNothing() throws {
+        let clock = Clock()
+        let state = try makeState(clock: clock) // default remapStore
+        discover(with: state)
+        state.startLearning(pad: 4)
+        XCTAssertNil(state.feed(note: 40, velocity: 100))
+        XCTAssertNil(state.learningPad)
+
+        // Relaunch on the default store: nothing was saved, so note 40 is
+        // unmapped after discovery and triggers nothing.
+        let second = try makeState(clock: clock)
+        discover(with: second)
+        XCTAssertNil(second.feed(note: 40, velocity: 100))
+    }
+}
