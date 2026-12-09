@@ -47,6 +47,26 @@ final class AppStateTests: XCTestCase {
         _ = try AppState()
     }
 
+    /// The default clock is the monotonic system uptime, not the wall clock:
+    /// every `now` consumer measures a duration (flash expiry, record gesture
+    /// thresholds), and a wall-clock step backward would leave pads flashing
+    /// until the clock catches up. Uptime is far below any plausible epoch
+    /// timestamp, and two reads are non-decreasing — pin both.
+    func testDefaultClockIsMonotonicUptimeNotWallClock() throws {
+        let first = AppState.defaultClock()
+        let second = AppState.defaultClock()
+        XCTAssertGreaterThanOrEqual(second, first, "the default clock must never go backward")
+        // Epoch seconds are > 1.7e9 as of 2026; system uptime (seconds since
+        // boot) would need 31+ years of continuous uptime to reach 1e9, so
+        // this bound separates the two sources without flaking on long-lived
+        // machines. A wall-clock default (~1.8e9) fails it.
+        XCTAssertLessThan(first, 1.0e9,
+                          "default clock reads wall-clock epoch time, not monotonic uptime")
+        // The defaulted initializer uses the single-source default clock.
+        let state = try AppState()
+        XCTAssertNotNil(state)
+    }
+
     /// The app target derives the grid's shape from `PadLayout`'s constants
     /// (the single definition), not fresh literals — pin that the definitions
     /// are visible to the app module and hold the 16-pad 4×4 contract.

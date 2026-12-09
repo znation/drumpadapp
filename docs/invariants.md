@@ -356,6 +356,14 @@ commit when a merge changes a guarantee.
   tests `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
+- The default clock (`AppState.defaultClock`) is the monotonic system
+  uptime, not the wall clock: every `now` consumer measures a duration
+  (flash expiry at strike time + 0.2 s, record-gesture long-press/auto-cap),
+  and a wall-clock step — NTP correction, a user time change, sleep/wake
+  resync — would leave struck pads flashing until the clock catches up (or
+  expire them instantly on a forward step). `init` and `launch` both default
+  to the single-source closure. Pinned by
+  `testDefaultClockIsMonotonicUptimeNotWallClock` (AppStateTests.swift).
 - `feed(note:velocity:)` registers the stand-in endpoint via
   `endpointAppeared` before routing the event, so discovery feeds return nil
   while a mapped strike returns the outcome; `tickFlashExpiry()` advances the

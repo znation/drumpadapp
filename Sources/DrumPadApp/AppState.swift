@@ -8,8 +8,8 @@ import DrumPadCore
 /// Owns the `PadSession` and mirrors its mapping, flash, and connection
 /// state as `@Published` properties the view can observe.
 ///
-/// The clock is injected (`now: @escaping () -> Double`, default wall-clock)
-/// so tests drive flash expiry deterministically. `feed(note:velocity:)`
+/// The clock is injected (`now: @escaping () -> Double`, default the
+/// monotonic `defaultClock`) so tests drive flash expiry deterministically. `feed(note:velocity:)`
 /// simulates a strike from a stand-in endpoint; `tickFlashExpiry()` advances
 /// the grid's flash timer to the injected clock's current time.
 @MainActor
@@ -19,6 +19,17 @@ final class AppState: ObservableObject {
     /// definition — `launch` and `AppStateLaunch`'s defaults reference it
     /// instead of repeating the literal.
     static let defaultSampleRate: Double = 48_000
+
+    /// The default clock: the monotonic system uptime, not the wall clock.
+    /// Every consumer of `now` measures a duration — flash expiry
+    /// (`strike time + 0.2 s`), and the record gesture's long-press threshold
+    /// and auto-cap — so a wall-clock step (NTP correction, a grown-up
+    /// changing the time, sleep/wake resync) would corrupt them: a backward
+    /// step leaves struck pads flashing until the clock catches up (minutes
+    /// on a big correction), and a forward step expires flashes instantly.
+    /// Uptime never steps, so durations stay correct. Single definition —
+    /// `init` and `launch` default to it instead of repeating a closure.
+    static let defaultClock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     @Published private(set) var isMapped: Bool
     @Published private(set) var flashingPads: [Int]
@@ -69,7 +80,7 @@ final class AppState: ObservableObject {
     ///   is constructed, never trapping).
     init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
-         now: @escaping () -> Double = { Date().timeIntervalSince1970 },
+         now: @escaping () -> Double = AppState.defaultClock,
          audio: PadAudio = SilentAudio(),
          mic: MicCapture = UnavailableMicCapture(),
          remapStore: RemapStore = NoRemapStore()) throws {
@@ -95,7 +106,7 @@ final class AppState: ObservableObject {
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
-                       now: @escaping () -> Double = { Date().timeIntervalSince1970 }) throws -> AppState {
+                       now: @escaping () -> Double = AppState.defaultClock) throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
                                  remapStore: UserDefaultsRemapStore())
         do {
