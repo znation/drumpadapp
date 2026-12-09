@@ -184,6 +184,38 @@ final class PadSessionTests: XCTestCase {
         }
     }
 
+    // MARK: - Outcome reflects session override
+
+    func testOutcomeVoiceIsOverrideTrueAfterSetOverride() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // Note 3 maps to pad 2 (notes 1–16 ascending → pads 0–15).
+        currentTime = 1.0
+        let before = session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)
+        XCTAssertNotNil(before)
+        XCTAssertEqual(before?.pad, 2)
+        XCTAssertFalse(before!.voiceIsOverride)
+
+        // Pin the true branch: after a session override on that pad, the
+        // outcome reports it (accessor behavior is pinned by
+        // testHasOverrideAccessor).
+        try session.pool.setOverride([0.5, 0.3, 0.1], forPad: 2)
+        currentTime = 1.05
+        let after = session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)
+        XCTAssertNotNil(after)
+        XCTAssertEqual(after?.pad, 2)
+        XCTAssertTrue(after!.voiceIsOverride)
+    }
+
     // MARK: - VoicePool.hasOverride
 
     func testHasOverrideAccessor() throws {

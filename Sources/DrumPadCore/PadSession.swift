@@ -26,7 +26,9 @@ final class PadSession {
     private let tracker = ConnectionTracker()
     private let registry = EndpointRegistry()
     private let mapper: PadMapper
-    private let pool: VoicePool
+    // Internal (not private) so tests can set session overrides and exercise
+    // the outcome's `voiceIsOverride` true branch; App targets cannot see it.
+    let pool: VoicePool
     private let grid = GridSessionState()
     private let now: () -> Double
     private let recording = RecordingSession()
