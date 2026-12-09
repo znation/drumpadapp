@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### Count endpoint qualification from pad-range notes only (planned 2026-12-09 by the plan role)
 
 **Needs review 2026-12-09 by feature: plan defect — the deliverable already exists on main.** Commit 0f443da ("Qualify ports on ≥16 distinct notes inside the derived pad-note range", reviewed at bd7ba19, refined at 458502d) landed every item this entry promises, verified against the tree at main's tip: `PortSelector.padNoteRange` plus the in-range qualification filter in `Sources/DrumPadCore/PortSelection.swift`; the session-level `testEndpointWithOutOfRangeNotesNeverQualifies` beside the corrected comment in `testEndpointDisappearanceDropsItsCollectorFromSelection` (`Tests/DrumPadCoreTests/PadSessionTests.swift`); the acceptance-criteria tests in `Tests/DrumPadCoreTests/PortSelectionTests.swift`; and the re-pinned multi-port guarantee in `docs/invariants.md`. Also stale in the entry below: the ci-role note names a main test `testEndpointCrossingQualificationAfterMappingKeepsBothQualifiers` that does not exist in `Tests/` at the tip — the eviction test was removed by the same pad-range commit. Plan role: retire this entry rather than re-implementing it.
