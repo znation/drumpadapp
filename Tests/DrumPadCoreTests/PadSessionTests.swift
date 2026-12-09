@@ -25,14 +25,20 @@ final class PadSessionTests: XCTestCase {
         return (session, clock)
     }
 
-    /// Builds a session with notes 1–16 auto-mapped ascending to pads 0–15
-    /// (all from `endpoint`), with a caller-controlled clock.
-    private func makeMappedSession() throws -> (PadSession, Clock) {
-        let (session, clock) = try makeSession()
+    /// Feeds notes 1–16 from `endpoint` so the session auto-maps them
+    /// ascending to pads 0–15; asserts the mapping completed.
+    private func autoMap(_ session: PadSession) {
         for note in 1...16 {
             session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
         }
         XCTAssertTrue(session.isMapped)
+    }
+
+    /// Builds a session with notes 1–16 auto-mapped ascending to pads 0–15
+    /// (all from `endpoint`), with a caller-controlled clock.
+    private func makeMappedSession() throws -> (PadSession, Clock) {
+        let (session, clock) = try makeSession()
+        autoMap(session)
         return (session, clock)
     }
 
@@ -348,10 +354,7 @@ final class PadSessionTests: XCTestCase {
             kitAssignment: KitAssignment.defaultKit.mapping,
             now: { currentTime }
         )
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(session.isMapped)
+        autoMap(session)
 
         // Note 3 maps to pad 2 (notes 1–16 ascending → pads 0–15).
         currentTime = 1.0
@@ -617,10 +620,7 @@ final class PadSessionTests: XCTestCase {
         )
 
         // Feed notes 1–16 to trigger auto-map, then strike note 50.
-        for note in 1...16 {
-            restored.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(restored.isMapped)
+        autoMap(restored)
 
         // First strike of note 50 records it in the store and triggers.
         clock.time = 1.0
@@ -639,10 +639,7 @@ final class PadSessionTests: XCTestCase {
         )
 
         // Feed 16 notes for auto-map.
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(session.isMapped)
+        autoMap(session)
 
         // Strike note 5 (5th ascending → pad 4). No remap applied.
         clock.time = 1.0
@@ -715,10 +712,7 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(session.connectionStatus, .connected)
 
         // A following strike still routes normally (discovery unaffected).
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(session.isMapped)
+        autoMap(session)
         let outcome = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
         XCTAssertNotNil(outcome)
         XCTAssertEqual(outcome?.pad, 0)
@@ -1053,7 +1047,8 @@ final class PadSessionTests: XCTestCase {
 
     func testResetOverridesOnCleanSessionIsNoOp() throws {
         let (session, clock) = try makeMappedSession()
-        // Record the outcomes for all mapped notes (1–16).
+        // Record the outcomes for all mapped notes (1–16); the re-strikes
+        // below use separate clock times, so no flash-expiry interference.
         var outcomesBefore: [Int: PadSessionOutcome?] = [:]
         for note in 1...16 {
             clock.time = Double(note) * 0.01
