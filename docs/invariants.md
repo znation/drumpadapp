@@ -81,6 +81,17 @@ commit when a merge changes a guarantee.
   session override is set; `clearOverrides()` resets all.
   Pinned by: `testHasOverrideAccessor` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- `masterVolume` starts at `1.0` and multiplies every strike's outcome gain exactly once, at the
+  session outcome; `setMasterVolume` accepts only `0.0...1.0` (NaN included as out of range) and
+  throws `PadSessionVolumeError.outOfRange` without changing the current value. A strike at volume
+  0 still flashes its pad and returns an outcome with `gain == 0.0`; unmapped-note events and
+  velocity-0 releases return nil and never touch the volume.
+  Pinned by: `testMasterVolumeDefaultsToOneAndChangesNothing`, `testSetMasterVolumeScalesStrikeGain`,
+  `testMasterVolumeZeroStillFlashesAndReturnsOutcome`,
+  `testSetMasterVolumeOutOfRangeThrowsAndKeepsPreviousValue`,
+  `testMasterVolumeSurvivesUnmappedNoteAndRelease`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadSession record integration
 
 - While `RecordingSession.state == .recording(pad:)`, strikes of the recording pad are

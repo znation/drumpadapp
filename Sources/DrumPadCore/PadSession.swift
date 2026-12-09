@@ -2,6 +2,14 @@
 
 import Foundation
 
+// MARK: - PadSessionVolumeError
+
+/// Errors thrown when setting the session's master volume.
+enum PadSessionVolumeError: Error {
+    /// The requested volume is outside `0.0...1.0` (NaN counts as out of range).
+    case outOfRange(Double)
+}
+
 // MARK: - PadSessionOutcome
 
 /// The result of routing one event through the session: which pad flashed,
@@ -32,6 +40,8 @@ final class PadSession {
     private let grid = GridSessionState()
     private let now: () -> Double
     private let recording = RecordingSession()
+    /// Session-level volume multiplier applied to every strike's outcome gain.
+    private(set) var masterVolume: Double = 1.0
     /// Cache of the note set used to gate post-map strikes, built from the
     /// currently selected connections' notes. `nil` until the mapper is
     /// mapped; invalidated whenever new notes can enter the store so the
@@ -115,7 +125,7 @@ final class PadSession {
         let isOverride = pool.hasOverride(pad: trigger.pad)
         return PadSessionOutcome(
             pad: trigger.pad,
-            gain: trigger.gain,
+            gain: trigger.gain * masterVolume,
             note: event.note,
             voiceIsOverride: isOverride
         )
@@ -204,6 +214,23 @@ final class PadSession {
     /// ongoing recording, or nil when there was no gesture.
     func release() -> RecordAction? {
         recording.padUp()
+    }
+
+    // MARK: - Master volume
+
+    /// Sets the session-level volume multiplier applied to every strike's
+    /// outcome gain (`0.0...1.0`, no clamping — callers that want clamping can
+    /// clamp before calling). A rejected value leaves the current volume
+    /// untouched. Flashing is unaffected: a strike at volume 0 still flashes
+    /// the pad and returns an outcome with `gain == 0.0`.
+    ///
+    /// - Throws: `PadSessionVolumeError.outOfRange` when `value` is not within
+    ///   `0.0...1.0` (NaN is out of range by this rule).
+    func setMasterVolume(_ value: Double) throws {
+        guard (0.0...1.0).contains(value) else {
+            throw PadSessionVolumeError.outOfRange(value)
+        }
+        masterVolume = value
     }
 
     // MARK: - Private
