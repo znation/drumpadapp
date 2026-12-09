@@ -1,0 +1,39 @@
+# Running DrumPad on an iPad
+
+The app is a SwiftPM package (`Package.swift`) for macOS development, plus a checked-in
+Xcode project (`DrumPad.xcodeproj`) that wraps the same `Sources/DrumPadApp` sources into
+an iPadOS app. `Package.swift` is untouched: `swift build` / `swift test` keep working
+exactly as before.
+
+## Run on a simulator or a real iPad
+
+1. Open `DrumPad.xcodeproj` in Xcode.
+2. Select the **DrumPad** target → *Signing & Capabilities*: choose your development
+   team. The bundle id is `com.drumpad.app`; change it if your team already claims that
+   identifier. (Device signing is yours to set — it cannot be pre-configured in the repo.)
+3. Pick a connected iPad — or an iPad simulator — in the run-destination menu and press
+   **Run**. The target is iPad-only, iPadOS 17+, landscape-only.
+
+The shared scheme `DrumPad` also builds headlessly:
+
+```
+xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
+  -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+```
+
+## Bluetooth MIDI notes
+
+- The first Bluetooth MIDI scan shows the system's Bluetooth permission prompt; accept it.
+- Do **not** pair the SMC-PAD in iOS Settings. Settings-level pairing breaks the app's
+  MIDI connection — pair and connect the pad from inside the app (per the project brief).
+- CoreMIDI needs no entitlements on iOS; no entitlements file is checked in.
+
+## What is where
+
+- `DrumPad.xcodeproj` — one app target `DrumPad`; compiles `Sources/DrumPadApp/*.swift`
+  directly and links the `DrumPadCore` library product from the repo's `Package.swift`
+  via a local package reference. No duplicated sources, no second `@main` — the entry
+  point is the existing `@main struct DrumPadApp` in `Sources/DrumPadApp/DrumPadApp.swift`.
+- `DrumPad/Info.plist` — bundle id, microphone usage string, landscape-only iPad
+  orientations, empty launch screen. No app icon yet (Xcode default).
+- `xcuserdata/` is git-ignored; only the shared scheme is checked in.
