@@ -117,7 +117,10 @@ final class VoicePool {
         }
 
         // Peak-normalize: find the maximum absolute sample, then scale.
-        let peak = buffer.map { abs($0) }.max() ?? 0.0
+        // Single pass: reduce with max avoids materializing a full copy of
+        // the buffer (up to 8 s of Floats, ~1.5 MB at 48 kHz) just to take
+        // its max.
+        let peak = buffer.reduce(0.0) { max($0, abs($1)) }
         guard peak > 0 else {
             // All zeros: store as-is (already normalized to 0, which is ≤ 1.0).
             overrides[index] = buffer
