@@ -123,6 +123,13 @@ commit when a merge changes a guarantee.
   `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- Velocity-0 releases are dropped before port selection runs: a release never
+  routes, even from an endpoint that is not currently selected and even for a
+  note that is not a pad note in the selection's note set — ordinary note-ups
+  do no selection work and can never trigger a pad.
+  Pinned by: `testReleaseOfMappedNoteFromNonSelectedEndpointReturnsNil`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 - `VoicePool.voice(forPad:)` accepts every index in 0–15: pad 15 (the range's last valid index)
   returns its override or kit voice, and 16 returns nil — the missing-voice and out-of-range
   guards are pinned on both sides of the boundary.

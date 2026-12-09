@@ -112,6 +112,36 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNil(outcome)
     }
 
+    func testReleaseOfMappedNoteFromNonSelectedEndpointReturnsNil() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // B holds 3 distinct notes (50–52): below the 16-note qualification,
+        // so A is selected and B's notes are not pad notes.
+        for note in 50...52 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+
+        // A strike of B's note is not a pad note in the selected endpoint's
+        // note set: no trigger.
+        clock.time = 1.0
+        XCTAssertNil(session.handle(PadEvent(note: 51, velocity: 100), from: endpointB))
+
+        // The release (velocity 0) of the SAME non-pad note is dropped before
+        // port selection ever runs — nil, never an accidental trigger through
+        // the selection's note set (it holds none of 50–52 either).
+        clock.time = 1.05
+        XCTAssertNil(session.handle(PadEvent(note: 51, velocity: 0), from: endpointB))
+
+        // Nothing routed: no pad flashed.
+        XCTAssertEqual(session.flashingPads, [])
+
+        // A selected endpoint's strike still routes normally afterwards.
+        clock.time = 2.0
+        let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 4)
+    }
+
     // MARK: - Multi-port
 
     func testMultiPortOnlySelectedTrigger() throws {
