@@ -28,6 +28,18 @@ commit when a merge changes a guarantee.
   Pinned by: `testInitThrowsForOutOfRangePadKey`, `testInitThrowsForNegativePadKey`,
   `testInitAcceptsEmptyAssignment` (Tests/DrumPadCoreTests/VoicePoolTests.swift).
 
+## GridSessionState (flash state)
+
+- A flash records an expiry (`time + GridSessionState.defaultFlashDurationSeconds`, default 0.2 s)
+  and the pad stays flashing until an explicit `unflash(pad:)` or an `advance(to:)`/expiry at that
+  instant (inclusive). `flash(pad:at:)` on an already-flashing pad restarts its timer.
+  `expiredPads(now:)` is a pure query — it never mutates state — and `advance(to:)` unflashes
+  exactly the pads `expiredPads` returns and drops their expiry records.
+  Pinned by: `testFlashAtTimeExpiresAfterDefaultDurationInclusive`,
+  `testReflashRestartsTimer`, `testExpiredPadsIsPureAscendingQuery`,
+  `testParameterlessFlashAndUnflashStillWorkWithExpiry`,
+  `testAdvanceClearsManyExpiriesAndKeepsUnexpiredPads` (Tests/DrumPadCoreTests/PadGridTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`
