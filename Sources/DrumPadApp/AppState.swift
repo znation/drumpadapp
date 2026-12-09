@@ -170,10 +170,7 @@ final class AppState: ObservableObject {
         let endpoint = MIDIEndpointInfo(id: "simulated", name: "Simulated SMC-PAD", isSource: true)
         session.endpointAppeared(endpoint)
         let outcome = routeStrike(PadEvent(note: note, velocity: velocity), from: endpoint)
-        if let outcome {
-            audio.play(pad: outcome.pad, gain: outcome.gain)
-            haptics.trigger()
-        }
+        playStrike(outcome)
         sync()
         return outcome
     }
@@ -311,10 +308,7 @@ final class AppState: ObservableObject {
         let parser = parsers[endpointID] ?? MIDIPacketParser()
         parsers[endpointID] = parser
         for event in parser.append(bytes) {
-            if let outcome = routeStrike(event, from: endpoint) {
-                audio.play(pad: outcome.pad, gain: outcome.gain)
-                haptics.trigger()
-            }
+            playStrike(routeStrike(event, from: endpoint))
         }
         sync()
     }
@@ -352,6 +346,14 @@ final class AppState: ObservableObject {
         // construction, so the throw path is unreachable.
         try! session.setMasterVolume(clamped)
         sync()
+    }
+
+    /// Plays audio and fires haptics for a non-nil strike outcome. A nil
+    /// outcome (discovery phase, unmapped note, learn-mode bind) is silent.
+    private func playStrike(_ outcome: PadSessionOutcome?) {
+        guard let outcome else { return }
+        audio.play(pad: outcome.pad, gain: outcome.gain)
+        haptics.trigger()
     }
 
     /// Refreshes the published mirrors from the session, assigning only the
