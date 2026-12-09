@@ -119,4 +119,47 @@ VoicePool plan consumes, so it merges independently and in either order.
   `.clap` at pad 3 afterwards.
 - `sound(forPad:)` returns nil for −1 and 16 on a valid assignment.
 
+### Implement MIDI connection-status tracker as pure logic (planned 2026-12-08 by the plan role)
+
+**Goal.** The pure-logic core of the connection status dot (PLAN.md §7 "Connection UI: status
+dot (connected/disconnected)"): a tracker that turns endpoint appear/disappear events into a
+connected/disconnected status and reports when the status changes. `EndpointRegistry` already
+tracks endpoints (`Sources/DrumPadCore/MIDIService.swift`) but nothing derives a connection
+status from it — grep confirms no `ConnectionState`/`isConnected`/`ConnectionStatus` symbol
+exists in Sources, Tests, PLANS.md, or PLANS-DONE.md. No CoreMIDI import: the tracker works on
+the existing `MIDIEndpointInfo` value type, so it builds and tests with `swift test`.
+
+**Approach.**
+- Add `Sources/DrumPadCore/MIDIConnectionState.swift`:
+  - `enum ConnectionStatus: Equatable` — `disconnected`, `connected`.
+  - `final class ConnectionTracker` — owns an `EndpointRegistry` internally.
+    - `var status: ConnectionStatus` — `connected` when at least one endpoint is registered,
+      `disconnected` when none are.
+    - `func endpointAppeared(_ info: MIDIEndpointInfo) -> Bool` — registers the endpoint and
+      returns whether `status` changed as a result (true only on the first endpoint, i.e.
+      disconnected → connected).
+    - `func endpointDisappeared(id: String) -> Bool` — removes the endpoint and returns whether
+      `status` changed (true only when the last endpoint leaves, i.e. connected → disconnected;
+      false when other endpoints remain or the id was unknown).
+- Add `Tests/DrumPadCoreTests/MIDIConnectionStateTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/MIDIConnectionState.swift` (new),
+`Tests/DrumPadCoreTests/MIDIConnectionStateTests.swift` (new).
+
+**Approach notes.** The tracker delegates endpoint bookkeeping to `EndpointRegistry` (first-seen
+order, in-place updates) rather than duplicating it; only the status derivation is new. The
+later SwiftUI milestone renders `status` as the dot; nothing here touches UI or CoreMIDI.
+
+**Acceptance criteria.**
+- A fresh `ConnectionTracker` has `status == .disconnected`.
+- `endpointAppeared(infoA)` returns `true` and `status` becomes `.connected`; a second
+  `endpointAppeared(infoB)` returns `false` and status stays `.connected`.
+- `endpointDisappeared(id: infoA.id)` returns `false` while infoB is still registered and status
+  stays `.connected`; `endpointDisappeared(id: infoB.id)` then returns `true` and status becomes
+  `.disconnected`.
+- `endpointDisappeared(id: "unknown")` returns `false` and leaves status unchanged, both when
+  connected and when disconnected.
+- After disconnect, `endpointAppeared(infoA)` again returns `true` and status returns to
+  `.connected` (reconnect works).
+
 ## Done
