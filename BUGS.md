@@ -10,6 +10,7 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 - Stale mapped-gate cache routes a struck note from an endpoint evicted after mapping
   (found by the qa role 2026-12-09)
+  **Director handoff 2026-12-09**
   Symptom: on main's tip, `swift test` fails at
   `PadSessionTests.testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
   (Tests/DrumPadCoreTests/PadSessionTests.swift:216):
@@ -33,13 +34,37 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   lets through. PadMapper.observe ignores post-map events
   (Sources/DrumPadCore/PadMapper.swift:57), so the mapper never re-maps. Test added by
   coverage commit f9bab1f on 2026-12-09.
-  **Validation gap:** slow-check — the full swift test suite inside Docker is the only way to see it.
+  Handoff note (bugfix role 2026-12-09): the suspected cause is only half the story. The gate
+  cache is invalidated on selection changes (see Fixed below, same day) but the pinned
+  eviction cannot happen in DrumPadCore at all: `PortSelector.select` returns all qualifying
+  connections, so with A and B each holding ≥16 distinct notes the selection stays {A, B} and
+  note 1 from A routes — verified in swift:6.0 Docker with a debug build (selection
+  ["A", "B"], gate holds 1–16 and 64–79). Sole-qualifier eviction never existed
+  (grep "evict" across Sources matches nothing but comments). Making it real — select only
+  sole qualifiers, so one endpoint crossing 16 notes evicts the other — is a product-behavior
+  fork (it would mute a two-controller setup) and the current test contradicts the merged
+  design invariants.md previously pinned; the docs entry now says eviction is unimplemented.
+  Resolution needs a user/director decision: implement sole-qualifier selection, or retire the
+  test and its expectation.
 
 ## Verified
 
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
 
 ## Fixed
+
+- Stale mapped-gate cache survives a port-selection change (found by the qa role 2026-12-09)
+  Symptom: `PadSession`'s `cachedMappedNotes` gate set was invalidated on new notes and
+  endpoint disappearance but not when `PortSelector.select` returned a different selection,
+  so the first post-map strike's cached set could persist across a selection change.
+  Fix: `PadSession.handle` now recomputes the selection on every post-map strike and rebuilds
+  the cache when the selected endpoint ids differ from the ones the cache was built from
+  (`cachedSelection`), keeping the perf-gate rebuild-avoidance for the steady state.
+  Scope: this closes the cache-staleness half only; the eviction the original entry expected
+  does not exist in DrumPadCore and remains open above with the director.
+  **Validation gap:** unclear-invariant — confirming which half failed required reconstructing
+  PortSelector's keep-all-qualifiers contract in a debug build; docs/invariants.md updated in
+  the same commit to record it.
 
 - RecordingSession.padUp did not end the gesture when the finger left after the long-press threshold (found by the bugfix role 2026-12-08)
   Symptom: after `padDown` started a candidate and before `tick` armed the recording (hold ≥ 0.6 s),

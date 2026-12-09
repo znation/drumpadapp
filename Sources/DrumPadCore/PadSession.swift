@@ -44,9 +44,11 @@ final class PadSession {
     private(set) var masterVolume: Double = 1.0
     /// Cache of the note set used to gate post-map strikes, built from the
     /// currently selected connections' notes. `nil` until the mapper is
-    /// mapped; invalidated whenever new notes can enter the store so the
-    /// next `handle` rebuilds it once.
+    /// mapped; invalidated whenever new notes can enter the store or the
+    /// port selection changes, so the next `handle` rebuilds it once.
     private var cachedMappedNotes: Set<Int>?
+    /// The endpoint ids the cache was built from; a change evicts the cache.
+    private var cachedSelection: [String] = []
 
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     var isMapped: Bool { mapper.isMapped }
@@ -103,13 +105,16 @@ final class PadSession {
         // are dropped first so ordinary note-ups never rebuild anything; the
         // note set is cached and only rebuilt when invalidated by new notes.
         guard event.velocity > 0 else { return nil }
+        let selected = PortSelector.select(from: store.connections())
         let mappedNotes: Set<Int>
-        if let cached = cachedMappedNotes {
+        if let cached = cachedMappedNotes, selected.map(\.endpoint.id) == cachedSelection {
             mappedNotes = cached
         } else {
-            let selected = PortSelector.select(from: store.connections())
+            // The selection changed (an endpoint qualified or lost its
+            // qualification), so the cached gate set is stale: rebuild.
             mappedNotes = Set(selected.flatMap { $0.notes })
             cachedMappedNotes = mappedNotes
+            cachedSelection = selected.map { $0.endpoint.id }
         }
         guard MIDIFilter.isPadNote(event, mappedNotes: mappedNotes) else {
             return nil
