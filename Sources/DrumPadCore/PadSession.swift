@@ -32,7 +32,6 @@ public struct PadSessionOutcome {
 public final class PadSession {
     private let store = EndpointNoteStore()
     private let tracker = ConnectionTracker()
-    private let registry = EndpointRegistry()
     private let mapper: PadMapper
     // Internal (not private) so tests can set session overrides and exercise
     // the outcome's `voiceIsOverride` true branch; App targets cannot see it.
@@ -233,15 +232,14 @@ public final class PadSession {
 
     // MARK: - Endpoint lifecycle
 
-    /// Registers a discovered endpoint with the connection tracker and the
-    /// endpoint registry, and marks its collector live in the note store so
-    /// its stored notes rejoin the strike gate. Returns whether the connection
-    /// status changed as a result (only the first endpoint flips
-    /// disconnected → connected).
+    /// Registers a discovered endpoint with the connection tracker, and
+    /// marks its collector live in the note store so its stored notes
+    /// rejoin the strike gate. Returns whether the connection status
+    /// changed as a result (only the first endpoint flips disconnected →
+    /// connected).
     @discardableResult
     public func endpointAppeared(_ info: MIDIEndpointInfo) -> Bool {
         let changed = tracker.endpointAppeared(info)
-        registry.endpointAppeared(info)
         // Re-arm triggering: a reappearance clears any dormant mark, so the
         // endpoint's accumulated notes rejoin the gate without feeding the
         // mapper again (the mapping is untouched by disconnects).
@@ -249,8 +247,8 @@ public final class PadSession {
         return changed
     }
 
-    /// Removes a disappeared endpoint from the connection tracker and the
-    /// endpoint registry, and marks its collector dormant in the note store.
+    /// Removes a disappeared endpoint from the connection tracker, and
+    /// marks its collector dormant in the note store.
     /// Returns whether the connection status changed as a result (only the
     /// last endpoint flips connected → disconnected).
     ///
@@ -270,7 +268,6 @@ public final class PadSession {
     @discardableResult
     public func endpointDisappeared(id: String) -> Bool {
         let changed = tracker.endpointDisappeared(id: id)
-        registry.endpointDisappeared(id: id)
         // Go dormant: the collector's notes leave the strike gate but are
         // kept, so a reappearance re-arms without re-discovery.
         store.markDisappeared(id: id)
