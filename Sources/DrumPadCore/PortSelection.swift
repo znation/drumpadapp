@@ -5,15 +5,37 @@ import Foundation
 /// Picks the endpoint(s) that carry pad notes.
 ///
 /// Per PLAN.md §7: "with multiple enumerated ports, prefer the port that
-/// emits pad notes, else merge all". An endpoint qualifies when its
-/// deduplicated note set contains at least `PadMapper.padCount` (16)
-/// distinct notes.
+/// emits pad notes, else merge all". A port "emits pad notes" under the
+/// range rule: it holds at least `PadMapper.padCount` (16) distinct notes
+/// inside the pad-note range derived from the connections. A mixed
+/// pad-plus-extra set still qualifies — junk notes mixed into an otherwise
+/// valid 16-note set do not disqualify the connection — while a connection
+/// whose notes all lie outside the range never qualifies.
 enum PortSelector {
+    /// The pad-note range, anchored by the first connection (first-seen
+    /// order) whose note set holds at least `PadMapper.padCount` (16)
+    /// distinct notes: its lowest note through lowest + 15. Nil when no
+    /// connection holds 16 distinct notes.
+    static func padNoteRange(from connections: [MIDIConnection]) -> Range<Int>? {
+        for connection in connections {
+            let distinct = Set(connection.notes)
+            if distinct.count >= PadMapper.padCount, let lowest = distinct.min() {
+                return lowest..<(lowest + PadMapper.padCount)
+            }
+        }
+        return nil
+    }
+
     /// Returns the qualifying connections in first-seen order, or all
-    /// connections when none qualify (merged fallback). Empty input
-    /// returns empty.
+    /// connections when none qualify (merged fallback). A connection
+    /// qualifies iff its note set holds at least `PadMapper.padCount` (16)
+    /// distinct notes inside the range from `padNoteRange(from:)`. Empty
+    /// input returns empty.
     static func select(from connections: [MIDIConnection]) -> [MIDIConnection] {
-        let qualifying = connections.filter { Set($0.notes).count >= PadMapper.padCount }
+        guard let range = padNoteRange(from: connections) else { return connections }
+        let qualifying = connections.filter { connection in
+            Set(connection.notes).intersection(range).count >= PadMapper.padCount
+        }
         return qualifying.isEmpty ? connections : qualifying
     }
 }

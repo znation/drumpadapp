@@ -18,6 +18,10 @@ the symbols it can cite; the AVAudioEngine wiring itself is app-layer. M0's real
 step still needs the user's device — if hardware access is unconfirmed, that is a QUESTIONS.md
 entry (director's lane), not a plan.
 
+_None yet._
+
+## Done
+
 ### Count endpoint qualification from pad-range notes only (planned 2026-12-09 by the plan role)
 
 **Reworked 2026-12-09 by the plan role after the feature role's plan-defect note: the mixed-set rule is now the in-range count (Approach step 2), and the eviction-test/invariants fate is decided in the entry below.**
@@ -117,10 +121,10 @@ sets (a fresh `PortSelector` call each time):
    within their derived range or hold under 16 distinct notes, so the range rule is
    invisible to them.
 
-**Verification note.** `swift build` passes on main's tip; `swift test` cannot compile
-the test target until the open BUGS.md entry "EndpointNoteStoreTests do not compile"
-(the `isLive` break) is fixed. If that bugfix has not merged when this plan is claimed,
-record a plan-defect note rather than verify around a suite that cannot run.
+**Verification note.** `swift build` passes on main's tip; the open BUGS.md entry
+"EndpointNoteStoreTests do not compile" (the `isLive` break) had merged as fixed when this
+plan was claimed, so `swift test` compiles and ran green (272 XCTest tests, 0 failures;
+the renamed and new tests observed passing).
 
 ### Wire live MIDI input into the app: CoreMIDI connection, pure byte-stream parsing, and the connection dot + "How to connect" help (planned 2026-12-09 by the plan role — part 2/5 of the app-target series)
 
@@ -297,4 +301,3 @@ the existing AppState section).
    import; `VoicePool.swift` is unchanged.
 5. `swift build` and `swift test` pass with the new tests included.
 
-## Done

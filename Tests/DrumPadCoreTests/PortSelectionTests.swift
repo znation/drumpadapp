@@ -54,6 +54,80 @@ final class PortSelectionTests: XCTestCase {
         )
     }
 
+    private func connection(id: String, notes: [Int]) -> MIDIConnection {
+        MIDIConnection(
+            endpoint: MIDIEndpointInfo(id: id, name: "Port \(id)", isSource: true),
+            notes: notes
+        )
+    }
+
+    // MARK: - padNoteRange
+
+    func testPadNoteRangeAnchorsAtFirstConnectionWith16DistinctNotes() {
+        let range = PortSelector.padNoteRange(from: [
+            connection(id: "A", notes: Array(101...116)),
+        ])
+        XCTAssertEqual(range, 101..<117)
+    }
+
+    func testPadNoteRangeSkipsShorterConnectionAndUsesFirstQualifier() {
+        // A holds only 5 distinct notes; B holds 16 starting at note 7.
+        let range = PortSelector.padNoteRange(from: [
+            connection(id: "A", notes: Array(1...5)),
+            connection(id: "B", notes: Array(7...22)),
+        ])
+        XCTAssertEqual(range, 7..<23)
+    }
+
+    func testPadNoteRangeIsNilWhenNoConnectionHolds16DistinctNotes() {
+        XCTAssertNil(PortSelector.padNoteRange(from: [
+            connection(id: "A", notes: Array(1...5)),
+            connection(id: "B", notes: Array(100...106)),
+        ]))
+        XCTAssertNil(PortSelector.padNoteRange(from: []))
+    }
+
+    func testPadNoteRangeCountsDistinctNotesNotDuplicates() {
+        // 20 entries but only 15 distinct notes: not an anchor.
+        XCTAssertNil(PortSelector.padNoteRange(from: [
+            connection(id: "A", notes: Array(1...15) + [1, 2, 3, 4, 5]),
+        ]))
+    }
+
+    // MARK: - PortSelector range rule
+
+    func testSelectPrefersPadRangePortOverOutOfRangeJunkPort() {
+        // The two documented presets: 1...16 and 101...116, first-seen order
+        // puts 1...16 first. The derived range is 1...16; the 101...116 set
+        // lies outside it and never qualifies.
+        let selected = PortSelector.select(from: [
+            connection(id: "A", notes: Array(1...16)),
+            connection(id: "B", notes: Array(101...116)),
+        ])
+        XCTAssertEqual(selected.map(\.endpoint.id), ["A"])
+    }
+
+    func testMixedPadPlusExtraSetStillQualifiesAndJunkPortIsExcluded() {
+        // A holds 1...16 plus note 17 (17 distinct, 16 inside range 1...16):
+        // junk mixed into a valid set does not disqualify. B is pure junk
+        // (100...115, all outside 1...16) and is excluded.
+        let selected = PortSelector.select(from: [
+            connection(id: "A", notes: Array(1...16) + [17]),
+            connection(id: "B", notes: Array(100...115)),
+        ])
+        XCTAssertEqual(selected.map(\.endpoint.id), ["A"])
+    }
+
+    func testScatteredAnchorThatDoesNotFillRangeFallsBackToAll() {
+        // A's 16 distinct notes are 1...8 plus 100...107: it anchors the
+        // range at 1 (1...16) but holds only 8 distinct notes inside it, so
+        // nothing qualifies and the merged fallback returns all connections.
+        let all = PortSelector.select(from: [
+            connection(id: "A", notes: Array(1...8) + Array(100...107)),
+        ])
+        XCTAssertEqual(all.map(\.endpoint.id), ["A"])
+    }
+
     func testSelectPrefersQualifyingConnectionsInFirstSeenOrder() {
         // A qualifies (16 distinct notes), B does not (3), C qualifies (16).
         let selected = PortSelector.select(from: [

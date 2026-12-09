@@ -241,41 +241,40 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(bStrike?.pad, 9)
     }
 
-    func testEndpointCrossingQualificationAfterMappingEvictsOldSelection()
+    func testEndpointWithOutOfRangeNotesNeverQualifies()
     throws {
-        // Steady state: notes 1–16 auto-mapped from A; A qualifies alone.
-        let (session, _) = try makeMappedSession()
+        // Steady state: notes 1–16 auto-mapped from A; the pad-note range
+        // anchors at 1 (1–16) and A qualifies alone.
+        let (session, clock) = try makeMappedSession()
         XCTAssertNotNil(session.handle(PadEvent(note: 1, velocity: 100), from: endpoint))
 
         // Register B first (endpoint registration is lifecycle-driven, not
         // event-driven; without it the tracker still reports disconnected).
         XCTAssertTrue(session.endpointAppeared(endpointB))
 
-        // B accumulates 16 distinct notes post-map (64...79), crossing the
-        // qualification threshold. With B selected alone, B's note 64 is the
-        // 17th ascending mapped note, but the auto-map bound only notes
-        // 1–16, so note 64 has no pad and pool.trigger returns nil for it —
-        // B produces no outcome.
+        // B accumulates 16 distinct notes post-map (64…79), but none lies
+        // inside the derived range 1–16, so B never joins the selection —
+        // even though its raw distinct-note count would satisfy the old
+        // count-only rule.
         for note in 64...79 {
             session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
         }
-        let bStrike = session.handle(PadEvent(note: 64, velocity: 100), from: endpointB)
-        XCTAssertNil(bStrike)
+        clock.time = 1.0
+        // B's strikes return nil: note 70 is not in the selection's gate
+        // set, and neither is any of B's out-of-range notes.
+        XCTAssertNil(session.handle(PadEvent(note: 70, velocity: 100), from: endpointB))
+        XCTAssertNil(session.handle(PadEvent(note: 64, velocity: 100), from: endpointB))
         XCTAssertTrue(session.isMapped)
 
-        // The join is exercised with a positive case: B's note 70 is in the
-        // auto-mapped set (bound to pad 5), so with B selected alone it still
-        // triggers through the freshly rebuilt gate set.
-        let mappedBStrike = session.handle(PadEvent(note: 70, velocity: 100), from: endpointB)
-        XCTAssertNotNil(mappedBStrike)
-        XCTAssertEqual(mappedBStrike?.pad, 5)
+        // A keeps serving: its mapped strikes route normally while B
+        // accumulates out-of-range notes.
+        clock.time = 2.0
+        let aOutcome = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(aOutcome)
+        XCTAssertEqual(aOutcome?.pad, 0)
 
-        // A no longer qualifies, so A is evicted from the selection: an A
-        // strike must not trigger — the gate reflects the current selection.
-        let staleStrike = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
-        XCTAssertNil(staleStrike)
-
-        // The session stays connected; eviction is purely a selection change.
+        // The session stays connected; B's presence is purely a selection
+        // matter, not a lifecycle one.
         XCTAssertEqual(session.connectionStatus, .connected)
     }
 
@@ -772,10 +771,12 @@ final class PadSessionTests: XCTestCase {
     }
 
     func testEndpointDisappearanceDropsItsCollectorFromSelection() throws {
-        // Endpoint A auto-maps alone (notes 1–16). Endpoint B then appears
-        // and strikes a note that is mapped — note 5 — without reaching the
-        // 16-note qualification threshold, so the merged fallback keeps both
-        // endpoints selected and B's note 5 routes.
+        // Endpoint A auto-maps alone (notes 1–16): A qualifies on its own
+        // (16 distinct notes inside the derived range 1–16). Endpoint B then
+        // appears and strikes a note that is mapped — note 5 — without
+        // reaching 16 distinct notes, so B never joins the selection; its
+        // note-5 strike routes through A's gate because note 5 is among A's
+        // notes.
         let (session, clock) = try makeMappedSession()
         let bInfo = MIDIEndpointInfo(id: "C", name: "GhostSource", isSource: true)
         XCTAssertTrue(session.endpointAppeared(bInfo))

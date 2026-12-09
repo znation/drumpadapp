@@ -115,19 +115,27 @@ commit when a merge changes a guarantee.
   `testDiscoveryIgnoresOutOfRangeStrikesTowardMapping` (Tests/DrumPadCoreTests/PadSessionTests.swift), and
   `testIsPadNoteRejectsNotesOutsideMIDIRange` (Tests/DrumPadCoreTests/PortSelectionTests.swift).
 
-- Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.
-  In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.
-  Each post-map strike gates against the freshly computed selection's note set (no cached
-  gate), so the gate always reflects the current selection — including when an endpoint
-  crosses the 16-distinct-note qualification threshold after mapping: the newly qualifying
-  endpoint joins the gate. Note: when both endpoints hold ≥16 distinct notes, PortSelector
-  keeps both (no sole-qualifier eviction exists), so an older qualified endpoint is not
-  evicted; eviction of a previously qualified endpoint is an unimplemented expectation
-  recorded in BUGS.md, not a current guarantee.
+- Events from non-selected endpoints never trigger. Qualification is the pad-range
+  rule (PLAN.md §7: "prefer the port that emits pad notes"): a connection qualifies
+  iff its note set holds ≥16 distinct notes inside the pad-note range derived from
+  the connections — anchored at the lowest note of the first connection (first-seen
+  order) holding 16 distinct notes, spanning lowest through lowest+15. A mixed
+  pad-plus-extra set still qualifies (the in-range count, not an all-notes-in-range
+  test); a connection whose notes all lie outside the range never qualifies. In
+  merged-fallback mode (no connection holds 16 distinct notes, or none holds 16
+  inside the derived range), events from all endpoints route. Each post-map strike
+  gates against the freshly computed selection's note set (no cached gate), so the
+  gate always reflects the current selection. All qualifiers are kept —
+  keep-all-qualifiers is unchanged; eviction of a previously qualified endpoint is
+  an unimplemented expectation recorded in BUGS.md, not a current guarantee.
   Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`,
   `testEndpointCrossingQualificationAfterMappingJoinsGate`,
-  `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  `testEndpointWithOutOfRangeNotesNeverQualifies`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift), and
+  `testSelectPrefersPadRangePortOverOutOfRangeJunkPort`,
+  `testMixedPadPlusExtraSetStillQualifiesAndJunkPortIsExcluded`,
+  `testScatteredAnchorThatDoesNotFillRangeFallsBackToAll`
+  (Tests/DrumPadCoreTests/PortSelectionTests.swift).
 
 - The strike gate is built from live endpoints' notes only: when an endpoint's
   disappearance is reported (`PadSession.endpointDisappeared(id:)`), its
