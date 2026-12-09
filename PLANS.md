@@ -80,5 +80,67 @@ pre-prompt alert), `Sources/DrumPadApp/DrumPadApp.swift` (ticker),
    recording); relaunch restores the kit default (overrides are memory-only).
 5. Existing tests pass unchanged; `swift build` and `swift test` green.
 
+### Grown-ups ⚙️ sheet: kit name in the top bar, and remap / connection help / volume / about behind one gate (planned 2026-12-09 by the plan role)
+
+**Goal.** PLAN.md §10: "Minimal chrome: top bar with kit name, master volume, and a ⚙️
+ grown-ups sheet (remap, connection help, about). Nothing else." Today `RootView` shows the
+ Remap and "How to connect" buttons inline in the top bar and toggles the volume slider with
+ a long-press on the status text — three separate chrome affordances, and the Remap button is
+ one child tap away from a persisted mapping change, against the brief's "Everything
+ configurable lives behind a grown-ups gesture; a child mashing pads cannot break or
+ permanently change anything." No kit name exists anywhere (`grep` for kit-name strings in
+ Sources/Tests matches nothing; `KitAssignment` has no name). This entry consolidates the
+ chrome and gives the kit a name.
+
+**Approach.** No new dependencies; the sheet is a plain SwiftUI view.
+
+1. `Sources/DrumPadCore/KitAssignment.swift` — give the kit a name: add
+   `public let name: String` and an `init?(_ mapping: [Int: KitSound], name: String =
+   "DrumPad Kit")` (validation unchanged); `defaultKit` carries "DrumPad Kit". The existing
+   single-argument `init?(_:)` call sites keep compiling via the default.
+2. `Sources/DrumPadApp/AppState.swift` — store the kit name: add
+   `@Published private(set) var kitName: String` with an `init` parameter
+   `kitName: String = KitAssignment.defaultKit.name` (defaulted so existing tests and
+   `AppState.launch` compile unchanged; `launch` forwards it).
+3. New `Sources/DrumPadApp/GrownUpsSheet.swift` — a `GrownUpsSheet` view holding, in order:
+   - **Remap**: a "Start remap" control that requires a long-press (~0.6 s, matching the
+     record gesture's idiom) before calling `appState.startLearning(pad: 0)`; while
+     `appState.learningPad != nil` it shows "Stop learning" (a plain tap ends it — stopping
+     is harmless). This long-press is the grown-ups gate for the one persisted change.
+   - **Master volume**: the existing `0.0...1` `Slider` bound to `appState.masterVolume` /
+     `setMasterVolume` (moved here from the inline block).
+   - **How to connect**: a button presenting the existing `HowToConnectView`.
+   - **About**: kit name (`appState.kitName`) and one line: "DrumPad — recordings stay in
+     memory and vanish when the app restarts."
+4. `Sources/DrumPadApp/RootView.swift` — top bar becomes: connection dot, status text,
+   kit name, and a ⚙️ button that opens `GrownUpsSheet` via `.sheet`. Remove the inline
+   Remap button, the inline "How to connect" button, the `showingVolume` long-press toggle
+   and its inline slider block. Pad grid, flashes, tap-to-retarget, and record gestures are
+   untouched.
+5. `docs/invariants.md` — add a bullet under "AppState (app-target state bridge)" pinning
+   `kitName`'s default and forwarding.
+
+**Files touched.** `Sources/DrumPadCore/KitAssignment.swift`,
+`Tests/DrumPadCoreTests/KitAssignmentTests.swift`, `Sources/DrumPadApp/AppState.swift`,
+new `Sources/DrumPadApp/GrownUpsSheet.swift`, `Sources/DrumPadApp/RootView.swift`,
+`docs/invariants.md`.
+
+**Acceptance criteria.**
+
+1. Kit name (new tests in `KitAssignmentTests`): `KitAssignment.defaultKit.name` is exactly
+   "DrumPad Kit"; `KitAssignment(fullMapping(), name: "Test Kit")` has `name == "Test Kit"`
+   and still validates (and `KitAssignment(incompleteMapping)` returns nil regardless of
+   name); the existing default-kit tests pass unchanged.
+2. AppState (new test in `AppStateTests`): a launched `AppState` reports
+   `kitName == "DrumPad Kit"` by default, and a `kitName:` argument is reflected verbatim.
+3. Top bar (verifiable by reading `RootView`): it contains the connection dot, status text,
+   the kit name, and a ⚙️ button; there is no inline Remap button, no inline "How to
+   connect" button, and no volume slider outside the sheet.
+4. Grown-ups gate (verifiable by reading `GrownUpsSheet` + `RootView`): the sheet opens only
+   from the ⚙️ button; "Start remap" fires only on long-press (a plain tap does nothing);
+   stopping learning, moving volume, opening help, and reading about are plain taps. A child
+   tapping pads or the ⚙️ button cannot start or alter a remap without the long-press.
+5. Layering and build: no new imports anywhere; `swift build` and `swift test` pass with the
+   new tests included.
 
 ## Done
