@@ -229,22 +229,25 @@ final class AppState: ObservableObject {
     // MARK: - Record gesture lifecycle
 
     /// Starts (or manually stops) the record gesture on a pad; the lifecycle
-    /// state machine lives in `RecordingGesture`. No-op while microphone
-    /// access is not granted.
-    func recordPress(pad: Int) {
-        recording.press(pad: pad)
+    /// state machine lives in `RecordingGesture`. Async: a manual stop awaits
+    /// the mic backend's finalization, which suspends instead of blocking the
+    /// caller. No-op while microphone access is not granted.
+    func recordPress(pad: Int) async {
+        await recording.press(pad: pad)
     }
 
     /// Ends the in-flight record gesture on the held pad; see
-    /// `RecordingGesture.release()`.
-    func recordRelease() {
-        recording.release()
+    /// `RecordingGesture.release()`. Async for the same reason as
+    /// `recordPress`.
+    func recordRelease() async {
+        await recording.release()
     }
 
     /// Advances the record gesture's state machine to the injected clock;
-    /// see `RecordingGesture.tick()`.
-    func tickRecordGesture() {
-        recording.tick()
+    /// see `RecordingGesture.tick()`. Async for the same reason as
+    /// `recordPress`.
+    func tickRecordGesture() async {
+        await recording.tick()
     }
 
     /// Requests microphone access through the permission seam and reports

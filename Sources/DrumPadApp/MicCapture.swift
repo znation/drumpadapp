@@ -25,7 +25,12 @@ protocol MicCapture {
     /// Begins capturing. Throws when capture cannot start.
     func start() throws
     /// Ends capture, returning the recorded mono samples (nil for none).
-    func stop() throws -> [Float]?
+    ///
+    /// Async: a backend may have to wait for hardware or file finalization,
+    /// and that wait must suspend rather than block the calling thread —
+    /// every caller runs on the main actor (the gesture release, the app's
+    /// flash/record ticker), and blocking it freezes the whole UI.
+    func stop() async throws -> [Float]?
 }
 
 // MARK: - UnavailableMicCapture
@@ -35,25 +40,28 @@ protocol MicCapture {
 /// committing — the same pattern as `SilentAudio` for playback.
 struct UnavailableMicCapture: MicCapture {
     func start() throws { throw MicCaptureError.unavailable }
-    func stop() throws -> [Float]? { nil }
+    func stop() async throws -> [Float]? { nil }
 }
 
 // MARK: - AVMicCapture
 
 /// The real `MicCapture` backend: records mono LinearPCM through
-/// `AVAudioRecorder` into a unique temp file, then reads the file back to
-/// `[Float]` on `stop()`, truncating to `VoicePool.maxDurationSeconds` so the
-/// pool's override validation can never reject a committed capture.
+/// `AVAudioRecorder` into a unique temp file per capture, then reads the
+/// file back to `[Float]` on `stop()` — a suspending, monotonic-bounded wait
+/// for the recorder's async finalization, never a blocking one — truncating
+/// to `VoicePool.maxDurationSeconds` so the pool's override validation can
+/// never reject a committed capture.
 final class AVMicCapture: MicCapture {
     private let sampleRate: Double
-    /// Unique per capture session so two recordings never share a file.
-    private let fileURL: URL
+    /// The in-flight capture's file, generated fresh on every `start()` so
+    /// two recordings never share a file — and so an overlapping `stop()`
+    /// (which now suspends while the file finalizes) can never read a file
+    /// a newer recording is writing.
+    private var fileURL: URL?
     private var recorder: AVAudioRecorder?
 
     init(sampleRate: Double) {
         self.sampleRate = sampleRate
-        let name = "drumpad-capture-\(UUID().uuidString).caf"
-        self.fileURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
     }
 
     func start() throws {
@@ -62,7 +70,9 @@ final class AVMicCapture: MicCapture {
             AVNumberOfChannelsKey: 1,
             AVSampleRateKey: sampleRate,
         ]
-        guard let recorder = try? AVAudioRecorder(url: fileURL, settings: settings) else {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("drumpad-capture-\(UUID().uuidString).caf")
+        guard let recorder = try? AVAudioRecorder(url: url, settings: settings) else {
             throw MicCaptureError.unavailable
         }
         recorder.isMeteringEnabled = false
@@ -70,20 +80,29 @@ final class AVMicCapture: MicCapture {
             throw MicCaptureError.unavailable
         }
         self.recorder = recorder
+        self.fileURL = url
     }
 
-    func stop() throws -> [Float]? {
-        guard let recorder else { return nil }
+    func stop() async throws -> [Float]? {
+        guard let recorder, let fileURL else { return nil }
         self.recorder = nil
+        self.fileURL = nil
         recorder.stop()
-        // AVAudioRecorder finalizes the file asynchronously; poll briefly
-        // until the file exists and holds at least one frame.
-        let deadline = Date().addingTimeInterval(2.0)
-        while Date() < deadline {
+        // AVAudioRecorder finalizes the file asynchronously; wait briefly
+        // until the file exists and holds at least one frame. The wait
+        // suspends instead of blocking (`Thread.sleep` would freeze the
+        // main actor every caller runs on), and the deadline reads the
+        // monotonic system uptime — the same source as
+        // `AppState.defaultClock`, read directly to stay valid from this
+        // nonisolated backend: a wall-clock step forward would otherwise
+        // cut the wait short and silently discard a good recording, a step
+        // backward would stretch the freeze.
+        let deadline = ProcessInfo.processInfo.systemUptime + 2.0
+        while ProcessInfo.processInfo.systemUptime < deadline {
             if let file = try? AVAudioFile(forReading: fileURL), file.length > 0 {
                 break
             }
-            Thread.sleep(forTimeInterval: 0.05)
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
         guard let samples = AVMicCapture.samples(from: fileURL) else { return nil }
         let cap = Int(VoicePool.maxDurationSeconds * sampleRate)

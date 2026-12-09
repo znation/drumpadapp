@@ -78,24 +78,27 @@ final class RecordingGesture {
     /// begins the pending long-press, and a press while the pad records
     /// stops it manually. No-op while microphone access is not granted (the
     /// pre-prompt flow in `RootView` requests it first). Drives `PadSession`'s
-    /// owned `RecordingSession` with the injected clock.
-    func press(pad: Int) {
+    /// owned `RecordingSession` with the injected clock. Async: a manual
+    /// stop awaits the mic backend's finalization, which suspends instead of
+    /// blocking the caller.
+    func press(pad: Int) async {
         guard permission.status == .granted else { return }
-        handle(session.record(pad: pad, at: now()))
+        await handle(session.record(pad: pad, at: now()))
     }
 
     /// Ends the in-flight record gesture on the held pad: a candidate
     /// long-press is cancelled, an armed recording stops manually (and,
-    /// when the mic captured samples, commits them).
-    func release() {
-        handle(session.release())
+    /// when the mic captured samples, commits them). Async for the same
+    /// reason as `press`.
+    func release() async {
+        await handle(session.release())
     }
 
     /// Advances the record gesture's state machine to the injected clock:
     /// arms the recording at the 0.6 s long-press threshold, or stops it at
-    /// the 8 s auto-cap.
-    func tick() {
-        handle(session.recordTick(now: now()))
+    /// the 8 s auto-cap. Async for the same reason as `press`.
+    func tick() async {
+        await handle(session.recordTick(now: now()))
     }
 
     /// Routes one `RecordAction` from the session: reports the armed pad
@@ -106,9 +109,12 @@ final class RecordingGesture {
     ///   start ends the gesture immediately so nothing stays armed.
     /// - `.stopped`: clears the mirror and commits only when capture actually
     ///   started (`captureArmed`); a committed override goes to
-    ///   `onOverrideCommit`, which swaps the pad's audio buffer.
+    ///   `onOverrideCommit`, which swaps the pad's audio buffer. The mic's
+    ///   `stop()` await suspends during backend finalization instead of
+    ///   blocking the caller, so the grid and ticker keep running while a
+    ///   capture's file settles.
     /// - `.pendingLongPress` / `.cancelled`: no state change.
-    private func handle(_ action: RecordAction?) {
+    private func handle(_ action: RecordAction?) async {
         guard let action else { return }
         switch action {
         case .recordingStarted(let pad):
@@ -120,15 +126,16 @@ final class RecordingGesture {
                 // Capture cannot run: end the gesture now so no armed state
                 // survives and no buffer can commit from a capture that
                 // never started.
-                handle(session.release())
+                await handle(session.release())
             }
         case .stopped(let pad, _):
             onRecordingPadChange(nil)
             guard captureArmed else { return }
             captureArmed = false
             // `try?` flattens the inner optional (SE-0230): nil covers both
-            // a throw and "nothing recorded".
-            guard let buffer = try? mic.stop() else { return }
+            // a throw and "nothing recorded". The await suspends while the
+            // backend finalizes the capture — the caller is never held.
+            guard let buffer = try? await mic.stop() else { return }
             // Commit through the pool's validation and peak normalization;
             // a successful commit makes the session's buffer for the pad the
             // override, which the audio seam swaps in for playback.

@@ -444,8 +444,16 @@ commit when a merge changes a guarantee.
 - Record lifecycle (`recordPress(pad:)`, `recordRelease()`,
   `tickRecordGesture()`): drives `PadSession`'s record gesture against the
   injected `MicCapture` seam, with `recordingPad` as the `@Published` mirror
-  set when the gesture arms (0.6 s via tick) and cleared when it stops.
-  A capture commit happens only when the mic actually started
+  set when the gesture arms (0.6 s via tick) and cleared when it stops. The
+  three methods — and `MicCapture.stop()` itself — are `async`: a backend's
+  finalization wait suspends instead of blocking the caller, because in the
+  app every call runs on the main actor (gesture release, the flash/record
+  ticker) and a blocking wait would freeze the grid and the ticker for the
+  stall's duration. `AVMicCapture.stop()` polls for the finalized file with
+  `Task.sleep` under a monotonic (system-uptime) 2 s bound — never
+  `Thread.sleep`, never the wall clock — and generates the capture file URL
+  per `start()`, so an overlapping stop can never read a file a newer
+  recording is writing. A capture commit happens only when the mic actually started
   (`captureArmed`): a failed `mic.start()` ends the gesture immediately
   without commit, and a nil or throwing `stop()` never commits, so the pad
   keeps its kit sound. A successful commit (peak-normalized by
@@ -459,7 +467,8 @@ commit when a merge changes a guarantee.
   `testReleaseBeforeThresholdCancelsWithoutCapture`,
   `testAutoCapStopsAndCommitsWithoutRelease`,
   `testCaptureStartFailureEndsGestureWithoutCommit`,
-  `testNilCaptureResultKeepsKitSound`, and
+  `testNilCaptureResultKeepsKitSound`,
+  `testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller`, and
   `testSilentAudioNeedsNoReplaceImplementation`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift). The gesture logic itself
   lives in `Sources/DrumPadApp/RecordingGesture.swift`; `AppState`'s record
@@ -469,7 +478,8 @@ commit when a merge changes a guarantee.
   `MicPermissionProvider` reports `.granted`, so a denied or undetermined access
   state never arms the gesture or starts capture. `launch` attaches the real
   `AVMicCapture` backend (mono LinearPCM at the session rate via
-  `AVAudioRecorder`, unique temp file, stop truncates to
+  `AVAudioRecorder`, a unique temp file per capture, `stop` awaiting
+  finalization under the monotonic 2 s bound and truncating to
   `VoicePool.maxDurationSeconds`) and `SystemMicPermissionProvider`
   (`AVAudioApplication` on iOS 17 / macOS 14, granted on older hosts);
   `AppState.requestMicPermission(completion:)` forwards the pre-prompt's system

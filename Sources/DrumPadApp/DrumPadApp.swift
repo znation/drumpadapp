@@ -62,7 +62,10 @@ final class AppStateLaunch: ObservableObject {
                 }
                 Task { @MainActor in
                     state.tickFlashExpiry()
-                    state.tickRecordGesture()
+                    // Async: the tick may await the mic's capture
+                    // finalization at the 8 s auto-cap, which suspends
+                    // instead of blocking the main thread.
+                    await state.tickRecordGesture()
                 }
             }
         } catch {

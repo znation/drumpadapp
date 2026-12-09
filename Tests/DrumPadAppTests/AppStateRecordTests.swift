@@ -1,9 +1,10 @@
 // AppStateRecordTests.swift — Acceptance tests for the record lifecycle
 // wired into AppState (recording plan parts 1/2 and 2/2): arm via tick and
 // commit on manual release, cancel before the threshold, the 8 s auto-cap,
-// capture failure and nil-capture paths, the audio seam's default `replace`,
-// and the mic-permission gates (denied blocks, notDetermined waits for the
-// pre-prompt grant).
+// capture failure and nil-capture paths, the non-blocking finalization wait
+// (a slow `stop()` suspends instead of holding the caller), the audio seam's
+// default `replace`, and the mic-permission gates (denied blocks,
+// notDetermined waits for the pre-prompt grant).
 
 import XCTest
 @testable import DrumPadApp
@@ -28,7 +29,7 @@ final class AppStateRecordTests: XCTestCase {
             startCalls += 1
             if let startError { throw startError }
         }
-        func stop() throws -> [Float]? {
+        func stop() async throws -> [Float]? {
             stopCalls += 1
             return stopResult
         }
@@ -75,7 +76,7 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Arm + manual stop with commit
 
-    func testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio() throws {
+    func testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio() async throws {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
@@ -84,16 +85,16 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(state.recordingPad)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         XCTAssertNil(state.recordingPad, "a fresh press is a pending long-press, not armed")
         XCTAssertEqual(mic.startCalls, 0)
 
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3, "the 0.6 s threshold arms the recording")
         XCTAssertEqual(mic.startCalls, 1)
 
-        state.recordRelease()
+        await state.recordRelease()
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.stopCalls, 1)
 
@@ -111,7 +112,7 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Release before the threshold
 
-    func testReleaseBeforeThresholdCancelsWithoutCapture() throws {
+    func testReleaseBeforeThresholdCancelsWithoutCapture() async throws {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
@@ -119,11 +120,11 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.3
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertNil(state.recordingPad, "0.3 s is below the 0.6 s threshold")
-        state.recordRelease()
+        await state.recordRelease()
 
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.startCalls, 0, "an unarmed gesture never starts capture")
@@ -134,7 +135,7 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Auto-cap
 
-    func testAutoCapStopsAndCommitsWithoutRelease() throws {
+    func testAutoCapStopsAndCommitsWithoutRelease() async throws {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
@@ -142,16 +143,16 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
 
         // Exactly 8.0 s after the arm instant (anchor the clock at 0 so the
         // subtraction is exact in binary floating point): the auto-cap stops
         // the gesture with no release from the finger.
         clock.time = 8.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.stopCalls, 1)
         XCTAssertEqual(audio.replaceCalls.count, 1)
@@ -161,7 +162,7 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Capture-start failure
 
-    func testCaptureStartFailureEndsGestureWithoutCommit() throws {
+    func testCaptureStartFailureEndsGestureWithoutCommit() async throws {
         let clock = Clock()
         let mic = FakeMic()
         mic.startError = MicCaptureError.unavailable
@@ -170,9 +171,9 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
 
         // start() threw: the gesture ended immediately, so the mirror is
         // nil again and the armed-but-unstarted capture never commits — even
@@ -186,7 +187,7 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Nil capture result
 
-    func testNilCaptureResultKeepsKitSound() throws {
+    func testNilCaptureResultKeepsKitSound() async throws {
         let clock = Clock()
         let mic = FakeMic()
         mic.stopResult = nil
@@ -195,17 +196,72 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
 
-        state.recordRelease()
+        await state.recordRelease()
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.stopCalls, 1)
         XCTAssertTrue(audio.replaceCalls.isEmpty, "nothing recorded: no commit, no swap")
         let outcome = state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
+    }
+
+    // MARK: - Non-blocking capture finalization
+
+    /// A mic whose `stop()` takes a measurable 0.3 s, like `AVAudioRecorder`'s
+    /// async file finalization: the record lifecycle must suspend around it,
+    /// not hold the caller — the main actor in the app — for the whole stall.
+    /// MainActor-isolated so the in-flight flag is race-free between the
+    /// release task and the test's poll.
+    @MainActor
+    private final class SlowFakeMic: MicCapture {
+        private(set) var stopInFlight = false
+        func start() throws {}
+        func stop() async throws -> [Float]? {
+            stopInFlight = true
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            stopInFlight = false
+            return [0.5]
+        }
+    }
+
+    func testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller() async throws {
+        let clock = Clock()
+        let mic = SlowFakeMic()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+
+        // The release runs in its own task; while the fake's finalization is
+        // in flight, this task keeps running on the actor. A blocking stop()
+        // (Thread.sleep on the calling thread) would hold the thread for the
+        // whole 0.3 s window instead: this poll could never observe the
+        // in-flight flag, and the release would complete only after the stall
+        // ended — the fault this test's predecessor pinned.
+        let release = Task { @MainActor in await state.recordRelease() }
+        var observedInFlight = false
+        let windowEnd = ProcessInfo.processInfo.systemUptime + 0.25
+        while ProcessInfo.processInfo.systemUptime < windowEnd {
+            if mic.stopInFlight {
+                observedInFlight = true
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(observedInFlight,
+                      "the caller runs on while capture finalization is in flight")
+        await release.value
+        XCTAssertNil(state.recordingPad)
+        XCTAssertEqual(audio.replaceCalls.count, 1, "the commit lands once finalization completes")
     }
 
     // MARK: - Audio seam default
@@ -219,7 +275,7 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Permission gates
 
-    func testDeniedPermissionBlocksRecordPressEntirely() throws {
+    func testDeniedPermissionBlocksRecordPressEntirely() async throws {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
@@ -228,9 +284,9 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
 
         // Denied: the press never reaches the session, so nothing arms, no
         // capture starts, and no buffer commits.
@@ -242,7 +298,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
 
-    func testNotDeterminedPressStartsNothingUntilPrePromptGrant() throws {
+    func testNotDeterminedPressStartsNothingUntilPrePromptGrant() async throws {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
@@ -253,9 +309,9 @@ final class AppStateRecordTests: XCTestCase {
         // The first long-press shows the pre-prompt instead of recording:
         // the press is blocked until access is granted.
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.startCalls, 0)
 
@@ -268,18 +324,18 @@ final class AppStateRecordTests: XCTestCase {
 
         // The blocked press never reached the session, so this press starts a
         // fresh pending long-press at 0.6 s; a tick at 1.2 s arms it.
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 1.2
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
         XCTAssertEqual(mic.startCalls, 1)
-        state.recordRelease()
+        await state.recordRelease()
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.stopCalls, 1)
         XCTAssertEqual(audio.replaceCalls.count, 1)
     }
 
-    func testNotDeterminedWithDeniedRequestStaysBlocked() throws {
+    func testNotDeterminedWithDeniedRequestStaysBlocked() async throws {
         let clock = Clock()
         let mic = FakeMic()
         let permission = FakePermission(status: .notDetermined)
@@ -293,14 +349,14 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(permission.status, .notDetermined, "a denied request never grants")
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(mic.startCalls, 0)
     }
 
-    func testGrantedProviderRunsThePartOneLifecycleUnchanged() throws {
+    func testGrantedProviderRunsThePartOneLifecycleUnchanged() async throws {
         // Sanity anchor: the default (granted) provider is the state the
         // part-1 lifecycle tests run under — press arms at 0.6 s directly.
         let clock = Clock()
@@ -309,19 +365,20 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         clock.time = 0
-        state.recordPress(pad: 3)
+        await state.recordPress(pad: 3)
         clock.time = 0.6
-        state.tickRecordGesture()
+        await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
         XCTAssertEqual(mic.startCalls, 1)
     }
 
     // MARK: - Real capture backend shape
 
-    func testAVMicCaptureStopWithoutStartReturnsNil() throws {
+    func testAVMicCaptureStopWithoutStartReturnsNil() async throws {
         // `stop()` on a backend that never recorded reports no samples rather
         // than throwing or reading a nonexistent file.
         let capture = AVMicCapture(sampleRate: 48_000)
-        XCTAssertNil(try capture.stop())
+        let samples = try await capture.stop()
+        XCTAssertNil(samples)
     }
 }

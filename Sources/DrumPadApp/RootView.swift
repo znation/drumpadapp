@@ -87,7 +87,10 @@ struct RootView: View {
                                 .onEnded { _ in
                                     guard pressing else { return }
                                     pressing = false
-                                    appState.recordRelease()
+                                    // Async: the release awaits the mic's
+                                    // finalization, which suspends instead
+                                    // of blocking the main thread.
+                                    Task { await appState.recordRelease() }
                                 }
                         )
                         // Reading-order identity: top-left pad is 1, labels
@@ -113,7 +116,7 @@ struct RootView: View {
             Button("Allow") {
                 appState.requestMicPermission { granted in
                     if granted, let pad = promptPad {
-                        appState.recordPress(pad: pad)
+                        Task { await appState.recordPress(pad: pad) }
                     }
                     promptPad = nil
                 }
@@ -131,7 +134,7 @@ struct RootView: View {
     private func beginRecord(onPad index: Int) {
         switch appState.permissionStatus {
         case .granted:
-            appState.recordPress(pad: index)
+            Task { await appState.recordPress(pad: index) }
         case .notDetermined where !micPromptShown:
             micPromptShown = true
             promptPad = index
