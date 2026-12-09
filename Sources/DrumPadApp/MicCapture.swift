@@ -102,7 +102,10 @@ final class AVMicCapture: MicCapture {
             if let file = try? AVAudioFile(forReading: fileURL), file.length > 0 {
                 break
             }
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            // A cancelled task ends the wait: swallowing the throw here
+            // would make every later sleep throw instantly and spin the
+            // loop at full CPU rate until the deadline instead.
+            do { try await Task.sleep(nanoseconds: 50_000_000) } catch { break }
         }
         guard let samples = AVMicCapture.samples(from: fileURL) else { return nil }
         let cap = Int(VoicePool.maxDurationSeconds * sampleRate)
