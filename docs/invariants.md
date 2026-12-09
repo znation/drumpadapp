@@ -3,6 +3,15 @@
 Pinned guarantees per subsystem, with the tests that hold each one. Update this file in the same
 commit when a merge changes a guarantee.
 
+## Error descriptions (all six DrumPadCore error enums)
+
+- Every error enum (`PadSessionVolumeError`, `KitAssignmentError`, `VoicePoolError`,
+  `PadGridError`, `SynthRenderError`, `PadMapper.RemapError`) conforms to `LocalizedError` so its
+  `errorDescription` names the offending value and the accepted range. Descriptions live in
+  Sources/DrumPadCore/PadErrors.swift; the enums' cases are unchanged.
+- Pinned by: Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift (every case's exact text, plus
+  one `localizedDescription`-through-`Error` check).
+
 ## RecordingSession (record-gesture state machine)
 
 - The session only ever holds pad indices 0–15. `padDown` ignores (returns `nil` for) any press
