@@ -9,10 +9,22 @@ private func noteEvent(_ note: Int, velocity: Int = 100) -> PadEvent {
     PadEvent(note: note, velocity: velocity)
 }
 
+/// Observes notes `low...high` at the given velocity in descending arrival
+/// order (high first), to also exercise sorting — arrival order must not
+/// leak into the collector's ascending output.
+private func observeNotesDescending(
+    _ collector: NoteCollector, from high: Int, to low: Int, velocity: Int = 100
+) {
+    for note in stride(from: high, through: low, by: -1) {
+        collector.observe(noteEvent(note, velocity: velocity))
+    }
+}
+
 // MARK: - NoteCollector
 
 @Test func collectorSortsNotesAscendingNotArrivalOrder() {
     let collector = NoteCollector(endpoint: infoA)
+    // Two scattered notes in descending arrival order.
     collector.observe(noteEvent(30))
     collector.observe(noteEvent(12))
     #expect(collector.connection().notes == [12, 30])
@@ -38,9 +50,8 @@ private func noteEvent(_ note: Int, velocity: Int = 100) -> PadEvent {
 
 @Test func collectorIsUnboundedBeyondPadCount() {
     let collector = NoteCollector(endpoint: infoA)
-    for note in 1...20 {
-        collector.observe(noteEvent(note))
-    }
+    // Arrives high-to-low so the ascending-output contract is also covered.
+    observeNotesDescending(collector, from: 20, to: 1)
     #expect(collector.connection().notes == Array(1...20))
 }
 

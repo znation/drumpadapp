@@ -10,6 +10,14 @@ final class PadMapperTests: XCTestCase {
         }
     }
 
+    /// Observes notes `low...high` in descending arrival order (high first),
+    /// to also exercise sorting: the number-agnostic auto-map contract.
+    private func observeNotesDescending(_ mapper: PadMapper, from high: Int, to low: Int) {
+        for n in stride(from: high, through: low, by: -1) {
+            mapper.observe(PadEvent(note: n, velocity: 127))
+        }
+    }
+
     func testAutoMapNotes1To16InAnyOrder() {
         let mapper = PadMapper()
         // A shuffled arrival order, not ascending.
@@ -26,10 +34,7 @@ final class PadMapperTests: XCTestCase {
 
     func testAutoMapNotes101To116IsNumberAgnostic() {
         let mapper = PadMapper()
-        // Descending arrival order to also exercise sorting.
-        for n in stride(from: 116, through: 101, by: -1) {
-            mapper.observe(PadEvent(note: n, velocity: 127))
-        }
+        observeNotesDescending(mapper, from: 116, to: 101)
         XCTAssertEqual(mapper.note(PadEvent(note: 101, velocity: 127)), 0)
         XCTAssertEqual(mapper.note(PadEvent(note: 116, velocity: 127)), 15)
         for n in 101...116 {
