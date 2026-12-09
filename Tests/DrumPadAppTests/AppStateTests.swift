@@ -215,6 +215,63 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(state.connectionStatus, .connected)
     }
 
+    func testInterleavedEndpointsKeepSeparateParserState() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        // Discovery via smc: notes 1…16 map in order (note k → pad k-1).
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes(Array(1...16)))
+        XCTAssertTrue(state.isMapped)
+
+        // smc's strike arrives split across packets: status+note first,
+        // velocity in a later packet. Another endpoint's packet lands in
+        // between — a real interleaving, since MIDILink delivers each
+        // packet on the main actor independently.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: [0x90, 5])
+        state.midiData(endpointID: "other", endpointName: "Other",
+                       bytes: [0x91, 6])
+        XCTAssertFalse(state.flashingPads.contains(4),
+                       "a partial message must not flash anything yet")
+
+        // smc's velocity packet completes ITS note 5 → pad 4, not the
+        // other endpoint's open note 6.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD", bytes: [100])
+        XCTAssertTrue(state.flashingPads.contains(4),
+                      "smc's split strike must flash its own pad")
+        XCTAssertEqual(audio.calls.last?.pad, 4)
+
+        // The other endpoint's own completion flashes note 6 → pad 5.
+        state.midiData(endpointID: "other", endpointName: "Other", bytes: [100])
+        XCTAssertTrue(state.flashingPads.contains(5))
+        XCTAssertEqual(audio.calls.last?.pad, 5)
+    }
+
+    func testEndpointDisappearanceDropsItsParserState() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes(Array(1...16)))
+        // A severed stream leaves a partial message behind; the endpoint
+        // disappears, then reappears. The stale partial must not be
+        // completed by the reconnect's bytes.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: [0x90, 5])
+        state.midiEndpointDisappeared(id: "smc")
+        state.midiEndpointAppeared(id: "smc", name: "SMC-PAD")
+        // Reconnect sends only the velocity byte: with fresh parser state
+        // there is no open note message, so nothing flashes.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD", bytes: [100])
+        XCTAssertTrue(state.flashingPads.isEmpty)
+        XCTAssertTrue(audio.calls.isEmpty)
+        // A full message from the start works normally again.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes([5]))
+        XCTAssertTrue(state.flashingPads.contains(4))
+        XCTAssertEqual(audio.calls.count, 1)
+        XCTAssertEqual(audio.calls[0].pad, 4)
+    }
+
     // MARK: - Master volume (plan part 4/5)
 
     func testMasterVolumeStartsAtDefault() throws {

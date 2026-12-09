@@ -368,16 +368,23 @@ commit when a merge changes a guarantee.
   `testSyncOnlyPublishesWhenMirroredStateChanges`, and
   `testStrikeFlashesFifthPadAndExpiryClearsIt` (AppStateTests.swift).
 - `midiData(endpointID:endpointName:bytes:)` registers the endpoint via
-  `endpointAppeared`, decodes the raw bytes with an owned `MIDIPacketParser`,
-  and routes each completed event through the session for that endpoint;
+  `endpointAppeared`, decodes the raw bytes with the per-endpoint
+  `MIDIPacketParser` the state owns (one parser per endpoint id: the byte
+  stream is per-endpoint and CoreMIDI interleaves sources, so one endpoint's
+  partial message is never completed by another endpoint's bytes), and routes
+  each completed event through the session for that endpoint;
   `midiEndpointAppeared(id:name:)` / `midiEndpointDisappeared(id:)` forward to
-  the session's endpoint-lifecycle methods. All three refresh the `@Published`
+  the session's endpoint-lifecycle methods — disappearance also drops that
+  endpoint's parser state, so a reconnect's bytes cannot complete a stale
+  partial message. All three refresh the `@Published`
   mirrors. `midiData` plays each mapped strike through the injected `PadAudio`
   seam exactly like `feed` does (discovery feeds stay silent). Pinned by
   `testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike`,
   `testMidiEndpointDisconnectionPanicsGridThenReconnectFlipsStatus`,
-  `testMidiDataRegistersEndpointSoStatusFlipsToConnected`, and
-  `testMidiDataPlaysMappedStrikesThroughAudio` (AppStateTests.swift).
+  `testMidiDataRegistersEndpointSoStatusFlipsToConnected`,
+  `testMidiDataPlaysMappedStrikesThroughAudio`,
+  `testInterleavedEndpointsKeepSeparateParserState`, and
+  `testEndpointDisappearanceDropsItsParserState` (AppStateTests.swift).
 - `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
   (now `public private(set)`), refreshed by `init` and every `sync()`;
   `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`

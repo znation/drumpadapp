@@ -25,7 +25,15 @@ final class AppState: ObservableObject {
     /// Injected so tests (and previews) can record or silence playback;
     /// `launch` swaps in a started `AudioPlayback` when hardware allows.
     private var audio: PadAudio
-    private let parser = MIDIPacketParser()
+    /// One parser per endpoint id: the MIDI byte stream is per-endpoint,
+    /// and CoreMIDI interleaves sources, so one endpoint's partial message
+    /// must never be completed by another endpoint's bytes (a stray data
+    /// byte from endpoint B would otherwise finish endpoint A's open note
+    /// with B's velocity, flashing A's pad with corrupted data — or B's
+    /// status byte would drop A's partial message on the floor). Bounded
+    /// like the note store: one entry per endpoint id ever seen, and
+    /// `midiEndpointDisappeared` drops the entry.
+    private var parsers: [String: MIDIPacketParser] = [:]
 
     /// Creates the app state.
     ///
@@ -104,6 +112,8 @@ final class AppState: ObservableObject {
     func midiData(endpointID: String, endpointName: String, bytes: [UInt8]) {
         let endpoint = MIDIEndpointInfo(id: endpointID, name: endpointName, isSource: true)
         session.endpointAppeared(endpoint)
+        let parser = parsers[endpointID] ?? MIDIPacketParser()
+        parsers[endpointID] = parser
         for event in parser.append(bytes) {
             if let outcome = session.handle(event, from: endpoint) {
                 audio.play(pad: outcome.pad, gain: outcome.gain)
@@ -124,6 +134,10 @@ final class AppState: ObservableObject {
     /// mirrors.
     func midiEndpointDisappeared(id: String) {
         session.endpointDisappeared(id: id)
+        // A severed stream's partial message must not be completed by a
+        // later reappearance's bytes: drop the endpoint's parser state so
+        // a reconnect starts a fresh parse.
+        parsers.removeValue(forKey: id)
         sync()
     }
 
