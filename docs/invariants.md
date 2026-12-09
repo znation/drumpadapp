@@ -533,8 +533,9 @@ commit when a merge changes a guarantee.
   discovery feeds, unmapped notes, and velocity-0 releases record no call.
   The default backend is `SilentAudio`; `AudioPlayback` (AVAudioEngine, one
   preloaded player node per pad) is attached by `AppState.launch`, which
-  degrades to silence when the engine cannot start. `AudioPlayback.swift` is
-  the only `import AVFoundation` in `Sources`. Pinned by
+  degrades to silence when the engine cannot start. AVFoundation enters
+  `Sources` in exactly two files: `AudioPlayback.swift` (playback) and
+  `MicCapture.swift` (capture). Pinned by
   `testMappedStrikePlaysPadAtVelocityMappedGain`,
   `testUnmappedNoteAndReleaseRecordNoPlayback`, and
   `testAudioPlaybackPreloadsAndPlaysWithoutHardware`
