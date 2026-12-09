@@ -68,6 +68,56 @@ and the note store (event bookkeeping) stay separate; neither existing file is m
   from endpoint B returns, through `PortSelector.select(from: store.connections())`, only A's
   connection; fed 5 and 7 distinct notes, both connections come back (merged fallback).
 
+### Implement time-injected auto-unflash expiry for GridSessionState (planned 2026-12-08 by the plan role)
+
+**Goal.** A struck pad's on-screen flash should clear itself after a short beat so the grid
+visibly returns to rest (PLAN.md §10: "On-screen pad flashes when the corresponding physical pad
+is struck — the grid doubles as feedback"; the same section's press-feedback polish). Today
+`GridSessionState.flash(pad:)` (Sources/DrumPadCore/PadGrid.swift) only clears via an explicit
+`unflash(pad:)` call; nothing expires a flash on its own, so any SwiftUI milestone would have to
+invent per-pad timers. Pure logic with the caller supplying time — no SwiftUI, no Combine,
+builds and tests with `swift test`.
+
+**Approach.**
+- Extend `GridSessionState` in `Sources/DrumPadCore/PadGrid.swift` only (no new file):
+  - `static let defaultFlashDurationSeconds: Double = 0.2` — the flash beat; a named constant so
+    the UI milestone adopts it instead of inventing a second value.
+  - `func flash(pad index: Int, at time: Double = 0)` — overload; records `time +
+    GridSessionState.defaultFlashDurationSeconds` as that pad's expiry. Flashing an already-
+    flashing pad restarts its timer with the new time. The existing parameterless
+    `flash(pad:)` and `unflash(pad:)` keep working unchanged.
+  - `func expiredPads(now: Double) -> [Int]` — pad indices whose expiry is `<= now`, ascending,
+    **without** mutating state (a pure query the caller can poll).
+  - `func advance(to now: Double)` — applies the expiry: unflashes every pad whose expiry is
+    `<= now` (same set `expiredPads` returns) and drops their expiry records. Calling it when
+    nothing has expired is a no-op.
+- Add expiry tests to `Tests/DrumPadCoreTests/PadGridTests.swift` (existing file, existing suite).
+
+**Files touched.** `Sources/DrumPadCore/PadGrid.swift`,
+`Tests/DrumPadCoreTests/PadGridTests.swift`.
+
+**Approach notes.** Time is injected the same way as `RecordingSession`'s `padDown(at:)` /
+`tick(now:)` and `VoicePool`'s rate parameters — no clock or timer in the core. The two-step
+query (`expiredPads`) plus apply (`advance(to:)`) shape lets a SwiftUI view diff before mutating;
+an `advance`-only design would also pass the criteria. Existing `isFlashing` / `allFlashing`
+semantics are unchanged: a flashed pad is flashing until an explicit `unflash` or an expired
+`advance`.
+
+**Acceptance criteria.**
+- `flash(pad: 3, at: 1.0)` then `isFlashing(pad: 3)` is true; `advance(to: 1.1)` leaves it
+  flashing and `allFlashing()` returns `[3]`; `advance(to: 1.2)` clears it — `isFlashing(pad: 3)`
+  false, `allFlashing()` `[]`. (Default 0.2 s: expiry exactly at 1.2 is inclusive.)
+- `flash(pad: 3, at: 1.0)` then `flash(pad: 3, at: 2.0)` restarts the timer: `advance(to: 1.5)`
+  still leaves pad 3 flashing; `advance(to: 2.2)` clears it.
+- Flashing pads 2 and 7 at different times (`at: 1.0` and `at: 5.0`): `expiredPads(now: 1.2)`
+  returns `[2]` without mutating state (a following `advance(to: 1.2)` then clears pad 2 but pad 7
+  stays flashing); `expiredPads(now: 5.2)` returns `[2, 7]` ascending regardless of flash order.
+- Parameterless `flash(pad:)` (default `at: 0`) still flashes, and `unflash(pad:)` still clears
+  immediately — including clearing a pad whose expiry is in the future, so a later `advance`
+  leaves it unflashed.
+- `advance(to:)` past multiple expiries at once clears every expired pad and leaves non-expired
+  pads untouched.
+
 ## Done
 
 ### Implement VoicePool pure-logic voice pool and session overrides (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
