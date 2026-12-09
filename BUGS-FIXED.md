@@ -1,0 +1,122 @@
+# Fixed bugs
+
+Fixed bugs, newest first, moved here by tumwater from BUGS.md's `## Fixed`. This file
+only grows: search it with grep, or read one entry by its line range. Never read it whole.
+
+## Fixed
+
+- Stale mapped-gate cache survives a port-selection change (found by the qa role 2026-12-09)
+  Symptom: `PadSession`'s `cachedMappedNotes` gate set was invalidated on new notes and
+  endpoint disappearance but not when `PortSelector.select` returned a different selection,
+  so the first post-map strike's cached set could persist across a selection change.
+  Fix: `PadSession.handle` now recomputes the selection on every post-map strike and rebuilds
+  the cache when the selected endpoint ids differ from the ones the cache was built from
+  (`cachedSelection`), keeping the perf-gate rebuild-avoidance for the steady state.
+  Scope: this closes the cache-staleness half only; the eviction the original entry expected
+  does not exist in DrumPadCore and remains open above with the director.
+  **Validation gap:** unclear-invariant — confirming which half failed required reconstructing
+  PortSelector's keep-all-qualifiers contract in a debug build; docs/invariants.md updated in
+  the same commit to record it.
+
+- RecordingSession.padUp did not end the gesture when the finger left after the long-press threshold (found by the bugfix role 2026-12-08)
+  Symptom: after `padDown` started a candidate and before `tick` armed the recording (hold ≥ 0.6 s),
+  `padUp` kept the candidate armed and returned `nil` — so a later `tick` started a recording on a
+  pad the child was no longer touching, contradicting the gesture contract ("released after the
+  threshold: the candidate is still valid") and the brief's "a child mashing pads cannot trigger
+  [recording] accidentally". Also, `padUp` during an active recording was a no-op: the recording
+  continued (to auto-cap) even after the finger left the pad, so the mic could keep capturing after
+  release.
+  Reproduce (on pre-fix source): `padDown(pad: 3, at: 0)`, `padUp(at: 0.7)` (returned nil, candidate
+  stayed), then `tick(now: 0.8)` returned `.recordingStarted(pad: 3)`; and during
+  `.recording(pad: 2)`, `padUp(at: 2.0)` returned nil and the state stayed `.recording`, so
+  `tick(now: 8.7)` fired `.stopped(reason: .autoCap)` for the already-released pad.
+  Fix: `padUp` now ends the hold in every case — during `.recording` it stops manually
+  (`.stopped(pad:, reason: .manual)`); with a pending candidate it clears the candidate and returns
+  `.cancelled` regardless of held duration, so a later `tick` can never arm a released pad. Tests:
+  testReleaseAfterThresholdCancelsCandidate (replaces the old
+  testReleaseAfterThresholdDoesNothing, which pinned the buggy behavior) and
+  testReleaseDuringRecordingStopsItManually in RecordingSessionTests.swift. `padUp`'s now-unused
+  `at:` time parameter was dropped (its callers were tests only).
+  **Validation gap:** none — both new tests failed on the pre-fix source and the whole
+  RecordingSessionTests suite passed after (18 tests, 0 failures), in swift:6.0 Docker.
+  — fixed 2026-12-08 by the bugfix role
+
+- RecordingSessionTests.swift does not compile on main, breaking `swift test`/CI (found by the bugfix role 2026-12-08)
+  Symptom: `Tests/DrumPadCoreTests/RecordingSessionTests.swift:12:62: error: cannot convert value
+  of type 'KitAssignment' to expected argument type '[Int : KitSound]'` — `makePool()` passed
+  `KitAssignment.defaultKit` (a `KitAssignment`) where `VoicePool.init` expects `[Int: KitSound]`, and
+  called the init without `try` even though 00777ef (security role) made it throwing. The whole test
+  target fails to build, so no test in the package can run from a fresh checkout of main.
+  Reproduce: `git archive main | tar -x -C $(mktemp -d)` then
+  `docker run --rm -v $PWD:/src -w /src swift:6.0 swift build --build-tests` — the error above is the
+  only compile error; confirmed on pristine main before any fix.
+  Fix: `makePool()` now returns `try VoicePool(sampleRate: 48000.0, kitAssignment: kit.mapping)`
+  (passing the validated `KitAssignment.mapping` dictionary) and is `throws`; its four call sites
+  became `let pool = try makePool()` in the already-`throws` test methods.
+  **Validation gap:** none — the compile error reproduced on pristine main and the suite passed after,
+  both in swift:6.0 Docker.
+  — fixed 2026-12-08 by the bugfix role
+
+- RecordingSession.padDown accepted pad indices outside 0–15 (found by the bugfix role 2026-12-08)
+  Symptom: the documented contract says `pad` is "The pad index (0–15)", but `padDown` validated
+  nothing: `padDown(pad: 16, at: 0)` then `tick(now: 1.0)` armed a recording and moved the session to
+  `.recording(pad: 16)` — an out-of-range pad that `commit` can only reject later, after the gesture
+  already claimed to record a pad that does not exist. Negative indices behaved the same.
+  Reproduce: on main with the test-target compile break fixed, a unit test asserted
+  `padDown(pad: 16, at: 0)` returns nil and state stays `.idle`; before the fix the session reached
+  `.recording(pad: 16)` and both the new tests failed.
+  Fix: one-line `guard (0..<16).contains(pad) else { return nil }` at the top of `padDown` — an
+  invalid press is ignored without any state change (including during `.recording`, where it must not
+  stop the current recording). Tests: testPadDownWithOutOfRangePadIsIgnored,
+  testPadDownWithNegativePadIsIgnored, testInvalidPadDuringRecordingDoesNotStopIt in
+  RecordingSessionTests.swift.
+  **Validation gap:** unclear-invariant — the code guarantees a `RecordingSession` only ever holds
+  pad indices 0–15 (matching VoicePool's pad-range contract); reconstructed into docs/invariants.md.
+  — fixed 2026-12-08 by the bugfix role
+
+- VoicePoolTests.swift does not compile, breaking `swift test`/CI on main (found by the qa role 2026-12-08)
+  Symptom: the test target fails to build, so the whole SwiftPM package's test suite cannot run
+  from a fresh checkout of main. Library target builds clean (`swift build` succeeds).
+  Reproduce: `git archive main | tar -x -C $(mktemp -d)` then in that dir
+  `docker run --rm -v $PWD:/src -w /src swift:6.0 bash -c 'swift build && swift test'` (Swift 6.0.3):
+  `Tests/DrumPadCoreTests/VoicePoolTests.swift:183:33: error: cannot convert value of type 'Double?'
+  to expected argument type 'Double'` — `XCTAssertEqual(trigger?.gain, 1.0, accuracy: 1e-6)` where
+  `trigger` is an optional (`pool.trigger(event, using: mapper)` returns `Trigger?`) and
+  `Trigger.gain` is a non-optional `Double`. The optional-chained comparison yields `Double?`, which
+  the `accuracy:` overload does not accept.
+  Expected: the suite compiles and runs on main.
+  Resolution: already fixed on main by 654cd2e2 (ci role) — the assertion now reads
+  `XCTAssertEqual(trigger!.gain, 1.0, accuracy: 1e-6)`, force-unwrapped after the existing
+  `XCTAssertNotNil(trigger)` guard. Confirmed on this worktree's clean main: `swift build`
+  succeeds and the full suite runs in swift:6.0 Docker with 0 failures; the only `accuracy:`
+  assertions in the file use non-optional or unwrapped values.
+  **Validation gap:** none — the suite on clean main compiled and passed, confirming the qa entry's
+  compile error no longer reproduces.
+  — fixed 2026-12-08 by the bugfix role
+
+- PadMapper.remap cannot move a note to a pad already bound by auto-map (found by the coverage role 2026-12-08)
+  Symptom: after auto-map completes, `remap(note:toPad:)` throws `padTaken` for every pad whose
+  auto-mapped note differs from the note being moved, so a manual remap can only ever target a pad
+  that is already free — which after auto-map is never. The documented "manual remap as backup"
+  (README brief; PLAN.md M3) is unreachable once auto-map has run.
+  Reproduce: observe notes 1...16 (auto-map done), then `try mapper.remap(note: 7, toPad: 10)` —
+  throws `padTaken(pad: 10, existingNote: 11, newNote: 7)` even though note 7 is being moved, not
+  added.
+  Fix: `remap` now displaces the destination pad's existing note — it is unbound and left unmapped
+  — instead of throwing `padTaken`; the moved note's old pad is still freed. The now-unused
+  `RemapError.padTaken` case was removed and the doc comments updated. Tests:
+  testRemapDisplacesExistingNoteAfterAutoMap replaces the two padTaken tests in PadMapperTests.swift.
+  **Validation gap:** none — the new unit test reproduced the padTaken throw before the fix and passed after.
+  — fixed 2026-12-08 by the bugfix role
+
+- PadMapper.observe counted velocity-0 release events toward the 16-distinct-notes auto-map (found by the coverage role 2026-12-08)
+  Symptom: a release (note-on velocity 0) observed before auto-map completed occupied one of the 16
+  distinct-note slots, so 15 strikes + 1 release completed the map with the released note bound to a
+  pad — contradicting PLAN.md §7 ("Releases: note-on velocity 0 → ignored") and the observe doc
+  comment ("collect distinct note numbers as they arrive" of struck notes).
+  Reproduce: observe notes 1...15 at velocity 127, then note 50 at velocity 0, then note 16 —
+  before the fix, note 50 mapped to pad 15 and note 16 stayed unmapped.
+  Fix: one-line `guard event.velocity > 0 else { return }` at the top of `observe`, plus
+  testReleaseEventsDoNotCountTowardAutoMap in PadMapperTests.swift.
+  **Validation gap:** none — the new unit test reproduces and confirms the fix directly.
+  — fixed 2026-12-08 by the coverage role
