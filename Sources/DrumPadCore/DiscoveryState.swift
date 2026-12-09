@@ -75,7 +75,9 @@ final class EndpointNoteStore {
 
     /// Records an event from `info`, creating the collector for `info.id` on
     /// its first event. A reappearing id updates that collector's endpoint
-    /// info in place, keeping its position.
+    /// info in place, keeping its position. Events with notes outside the
+    /// MIDI note range 0–127 are ignored by the collector, so they never
+    /// enter the store's connection note sets.
     func observe(_ event: PadEvent, from info: MIDIEndpointInfo) {
         if let index = collectors.firstIndex(where: { $0.endpointInfo.id == info.id }) {
             // Refresh the endpoint info in place (preserving the notes and

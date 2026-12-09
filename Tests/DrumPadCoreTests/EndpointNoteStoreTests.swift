@@ -73,6 +73,25 @@ private func observeNotesDescending(
     #expect(collector.connection().notes == Array(1...20))
 }
 
+@Test func storeIgnoresOutOfRangeNotesTowardQualification() {
+    // Junk strikes from endpoint A (note outside 0–127) never enter the
+    // collected note set, so 16 real in-range strikes still make A qualify
+    // alone — exactly as if the junk strikes never happened.
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(200), from: infoA)
+    store.observe(noteEvent(-1), from: infoA)
+    store.observe(noteEvent(128), from: infoA)
+    // The collector exists (an event arrived) but holds no notes.
+    #expect(store.connections().first?.notes == [])
+    for note in 1...16 {
+        store.observe(noteEvent(note), from: infoA)
+    }
+    #expect(store.connections().first?.notes == Array(1...16))
+    let selected = PortSelector.select(from: store.connections())
+    #expect(selected.count == 1)
+    #expect(selected[0].endpoint.id == "A")
+}
+
 // MARK: - EndpointNoteStore
 
 @Test func storeReturnsConnectionsInFirstSeenOrder() {

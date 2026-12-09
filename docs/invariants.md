@@ -103,10 +103,16 @@ commit when a merge changes a guarantee.
 - Notes outside the MIDI note range 0–127 are rejected at the core's event boundary:
   `NoteCollector.observe` never records them (they can never become a mapping, and
   recording them would only inflate the distinct-note count that qualifies an endpoint
-  for port selection), and `MIDIFilter.isPadNote` never lets them trigger even if one
+  for port selection), `PadMapper.observe` never collects them toward the 16 auto-map
+  slots, and `MIDIFilter.isPadNote` never lets them trigger even if one
   somehow reached a mapped-note set.
-  Pinned by: `collectorIgnoresNotesOutsideMIDIRange`
-  (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift) and
+  Pinned by: `collectorIgnoresNotesOutsideMIDIRange`,
+  `storeIgnoresOutOfRangeNotesTowardQualification`
+  (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift),
+  `testObservationsOutsideMIDIRangeAreIgnoredForMapping`,
+  `testBoundaryNotesZeroAnd127AreValidStrikes` (Tests/DrumPadCoreTests/PadMapperTests.swift),
+  `testMappedSessionIgnoresOutOfRangeStrikesWithoutResidue`,
+  `testDiscoveryIgnoresOutOfRangeStrikesTowardMapping` (Tests/DrumPadCoreTests/PadSessionTests.swift), and
   `testIsPadNoteRejectsNotesOutsideMIDIRange` (Tests/DrumPadCoreTests/PortSelectionTests.swift).
 
 - Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.

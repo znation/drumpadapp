@@ -52,12 +52,18 @@ final class PadMapper {
     /// Observes an event for auto-map purposes. Distinct note numbers are
     /// collected until 16 have been seen; then pads 0–15 are assigned in
     /// ascending note order. Events after mapping is complete are ignored
-    /// for mapping.
+    /// for mapping. Only strikes with notes in the MIDI note range 0–127
+    /// are collected: an out-of-range note is not a pad strike (no hardware
+    /// pad can send it), so it must never occupy one of the 16 auto-map
+    /// slots or displace a genuine pad note.
     func observe(_ event: PadEvent) {
         guard !isMapped else { return }
         // Releases (velocity 0) are ignored for mapping (PLAN.md §7): only
         // struck notes occupy the 16 distinct-note slots.
         guard event.velocity > 0 else { return }
+        // The same 0–127 contract `remap` and `restore` enforce: out-of-range
+        // notes are skipped, not recorded.
+        guard (0...127).contains(event.note) else { return }
         if !observedNotes.contains(event.note) {
             observedNotes.append(event.note)
         }

@@ -221,11 +221,13 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(mergedStrike?.pad, 9)
 
         // After mapping, B keeps collecting until it crosses the 16-distinct
-        // qualification threshold (its 9th distinct note is note 200).
+        // qualification threshold (its 16th distinct note arrives in the
+        // loop above; the extra junk-range note 99 keeps arrival counts honest
+        // while staying in range).
         for note in 107...115 {
             session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
         }
-        session.handle(PadEvent(note: 200, velocity: 100), from: endpointB)
+        session.handle(PadEvent(note: 99, velocity: 100), from: endpointB)
 
         // Now B qualifies alone, so A is no longer selected: a fresh strike
         // of a mapped A note must NOT trigger (the gate is the current
@@ -1186,6 +1188,54 @@ final class PadSessionTests: XCTestCase {
     }
 
     // MARK: - Garbage discovery stream (velocity-0 releases are not strikes)
+
+    func testMappedSessionIgnoresOutOfRangeStrikesWithoutResidue() throws {
+        // In a mapped session, an out-of-range strike is not a pad strike:
+        // it returns nil, leaves no gate or mapping residue, and a subsequent
+        // in-range strike routes exactly as it would have without the junk.
+        let (session, _) = try makeMappedSession()
+        // Baseline: note 2 routes to pad 1 at this velocity.
+        let before = session.handle(PadEvent(note: 2, velocity: 100), from: endpoint)
+        XCTAssertNotNil(before)
+        XCTAssertEqual(before?.pad, 1)
+
+        // Junk strikes outside 0–127: dropped at the collector, mapper, and
+        // gate — no outcome.
+        XCTAssertNil(session.handle(PadEvent(note: 200, velocity: 100), from: endpoint))
+        XCTAssertNil(session.handle(PadEvent(note: -1, velocity: 100), from: endpoint))
+        XCTAssertNil(session.handle(PadEvent(note: 128, velocity: 100), from: endpoint))
+
+        // Boundary strikes 0 and 127 are NOT in the mapped set (1–16), so
+        // they return nil here — but for gate membership, not range.
+        XCTAssertNil(session.handle(PadEvent(note: 0, velocity: 100), from: endpoint))
+        XCTAssertNil(session.handle(PadEvent(note: 127, velocity: 100), from: endpoint))
+
+        // The same in-range strike after the junk routes identically.
+        let after = session.handle(PadEvent(note: 2, velocity: 100), from: endpoint)
+        XCTAssertEqual(after?.pad, before?.pad)
+        XCTAssertEqual(after?.gain ?? -1, before?.gain ?? -1, accuracy: 0.000001)
+        XCTAssertEqual(after?.note, before?.note)
+    }
+
+    func testDiscoveryIgnoresOutOfRangeStrikesTowardMapping() throws {
+        // Junk strikes during discovery never occupy auto-map slots: 15 junk
+        // events (outside 0–127) plus the 16 real notes 1–16 complete the map
+        // with the same ascending assignment as the pure real stream.
+        let (session, _) = try makeSession()
+        session.handle(PadEvent(note: 200, velocity: 100), from: endpoint)
+        session.handle(PadEvent(note: -1, velocity: 100), from: endpoint)
+        session.handle(PadEvent(note: 128, velocity: 100), from: endpoint)
+        for note in 1...15 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertFalse(session.isMapped,
+                       "out-of-range strikes must not count toward the 16 distinct notes")
+        session.handle(PadEvent(note: 16, velocity: 100), from: endpoint)
+        XCTAssertTrue(session.isMapped)
+        let outcome = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertEqual(outcome?.pad, 0,
+                       "note 1 is the lowest real strike → pad 0 despite the junk")
+    }
 
     func testReleaseOnlyStreamDoesNotCompleteMapping() throws {
         // Fault: a garbage stream of 16 distinct velocity-0 events from the

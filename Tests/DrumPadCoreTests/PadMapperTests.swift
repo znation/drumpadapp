@@ -320,9 +320,53 @@ final class PadMapperTests: XCTestCase {
     func testObservationsAfterMappingAreIgnoredForMapping() {
         let mapper = PadMapper()
         observeNotes(mapper, through: 16)
-        mapper.observe(PadEvent(note: 200, velocity: 127))
-        XCTAssertNil(mapper.note(PadEvent(note: 200, velocity: 127)))
+        // Note 17 is unused and in range; after mapping it must not alter
+        // the mapping even though it is a legitimate strike.
+        mapper.observe(PadEvent(note: 17, velocity: 127))
+        XCTAssertNil(mapper.note(PadEvent(note: 17, velocity: 127)))
         XCTAssertTrue(mapper.isMapped)
+    }
+
+    func testObservationsOutsideMIDIRangeAreIgnoredForMapping() {
+        // A malformed or hostile payload (note outside 0–127) is not a pad
+        // strike: it must never occupy one of the 16 auto-map slots, so a
+        // fresh mapper stays unmapped and the same 16 in-range strikes that
+        // follow still complete auto-map with the identical assignment as if
+        // the junk strikes never happened.
+        let mapper = PadMapper()
+        mapper.observe(PadEvent(note: 200, velocity: 127))
+        mapper.observe(PadEvent(note: -1, velocity: 127))
+        mapper.observe(PadEvent(note: 128, velocity: 127))
+        XCTAssertFalse(mapper.isMapped,
+                       "out-of-range notes must not count toward the 16 distinct notes")
+        XCTAssertNil(mapper.note(PadEvent(note: 200, velocity: 127)))
+        XCTAssertNil(mapper.note(PadEvent(note: -1, velocity: 127)))
+        XCTAssertNil(mapper.note(PadEvent(note: 128, velocity: 127)))
+        observeNotes(mapper, through: 16)
+        XCTAssertTrue(mapper.isMapped)
+        for n in 1...16 {
+            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - 1,
+                           "note \(n) should map to pad \(n - 1) despite the junk strikes")
+        }
+    }
+
+    func testBoundaryNotesZeroAnd127AreValidStrikes() {
+        // Notes 0 and 127 are the inclusive edges of the MIDI note range:
+        // valid strikes that occupy auto-map slots; 128 and -1 are not.
+        let mapper = PadMapper()
+        mapper.observe(PadEvent(note: 0, velocity: 127))
+        mapper.observe(PadEvent(note: 127, velocity: 127))
+        mapper.observe(PadEvent(note: 128, velocity: 127))
+        mapper.observe(PadEvent(note: -1, velocity: 127))
+        observeNotes(mapper, through: 14) // notes 1...14 fill the remaining slots
+        XCTAssertTrue(mapper.isMapped)
+        // Distinct valid notes: 0, 1...14, 127 → 16 total, sorted ascending.
+        XCTAssertEqual(mapper.note(PadEvent(note: 0, velocity: 100)), 0)
+        XCTAssertEqual(mapper.note(PadEvent(note: 1, velocity: 100)), 1)
+        XCTAssertEqual(mapper.note(PadEvent(note: 14, velocity: 100)), 14)
+        XCTAssertEqual(mapper.note(PadEvent(note: 127, velocity: 100)), 15)
+        XCTAssertNil(mapper.note(PadEvent(note: 128, velocity: 100)))
+        XCTAssertNil(mapper.note(PadEvent(note: -1, velocity: 100)))
     }
 
     // MARK: - Persisted-remap restore path

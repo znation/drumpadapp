@@ -88,7 +88,9 @@ final class PadSession {
     ///
     /// On each event:
     /// 1. Records the event in the note store and re-runs port selection and
-    ///    auto-map feeding.
+    ///    auto-map feeding. Only strikes with notes in the MIDI note range
+    ///    0–127 are recorded or collected; out-of-range notes are ignored at
+    ///    the collector and mapper, and never enter the gate set.
     /// 2. Once mapped, checks if the event is a pad note in the freshly
     ///    computed selection's note set (rebuilt per strike — at most 16
     ///    distinct notes per endpoint, so a caching layer would be
