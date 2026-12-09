@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A stray note below a controller's preset shifts the pad-note window off the pads, costing the pad port its qualification (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: `PortSelector.padNoteRange(from:)` anchored the pad-note window at the
+  absolute minimum note of the first connection holding 16 distinct notes, so one
+  stray note *below* the preset (a bank message, a stuck note) slid the 16-wide
+  window off the notes the controller actually emits. The pad port then held fewer
+  than 16 in-range notes, nothing qualified, and selection dropped to the merged
+  fallback — where a junk port's notes route too.
+  Reproduce: `PortSelector.padNoteRange(from: [connection(notes: [5] + Array(101...116))])`
+  returned `5..<21` instead of `101..<117`; with a second junk port holding
+  `1...16`, `select` returned both ports instead of just the pad port.
+  Cause: the anchor was the set's minimum rather than the start of a populated
+  16-note window. A window of 16 consecutive notes is 16 adjacent entries of the
+  sorted distinct set, so the lowest such run is the anchor the reading-order
+  preset implies.
+  Fix: `padNoteRange` now scans the first connection's sorted distinct notes for
+  the lowest fully populated 16-note run and anchors there, skipping connections
+  that hold no such run; the merged fallback still applies when no connection
+  holds one. `docs/invariants.md`'s port-selection guarantee is re-pinned to the
+  populated-window anchor and names the two new tests as their pinners.
+
+  **Validation gap:** unclear-invariant — the docs pinned "the lowest note of the
+  first connection holding 16 distinct notes" without saying whether that meant
+  the set's minimum or a populated window's start, so the intended guarantee had
+  to be reconstructed from PLAN.md §7 before the fix could be judged; the
+  reconstructed invariant is recorded in docs/invariants.md in this commit.
+
 ### Stale mapped-gate cache routes a struck note from an endpoint evicted after mapping (found by the qa role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
 Symptom: on main's tip, `swift test` fails at

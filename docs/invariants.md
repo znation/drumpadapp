@@ -139,11 +139,14 @@ commit when a merge changes a guarantee.
 - Events from non-selected endpoints never trigger. Qualification is the pad-range
   rule (PLAN.md §7: "prefer the port that emits pad notes"): a connection qualifies
   iff its note set holds ≥16 distinct notes inside the pad-note range derived from
-  the connections — anchored at the lowest note of the first connection (first-seen
-  order) holding 16 distinct notes, spanning lowest through lowest+15. A mixed
+  the connections — anchored at the lowest note that starts a fully populated
+  16-note window (16 consecutive notes) in the first connection (first-seen order)
+  holding one, spanning that note through note+15. The anchor is a populated
+  window's start, not the set's absolute minimum: a stray note below the preset
+  must not shift the window off the pads the controller emits. A mixed
   pad-plus-extra set still qualifies (the in-range count, not an all-notes-in-range
   test); a connection whose notes all lie outside the range never qualifies. In
-  merged-fallback mode (no connection holds 16 distinct notes, or none holds 16
+  merged-fallback mode (no connection holds 16 consecutive notes, or none holds 16
   inside the derived range), events from all endpoints route. Each post-map strike
   gates against the freshly computed selection's note set (no cached gate), so the
   gate always reflects the current selection. All qualifiers are kept —
@@ -157,7 +160,9 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadCoreTests/PadSessionTests.swift), and
   `testSelectPrefersPadRangePortOverOutOfRangeJunkPort`,
   `testMixedPadPlusExtraSetStillQualifiesAndJunkPortIsExcluded`,
-  `testScatteredAnchorThatDoesNotFillRangeFallsBackToAll`
+  `testScatteredAnchorThatDoesNotFillRangeFallsBackToAll`,
+  `testPadNoteRangeIgnoresStrayNoteBelowThePadSet`,
+  `testStrayLowNoteDoesNotCostThePadPortItsPreference`
   (Tests/DrumPadCoreTests/PortSelectionTests.swift).
 
 - The strike gate is built from live endpoints' notes only: when an endpoint's

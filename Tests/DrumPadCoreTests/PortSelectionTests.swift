@@ -94,6 +94,16 @@ final class PortSelectionTests: XCTestCase {
         ]))
     }
 
+    func testPadNoteRangeIgnoresStrayNoteBelowThePadSet() {
+        // A stray note below the preset (5 among 101...116) must not shift the
+        // window off the pads: the lowest note that starts a full 16-note
+        // window is the anchor, not the set's absolute minimum.
+        let range = PortSelector.padNoteRange(from: [
+            connection(id: "A", notes: [5] + Array(101...116)),
+        ])
+        XCTAssertEqual(range, 101..<117)
+    }
+
     // MARK: - PortSelector range rule
 
     func testSelectPrefersPadRangePortOverOutOfRangeJunkPort() {
@@ -116,6 +126,17 @@ final class PortSelectionTests: XCTestCase {
             connection(id: "B", notes: Array(100...115)),
         ])
         XCTAssertEqual(selected.map(\.endpoint.id), ["A"])
+    }
+
+    func testStrayLowNoteDoesNotCostThePadPortItsPreference() {
+        // P is the pad preset with one stray low note; J is a junk port holding
+        // its own 16 notes. If the stray note shifted P's window off the preset,
+        // nothing would qualify and the merged fallback would let J route too.
+        let selected = PortSelector.select(from: [
+            connection(id: "P", notes: [20] + Array(101...116)),
+            connection(id: "J", notes: Array(1...16)),
+        ])
+        XCTAssertEqual(selected.map(\.endpoint.id), ["P"])
     }
 
     func testScatteredAnchorThatDoesNotFillRangeFallsBackToAll() {

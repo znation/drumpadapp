@@ -12,15 +12,26 @@ import Foundation
 /// valid 16-note set do not disqualify the connection — while a connection
 /// whose notes all lie outside the range never qualifies.
 enum PortSelector {
-    /// The pad-note range, anchored by the first connection (first-seen
-    /// order) whose note set holds at least `PadMapper.padCount` (16)
-    /// distinct notes: its lowest note through lowest + 15. Nil when no
-    /// connection holds 16 distinct notes.
+    /// The pad-note range: the lowest note that starts a fully populated
+    /// 16-note window (16 consecutive notes) in the first connection
+    /// (first-seen order) holding one. Nil when no connection holds 16
+    /// consecutive notes.
+    ///
+    /// The anchor is a *populated window's* start, not the set's absolute
+    /// minimum: a stray note below the preset (a bank message, a stuck note)
+    /// would otherwise shift the window off the pads the controller actually
+    /// emits, costing the pad port its qualification and dropping selection
+    /// to the merged fallback where junk ports route too.
     static func padNoteRange(from connections: [MIDIConnection]) -> Range<Int>? {
         for connection in connections {
-            let distinct = Set(connection.notes)
-            if distinct.count >= PadMapper.padCount, let lowest = distinct.min() {
-                return lowest..<(lowest + PadMapper.padCount)
+            let sorted = Set(connection.notes).sorted()
+            guard sorted.count >= PadMapper.padCount else { continue }
+            // A window of 16 consecutive notes is 16 adjacent entries of the
+            // sorted set, so the first such run starts the range. Ascending
+            // scan keeps the lowest start, matching the reading-order anchor.
+            for start in 0...(sorted.count - PadMapper.padCount)
+            where sorted[start + PadMapper.padCount - 1] - sorted[start] == PadMapper.padCount - 1 {
+                return sorted[start]..<(sorted[start] + PadMapper.padCount)
             }
         }
         return nil
