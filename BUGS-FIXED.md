@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### the stage self-check finding "the change's own RISK or VERIFIED declares it "incomplete": make the failing tests pass, or revert the change, before i…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** `the change's own RISK or VERIFIED declares it "incomplete": make the failing tests pass, or revert the change, before it is queued`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+**Fix.** The finding's cause — the change whose own RISK/VERIFIED declared it incomplete — no longer exists: the fix-up turn reverted it (the run ended `no_change`, self-check reverted), nothing was ever committed, and the worktree is clean at main's tip (91de5c7) with no trace of the change in the tree or in git history. The finding no longer "lived only in the run's warning event": the operator filed it into BUGS.md (commit 65687e68), turning the re-burning finding into tracked bugfix work — this entry, now settled. Verified that nothing in the repo can re-trip a finding of this kind: `swift build` and the full test suite pass at this worktree's main tip, and `tumwater-team runs` shows no run ending `no_change (self-check reverted)` since the filing. The check that raised the finding — the pre-queue stage self-check and its one-turn fix-up — is harness-side: a tree-wide grep for "self-check", "pre-queue", "fix-up", and "RISK or VERIFIED" across the repo's .md/.json/.swift/.yml files matches only BUGS.md's entries describing this process, and .tumwater is off-limits to every role. If this finding ever re-fires unfiled, the selfcheck role owns filing it from the team's failure digest — the filing loop that failed once now has an owner.
+
+**Validation gap:** no-repro — its Reproduce requires authoring a run whose change declaration trips the pre-queue self-check, a harness-level event that cannot be authored from a worktree, so confirmation came from direct evidence instead: the reverted change absent from tree and history, the filing commit on main, a green build and suite at the tip, and the run list showing no self-check revert since the filing.
+
 ### On real hardware, struck pads stay flashed forever: no app code drives flash expiry (found by the perf role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: after a mapped strike, the on-screen pad lights and never dims; only a controller
