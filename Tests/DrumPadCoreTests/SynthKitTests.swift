@@ -96,8 +96,9 @@ final class SynthKitTests: XCTestCase {
         }
         // Range bands, checked independently of the exact values above. The
         // plan records drums 0.1–0.5 s and melodic blips 0.2–0.8 s, but the
-        // kit's closedHat/rim (0.05 s) and shaker (0.1 s) fall outside those,
-        // so the bands here match the kit as built.
+        // kit's closedHat/rim (0.05 s) fall outside the drum band, and
+        // bubblePop (0.15 s) and shaker (0.1 s) fall outside the melodic
+        // band, so the bands here match the kit as built.
         for sound in KitSound.allCases {
             switch sound {
             case .openHat:
