@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### Recording, part 2/2: Real mic capture, long-press UI, and the permission pre-prompt for recording (planned 2026-12-09 by the plan role)
 
 **Needs review 2026-12-09 by feature: plan defect — deliverable already merged** (db93396 on main: AVMicCapture + samples(from:) in MicCapture.swift, permission seam + AVMicCapture wiring in AppState.launch, tickRecordGesture() in DrumPadApp.swift's ticker, pre-prompt alert + red indicator in RootView, MicCaptureTests.swift, AppStateRecordTests permission paths, invariants mic section — all present and building). The merge commit added a `_None yet._` placeholder under ## Planned but never cut this entry, so it is a stale duplicate; retire it. One deviation from the entry's text: the AppState default permission provider is GrantedMicPermissionProvider (testability), with SystemMicPermissionProvider attached at launch instead of AVMicApplication as default.
