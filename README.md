@@ -36,7 +36,7 @@ PLAN.md in this repo holds the detailed engineering plan (architecture, mileston
 ## Status
 
 <!-- tumwater:status:start -->
-Early development: SwiftPM package with a DrumPadCore library (MIDI discovery and parsing, session orchestration, mapping, synthesis, voice playback, recording, note collection) plus a DrumPadApp executable target with the SwiftUI grid, live CoreMIDI input, AVAudioEngine playback, and connection help.
+Early development: SwiftPM package with a DrumPadCore library (MIDI discovery and parsing, session orchestration, mapping, synthesis, voice playback, recording, note collection) plus a DrumPadApp executable target with the SwiftUI numbered grid, live CoreMIDI input, AVAudioEngine playback, a grown-ups-gated master volume, and connection help.
 
 Open work lives in [PLANS.md](PLANS.md), [BUGS.md](BUGS.md) and [QUESTIONS.md](QUESTIONS.md).
 <!-- tumwater:status:end -->
