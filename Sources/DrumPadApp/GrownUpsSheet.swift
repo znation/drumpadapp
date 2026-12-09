@@ -7,10 +7,11 @@ import DrumPadCore
 
 /// The grown-ups sheet: Remap, Master volume, How to connect, and About.
 ///
-/// The only persisted change the app makes is a remap binding, so starting
-/// remap needs a long-press (~0.6 s, matching the record gesture's idiom) —
-/// a plain tap never starts or alters it. Stopping learning, moving volume,
-/// opening help, and reading about are plain taps: harmless.
+/// The only persisted changes the app makes are a remap binding and the
+/// remap reset, so both need a long-press (~0.6 s, matching the record
+/// gesture's idiom) — a plain tap never starts, alters, or erases them.
+/// Stopping learning, moving volume, opening help, and reading about are
+/// plain taps: harmless.
 struct GrownUpsSheet: View {
     @ObservedObject var appState: AppState
     @State private var showingHelp = false
@@ -37,6 +38,14 @@ struct GrownUpsSheet: View {
                             if appState.learningPad != nil {
                                 appState.stopLearning()
                             }
+                        }
+                    // Destructive and persisted: same long-press gate as
+                    // "Start remap" — a plain tap never erases the bindings.
+                    Text("Reset remap")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
+                        .contentShape(Rectangle())
+                        .onLongPressGesture(minimumDuration: Self.remapLongPressSeconds) {
+                            appState.clearRemap()
                         }
                 }
                 Section("Master volume") {

@@ -159,6 +159,19 @@ final class PadMapper {
         }
     }
 
+    /// Returns the mapper to its freshly-constructed state: no pad
+    /// bindings, no observed notes, no manual bindings, and `isMapped`
+    /// false. Auto-map then re-derives from the note stream exactly as a
+    /// first launch does — the core operation behind the grown-ups "reset
+    /// to auto-map".
+    func clearManualBindings() {
+        padForNote = [:]
+        noteForPad = [:]
+        observedNotes = []
+        manuallyRemappedNotes = []
+        isMapped = false
+    }
+
     /// Decodes persisted bindings with `RemapPersistence.decodeBindingData`
     /// and restores them via `restore(bindings:)`. Returns false — leaving the
     /// mapper untouched — when the data is malformed or holds out-of-range

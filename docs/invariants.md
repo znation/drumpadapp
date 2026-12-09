@@ -321,6 +321,15 @@ commit when a merge changes a guarantee.
   Pinned by: `testRelaunchRestoresRemapFromSavedBindings`,
   `testGarbageSavedBindingsBehavesLikeNil` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- `clearRemap()` resets the mapper to its freshly-constructed state (no bindings, no observed
+  notes, `isMapped` false) and immediately re-feeds the collected note stream, so auto-map
+  re-completes on the spot when the note store already holds ≥16 distinct notes — no new
+  discovery needed. `savedBindings()` afterwards decodes to an empty dictionary, so a relaunch
+  built from those bytes comes up on pure auto-map. Pinned by:
+  `testClearRemapErasesBindingsAndRelaunchComesUpOnAutoMap`,
+  `testClearRemapReCompletesAutoMapImmediatelyFromCollectedNotes`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`
@@ -363,7 +372,10 @@ commit when a merge changes a guarantee.
   `init`. The top bar shows it, and the grown-ups sheet's About section reads
   it; the app's chrome (remap, master volume, connection help, about) lives
   behind the ⚙️ sheet in `GrownUpsSheet`, and starting a remap requires a
-  ~0.6 s long-press there — a plain tap never starts or alters one. Pinned by
+  ~0.6 s long-press there — a plain tap never starts or alters one; the
+  "Reset remap" row (`AppState.clearRemap()`) is gated by the same long-press,
+  since erasing the persisted bindings is a destructive persisted change.
+  Pinned by
   `testKitNameDefaultsToDefaultKitNameAndForwardsArgument`
   (AppStateTests.swift) and the `name` tests in KitAssignmentTests.swift.
 - The default clock (`AppState.defaultClock`) is the monotonic system
@@ -521,6 +533,14 @@ commit when a merge changes a guarantee.
   `testStopLearningRestoresNormalTriggering`,
   `testStartLearningIgnoresOutOfRangePad`,
   `testUserDefaultsRemapStoreRoundTrip`, and `testNoRemapStorePersistsNothing`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift).
+- `AppState.clearRemap()` erases the manual bindings: it calls
+  `PadSession.clearRemap()` (auto-map re-derived from the collected note stream), persists the
+  now-empty bindings through the same `RemapStore.save` path learn-mode uses, and refreshes the
+  published mirrors. With an empty note store the app stays unmapped ("Listening for pads…")
+  until 16 distinct notes are observed again. Pinned by
+  `testClearRemapPersistsEmptyBindingsAndRestoresAutoMap`,
+  `testClearRemapWithEmptyNoteStoreStaysUnmapped`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)

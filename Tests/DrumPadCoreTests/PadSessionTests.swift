@@ -634,6 +634,55 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(decoded.isEmpty)
     }
 
+    // MARK: - Clear remap (reset to auto-map)
+
+    func testClearRemapErasesBindingsAndRelaunchComesUpOnAutoMap() throws {
+        let (session, _) = try makeMappedSession()
+        try session.remap(note: 50, toPad: 3)
+        let saved = try session.savedBindings()
+        XCTAssertEqual(try RemapPersistence.decodeBindingData(saved), [50: 3])
+
+        session.clearRemap()
+        XCTAssertTrue(session.isMapped,
+                      "auto-map re-completes on the spot from the collected note store")
+
+        // The saved bindings are now an empty dictionary.
+        let cleared = try session.savedBindings()
+        XCTAssertEqual(try RemapPersistence.decodeBindingData(cleared), [:])
+
+        // A relaunch built from those bytes routes strikes by auto-map,
+        // not the old manual binding: note 5 → pad 4 (fifth ascending).
+        let clock = Clock()
+        let relaunched = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { clock.time },
+            savedBindings: cleared
+        )
+        autoMap(relaunched)
+        clock.time = 1.0
+        let outcome = relaunched.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertEqual(outcome?.pad, 4)
+    }
+
+    func testClearRemapReCompletesAutoMapImmediatelyFromCollectedNotes() throws {
+        let (session, clock) = try makeMappedSession()
+        // Hijack note 5 (auto-mapped to pad 4) onto pad 0.
+        try session.remap(note: 5, toPad: 0)
+        clock.time = 1.0
+        let before = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertEqual(before?.pad, 0, "the manual binding routes before the clear")
+
+        session.clearRemap()
+        XCTAssertTrue(session.isMapped,
+                      "no new discovery is needed — the note store still holds the notes")
+
+        // Note 5 strikes its auto-mapped pad immediately after the clear.
+        let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertEqual(outcome?.pad, 4)
+        XCTAssertEqual(outcome?.note, 5)
+    }
+
     func testRelaunchRestoresRemapFromSavedBindings() throws {
         let (session, _) = try makeMappedSession()
 

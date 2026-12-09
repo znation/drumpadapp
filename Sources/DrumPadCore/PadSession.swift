@@ -207,6 +207,18 @@ public final class PadSession {
         try mapper.remap(note: note, toPad: pad)
     }
 
+    /// Clears every manual binding and returns the session to auto-map:
+    /// the mapper is reset to its freshly-constructed state and
+    /// `feedMapperUntilMapped()` runs immediately, so a session whose note
+    /// store already holds the controller's notes re-completes auto-map on
+    /// the spot instead of waiting for new strikes. `savedBindings()`
+    /// afterwards decodes to an empty dictionary — the bytes a relaunch
+    /// needs to come up on pure auto-map. Public, like `remap(note:toPad:)`.
+    public func clearRemap() {
+        mapper.clearManualBindings()
+        feedMapperUntilMapped()
+    }
+
     /// Returns the current manual bindings as JSON-encoded `Data` — the exact
     /// bytes a grown-up gesture should write to `UserDefaults`. Auto-mapped
     /// bindings are excluded (they re-derive from the note stream).

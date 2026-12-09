@@ -5,6 +5,61 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Clear remap: a grown-ups "reset to auto-map" that erases the persisted bindings (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
+
+**Goal.** PLAN.md §7 makes manual remap the backup for auto-map, and remap bindings
+persist in `UserDefaults` across relaunch — but today there is no way to remove them
+(grep: no `clearRemap`/`clearBindings`/`removeBinding` symbol exists in `Sources` or
+`Tests`). A grown-up who mis-binds a pad is stuck with it forever, and the saved
+bindings silently survive every relaunch. Add an explicit reset that returns the app to
+zero-config auto-map.
+
+**Approach.**
+
+1. `Sources/DrumPadCore/PadMapper.swift` — add `func clearManualBindings()` that
+   returns the mapper to its freshly-constructed state: empty `padForNote`,
+   `noteForPad`, `observedNotes`, `manuallyRemappedNotes`, and `isMapped = false`.
+   Auto-map then re-derives from the note stream exactly as a first launch does.
+2. `Sources/DrumPadCore/PadSession.swift` — add
+   `public func clearRemap()` that calls `mapper.clearManualBindings()` and then
+   `feedMapperUntilMapped()` (the existing private helper), so a session whose note
+   store already holds the controller's notes re-completes auto-map on the spot
+   instead of waiting for new strikes. Public, like `remap(note:toPad:)`.
+3. `Sources/DrumPadApp/AppState.swift` — add `func clearRemap()` that calls
+   `session.clearRemap()`, persists the now-empty manual bindings with
+   `remapStore.save(try session.savedBindings())` (same persistence path learn-mode
+   already uses — `RemapPersistence.encode` of an empty dictionary; no new seam method
+   needed), then `sync()`.
+4. `Sources/DrumPadApp/GrownUpsSheet.swift` — in the Remap section add a "Reset remap"
+   row gated by the same ~0.6 s long-press as "Start remap" (`remapLongPressSeconds`):
+   a destructive persisted change must not fire on a plain tap, matching the sheet's
+   existing gate idiom. It calls `appState.clearRemap()`.
+
+**Files touched.** `Sources/DrumPadCore/PadMapper.swift`,
+`Sources/DrumPadCore/PadSession.swift`, `Sources/DrumPadApp/AppState.swift`,
+`Sources/DrumPadApp/GrownUpsSheet.swift`, `Tests/DrumPadCoreTests/PadSessionTests.swift`,
+`Tests/DrumPadAppTests/AppStateRemapTests.swift`, `docs/invariants.md` (PadSession remap
+persistence section: add the clear guarantee and pin it to the new tests).
+
+**Acceptance criteria.**
+
+1. Given a session with a manual binding saved and the bindings persisted, after
+   `clearRemap()` the session reports `isMapped` per the auto-mapped note stream again
+   and `savedBindings()` decodes to an empty dictionary — a relaunch built from those
+   bytes comes up on pure auto-map, not the old manual binding. (Test: PadSessionTests —
+   remap a note, clear, assert a fresh `PadSession(sampleRate:…savedBindings: session.savedBindings())`
+   routes strikes by auto-map.)
+2. Given the controller's notes already collected in the session's note store, after
+   `clearRemap()` a strike of any collected pad note produces the auto-mapped outcome
+   immediately (no new discovery needed). (Test: PadSessionTests.)
+3. Given `NoRemapStore`, calling `AppState.clearRemap()` with no prior binding does not
+   throw and leaves the store with only empty-dictionary bytes saved; the app's status
+   line returns to "Listening for pads…" until 16 distinct notes are observed again
+   when the note store is empty. (Test: AppStateRemapTests — clear on a fake store,
+   assert saved bytes decode to `[:]` and no strike routes while unmapped.)
+4. The "Reset remap" row does nothing on a plain tap and calls `AppState.clearRemap()`
+   only on a ~0.6 s long-press (same gating as "Start remap").
+
 ### Grown-ups ⚙️ sheet: kit name in the top bar, and remap / connection help / volume / about behind one gate (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** PLAN.md §10: "Minimal chrome: top bar with kit name, master volume, and a ⚙️

@@ -197,4 +197,51 @@ final class AppStateRemapTests: XCTestCase {
         discover(with: second)
         XCTAssertNil(second.feed(note: 40, velocity: 100))
     }
+
+    // MARK: - Clear remap (reset to auto-map)
+
+    /// `clearRemap()` erases the persisted bindings: the store's last saved
+    /// bytes decode to an empty dictionary, and the session re-derives
+    /// auto-map from the collected note stream — a struck discovery note
+    /// triggers its auto-mapped pad again and the old manual binding is gone.
+    func testClearRemapPersistsEmptyBindingsAndRestoresAutoMap() throws {
+        let clock = Clock()
+        let store = FakeRemapStore()
+        let state = try makeState(clock: clock, remapStore: store)
+        discover(with: state)
+        state.startLearning(pad: 4)
+        XCTAssertNil(state.feed(note: 40, velocity: 100), "the bind consumes the strike")
+        XCTAssertEqual(store.saved.count, 1)
+
+        state.clearRemap()
+
+        XCTAssertEqual(store.saved.count, 2, "the clear persists through the same save path")
+        let decoded = try RemapPersistence.decodeBindingData(store.saved[1])
+        XCTAssertEqual(decoded, [:], "the clear saves empty-dictionary bytes")
+
+        // Auto-map re-derived: note 5 (fifth ascending distinct note) triggers
+        // pad 4; the erased note-40 binding no longer routes.
+        XCTAssertEqual(state.feed(note: 5, velocity: 100)?.pad, 4)
+        XCTAssertNil(state.feed(note: 40, velocity: 100),
+                     "note 40 is unmapped after the clear")
+    }
+
+    /// `clearRemap()` with no prior binding on a fresh state (empty note
+    /// store, `NoRemapStore` default) does not throw, leaves the app
+    /// unmapped, and routes no strikes until discovery completes again.
+    func testClearRemapWithEmptyNoteStoreStaysUnmapped() throws {
+        let state = try makeState(clock: Clock())
+
+        state.clearRemap()
+        XCTAssertFalse(state.isMapped, "an empty note store cannot re-complete auto-map")
+
+        // Strikes during discovery return nil; the app is "Listening for
+        // pads…" until 16 distinct notes arrive again.
+        XCTAssertNil(state.feed(note: 1, velocity: 100))
+        XCTAssertFalse(state.isMapped)
+
+        discover(with: state)
+        XCTAssertTrue(state.isMapped)
+        XCTAssertEqual(state.feed(note: 1, velocity: 100)?.pad, 0)
+    }
 }

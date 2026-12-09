@@ -197,6 +197,22 @@ final class AppState: ObservableObject {
         learningPad = nil
     }
 
+    /// Erases every manual remap binding — the grown-ups "reset to
+    /// auto-map": clears the session's bindings (re-deriving auto-map from
+    /// the collected note stream) and persists the now-empty bindings
+    /// through the same `RemapStore.save` path learn-mode uses, so a
+    /// relaunch comes up on pure auto-map. Then refreshes the published
+    /// mirrors (the status line returns to "Listening for pads…" when the
+    /// note store holds too few notes to re-complete auto-map).
+    func clearRemap() {
+        session.clearRemap()
+        // Encoded from a valid `[Int: Int]` (empty after the clear), so the
+        // throw path is unreachable — same reasoning as `setMasterVolume`.
+        // Safe to unwrap: JSONEncoder always encodes an empty dictionary.
+        try! remapStore.save(session.savedBindings())
+        sync()
+    }
+
     /// Routes one strike event: while learning, a note-on with velocity > 0
     /// and a valid note binds to `learningPad` (persisting the bindings, and
     /// consuming the strike — nil outcome, no playback, no flash) instead of
