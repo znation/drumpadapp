@@ -60,6 +60,8 @@ public struct KitAssignment {
 
     /// The single-source validation both initializers share: reports the first
     /// out-of-range key (if any), then a missing-pad count (if any), else nil.
+    /// "Complete" means one entry per pad in `PadLayout.padRange` — the same
+    /// single definition the range guard uses, so the two cannot drift.
     /// Key order of the dictionary is arbitrary, so "first bad key" means the
     /// first one this iteration reaches — the same as before the factoring.
     private static func validationError(
@@ -70,7 +72,7 @@ public struct KitAssignment {
                 return .padOutOfRange(key)
             }
         }
-        if mapping.count != 16 {
+        if mapping.count != PadLayout.padRange.count {
             return .incomplete(count: mapping.count)
         }
         return nil

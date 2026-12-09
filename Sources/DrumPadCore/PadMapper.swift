@@ -27,8 +27,9 @@ public struct PadEvent {
 /// observations; remapping onto an occupied pad displaces the note that
 /// held it (leaving that note unmapped).
 final class PadMapper {
-    /// Number of distinct notes that complete an auto-map.
-    static let padCount = 16
+    /// Number of distinct notes that complete an auto-map — one per grid
+    /// pad, from `PadLayout.padRange`'s single definition.
+    static let padCount = PadLayout.padRange.count
 
     /// note number → pad index (0–15)
     private(set) var padForNote: [Int: Int] = [:]
