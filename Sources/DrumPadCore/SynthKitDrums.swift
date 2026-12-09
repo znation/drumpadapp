@@ -8,42 +8,22 @@ import Foundation
 /// 0.15 s) with an exponential decay, plus a 5 ms noise click transient.
 func renderKick(sampleRate: Double) throws -> [Float] {
     try validateSampleRate(sampleRate)
-    let count = Int(0.4 * sampleRate)
-    var buffer = [Float](repeating: 0, count: count)
+    // Sine sweep 120→50 Hz with exponential decay — the shared sweep primitive.
+    var buffer = renderSweep(
+        sampleRate: sampleRate, duration: 0.4,
+        startFreq: 120.0, endFreq: 50.0, sweepDuration: 0.15, decayRate: 8.0
+    )
     var rng = SplitMix64(seed: 12345)
-
-    // Sine sweep 120→50 Hz
-    let startFreq = 120.0
-    let endFreq = 50.0
-    let sweepDuration = 0.15
-    let sweepSamples = Int(sweepDuration * sampleRate)
-
-    for i in 0..<count {
-        let t = Double(i) / sampleRate
-        var freq: Double
-        if i < sweepSamples {
-            // Linear sweep from startFreq to endFreq
-            let progress = Double(i) / Double(sweepSamples)
-            freq = startFreq + (endFreq - startFreq) * progress
-        } else {
-            freq = endFreq
-        }
-        let phase = 2.0 * .pi * freq * t
-        let sine = sin(phase)
-        // Exponential decay envelope
-        let decay = exp(-t * 8.0)
-        buffer[i] = Float(sine * decay)
-    }
 
     // Add click transient in first 5 ms (reduced amplitude to stay in range)
     let clickSamples = Int(0.005 * sampleRate)
-    for i in 0..<min(clickSamples, count) {
+    for i in 0..<min(clickSamples, buffer.count) {
         let noise = rng.nextSigned()
         buffer[i] += Float(noise * 0.3)
     }
 
     // Clamp to [-1, 1] before fade-out
-    for i in 0..<count {
+    for i in 0..<buffer.count {
         buffer[i] = max(-1.0, min(1.0, buffer[i]))
     }
 

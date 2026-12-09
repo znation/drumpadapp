@@ -78,8 +78,8 @@ func renderTone(
 
 /// Renders a sine tone whose frequency sweeps linearly from `startFreq` to
 /// `endFreq` over `sweepDuration` seconds, then holds `endFreq`, with an
-/// exponential decay envelope. Used by the sweep-style kit sounds (bubble
-/// pop, laser, animal blip, toms).
+/// exponential decay envelope. Used by the sweep-style kit sounds (kick,
+/// bubble pop, laser, animal blip, toms).
 func renderSweep(
     sampleRate: Double,
     duration: Double,
