@@ -64,20 +64,44 @@ Rejected: AudioKit (heavy dependency, more surface than 16 players need), Web MI
 
 ## 6. Architecture
 
+Shipped as a SwiftPM package with two targets — a testable library and a
+thin app executable — instead of the original App//Audio//MIDI//UI directory
+sketch (flat layout within each target; deliberate, settled by the organize
+role 2026-12-09).
+
 ```
 DrumPad/
-  App/           DrumPadApp.swift, AppState.swift
-  Audio/         AudioEngine.swift     — AVAudioEngine graph, launch-time preload
-                 PadVoice.swift        — player node + gain per pad
-                 SynthKit.swift        — procedural drum/one-shot generation
-                 SampleRecorder.swift  — mic capture → AVAudioBuffer
-  MIDI/          MIDIService.swift     — endpoint discovery/subscription
-                 PadMapper.swift       — note → pad assignment, remap store
-  UI/            GridScreen.swift, PadView.swift, KitBar.swift,
-                 RecordOverlay.swift, ConnectHelp.swift
-  Resources/     sounds/ (optional CC0 pack), LICENSES
-  Tests/         MapperTests.swift, SessionTests.swift
+  Sources/DrumPadCore/       Library — SwiftUI-free, unit-testable
+    MIDI        MIDIService.swift      — endpoint value types + registry
+                MIDIPacketParser.swift — raw byte stream → PadEvent
+                DiscoveryState.swift   — per-endpoint note collectors
+                PortSelection.swift    — port qualification + pad-note filter
+                MIDINote.swift         — note-number range definition
+    Session     PadSession.swift       — orchestration facade over the below
+                GridSessionState.swift — pad-flash state (pure logic)
+                RecordingSession.swift — record-gesture state machine
+                PadMapper.swift        — note → pad assignment
+                PadLayout.swift        — the 4×4 grid shape
+                KitAssignment.swift    — kit-sound → pad assignment
+                RemapPersistence.swift — saved bindings (UserDefaults)
+                PadErrors.swift        — error descriptions
+    Audio       VoicePool.swift        — per-pad player nodes + gain
+                KitSound.swift         — kit catalog + render spec
+                SynthKit.swift         — procedural kit renderer
+                SynthKitDrums.swift, SynthKitFun.swift — kit sound specs
+                SynthPrimitives.swift, SynthSampleRate.swift
+                SplitMix64.swift       — seeded PRNG for reproducible renders
+  Sources/DrumPadApp/        Executable — the only SwiftUI/CoreMIDI layer
+    DrumPadApp.swift         — app entry
+    AppState.swift           — session-backed observable state
+    RootView.swift           — numbered grid, master volume, connect help
+    MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
+    AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
+  Tests/                     DrumPadCoreTests/, DrumPadAppTests/ — mirror Sources
 ```
+
+Mic capture for recording (the original Audio/`SampleRecorder.swift` idea)
+and the optional CC0 Resources/ pack are not built yet.
 
 **Audio graph.** One `AVAudioEngine`; per pad: `AVAudioPlayerNode → per-pad gain`. All `AVAudioBuffer`s preloaded at launch (kit is small: 16 × <1 MB). Trigger = schedule buffer at `now`. Latency target: <25 ms pad-to-speaker over USB-C; BLE adds ~10–30 ms (hardware-bound, acceptable for a toy).
 
