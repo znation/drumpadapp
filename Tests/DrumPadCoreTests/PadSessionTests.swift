@@ -1269,4 +1269,24 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(outcome?.gain ?? -1, expectedGain, accuracy: 0.000001)
         XCTAssertNil(session.handle(PadEvent(note: 200, velocity: 100), from: endpoint))
     }
+
+    // MARK: - Voice-buffer seam (plan part 3/5)
+
+    func testVoiceBufferReturnsKitBufferForMappedPadsAndNilOutsideRange() throws {
+        let (session, _) = try makeMappedSession()
+
+        // Pad 0 is the kick: the seam returns exactly what the pool
+        // preloaded — the kit render at the session's sample rate.
+        let expected = try SynthKit.render(KitAssignment.defaultKit.mapping[0]!, sampleRate: 48000)
+        let buffer = try XCTUnwrap(session.voiceBuffer(forPad: 0))
+        XCTAssertEqual(buffer.count, expected.count)
+        XCTAssertEqual(buffer, expected)
+
+        // Every assigned pad has a buffer; out-of-range indices are nil.
+        for pad in 0..<16 {
+            XCTAssertNotNil(session.voiceBuffer(forPad: pad), "pad \(pad) should have a buffer")
+        }
+        XCTAssertNil(session.voiceBuffer(forPad: -1))
+        XCTAssertNil(session.voiceBuffer(forPad: 16))
+    }
 }

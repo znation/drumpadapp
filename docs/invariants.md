@@ -326,3 +326,24 @@ commit when a merge changes a guarantee.
   `testFreshStateReportsDisconnectedAndNotMapped`,
   `testDiscoveryFeedsReturnNilThenMapAndConnect`, and
   `testStrikeFlashesFifthPadAndExpiryClearsIt` (AppStateTests.swift).
+
+### Audio seam (app-target playback, plan part 3/5)
+
+- `PadSession.voiceBuffer(forPad:)` (Sources/DrumPadCore/PadSession.swift)
+  forwards to the pool's current voice buffer: the kit render (or session
+  override) for pads 0–15, nil outside that range or for a pad with no sound.
+  It is the app's only route to the rendered buffers; `VoicePool` stays pure
+  Foundation. Pinned by
+  `testVoiceBufferReturnsKitBufferForMappedPadsAndNilOutsideRange`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+- Every non-nil `PadSessionOutcome` from `AppState.feed` plays through the
+  injected `PadAudio` (`audio.play(pad:gain:)`, gain already master-scaled);
+  discovery feeds, unmapped notes, and velocity-0 releases record no call.
+  The default backend is `SilentAudio`; `AudioPlayback` (AVAudioEngine, one
+  preloaded player node per pad) is attached by `AppState.launch`, which
+  degrades to silence when the engine cannot start. `AudioPlayback.swift` is
+  the only `import AVFoundation` in `Sources`. Pinned by
+  `testMappedStrikePlaysPadAtVelocityMappedGain`,
+  `testUnmappedNoteAndReleaseRecordNoPlayback`, and
+  `testAudioPlaybackPreloadsAndPlaysWithoutHardware`
+  (Tests/DrumPadAppTests/AppStateTests.swift).

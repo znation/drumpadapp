@@ -20,6 +20,10 @@ final class AppState: ObservableObject {
 
     private let session: PadSession
     private let now: () -> Double
+    /// The audio backend every non-nil strike outcome plays through.
+    /// Injected so tests (and previews) can record or silence playback;
+    /// `launch` swaps in a started `AudioPlayback` when hardware allows.
+    private var audio: PadAudio
 
     /// Creates the app state.
     ///
@@ -29,12 +33,40 @@ final class AppState: ObservableObject {
     ///   is constructed, never trapping).
     init(sampleRate: Double = 48_000,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
-         now: @escaping () -> Double = { Date().timeIntervalSince1970 }) throws {
+         now: @escaping () -> Double = { Date().timeIntervalSince1970 },
+         audio: PadAudio = SilentAudio()) throws {
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now)
         self.now = now
+        self.audio = audio
         isMapped = session.isMapped
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
+    }
+
+    /// Builds the launch-time `AppState` with real audio: preloads every
+    /// pad's voice buffer from the session into a fresh `AudioPlayback` and
+    /// starts it. If the engine cannot start (no audio hardware), the state
+    /// keeps its default `SilentAudio` — the app stays usable silently.
+    ///
+    /// - Throws: whatever `PadSession.init` throws.
+    static func launch(sampleRate: Double = 48_000,
+                       kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
+                       now: @escaping () -> Double = { Date().timeIntervalSince1970 }) throws -> AppState {
+        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now)
+        do {
+            var buffers = [Int: [Float]]()
+            for pad in 0..<16 {
+                if let buffer = state.session.voiceBuffer(forPad: pad) {
+                    buffers[pad] = buffer
+                }
+            }
+            let playback = AudioPlayback(sampleRate: sampleRate, buffers: buffers)
+            try playback.start()
+            state.audio = playback
+        } catch {
+            // No audio hardware (or the engine refused to start): stay silent.
+        }
+        return state
     }
 
     /// Simulates one strike from the stand-in endpoint: the endpoint is
@@ -47,6 +79,9 @@ final class AppState: ObservableObject {
         let endpoint = MIDIEndpointInfo(id: "simulated", name: "Simulated SMC-PAD", isSource: true)
         session.endpointAppeared(endpoint)
         let outcome = session.handle(PadEvent(note: note, velocity: velocity), from: endpoint)
+        if let outcome {
+            audio.play(pad: outcome.pad, gain: outcome.gain)
+        }
         sync()
         return outcome
     }

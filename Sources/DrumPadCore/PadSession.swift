@@ -185,6 +185,17 @@ public final class PadSession {
     /// Whether the given pad is currently flashing. Exposed for testing.
     public func isFlashing(pad index: Int) -> Bool { grid.isFlashing(pad: index) }
 
+    /// Returns the pad's current voice buffer (session override if set, else
+    /// the kit default), or nil for an index outside 0–15 or a pad with no
+    /// sound.
+    ///
+    /// The caller is the app-layer audio graph (`AudioPlayback`), which
+    /// preloads these buffers at launch so a strike can be scheduled without
+    /// rendering. `VoicePool` itself stays pure Foundation logic.
+    public func voiceBuffer(forPad index: Int) -> [Float]? {
+        pool.voice(forPad: index)?.buffer
+    }
+
     // MARK: - Remap persistence
 
     /// Manually remaps a note to a pad, delegating to `mapper.remap(note:toPad:)`.
