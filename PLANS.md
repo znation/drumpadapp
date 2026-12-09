@@ -134,8 +134,6 @@ routes; it does not record (that stays `RecordingSession`'s lane) and does not p
   false for indices −1 and 16; it stays true after a trigger on that pad until
   `clearOverrides()`, which makes it false again.
 
-## Done
-
 ### Implement time-injected auto-unflash expiry for GridSessionState (planned 2026-12-08 by the plan role)
 
 **Goal.** A struck pad's on-screen flash should clear itself after a short beat so the grid
@@ -185,3 +183,5 @@ semantics are unchanged: a flashed pad is flashing until an explicit `unflash` o
   leaves it unflashed.
 - `advance(to:)` past multiple expiries at once clears every expired pad and leaves non-expired
   pads untouched.
+
+## Done
