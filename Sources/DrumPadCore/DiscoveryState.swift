@@ -101,8 +101,11 @@ final class EndpointNoteStore {
 
     /// Marks `id` dormant: its collector (if any) is excluded from
     /// `liveConnections()` from now on, but keeps accumulating notes so a
-    /// reappearance re-arms without re-discovery. Marking an unknown id is a
-    /// no-op.
+    /// reappearance re-arms without re-discovery. Marking an id with no
+    /// collector yet plants the mark anyway: a collector that later appears
+    /// for that id (an event arriving for an id whose disappearance was
+    /// reported) starts out dormant, so a vanished endpoint's pads stay
+    /// silent until `markLive` clears the mark.
     func markDisappeared(id: String) {
         dormantIds.insert(id)
     }
@@ -112,13 +115,6 @@ final class EndpointNoteStore {
     /// unmarked id is a no-op.
     func markLive(id: String) {
         dormantIds.remove(id)
-    }
-
-    /// Whether the collector for `id` is live — i.e. its id carries no
-    /// dormant mark. Ids never observed are live by this definition but have
-    /// no collector, so they contribute no notes.
-    func isLive(id: String) -> Bool {
-        !dormantIds.contains(id)
     }
 
     /// Snapshots the live collectors in first-seen endpoint order. Dormant
