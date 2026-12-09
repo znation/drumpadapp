@@ -22,9 +22,9 @@ final class VoicePoolTests: XCTestCase {
         return mapper
     }
 
-    func testPreloadMatchesSynthKitRender() {
+    func testPreloadMatchesSynthKitRender() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         for pad in 0..<16 {
             guard let sound = assignment[pad] else {
@@ -39,23 +39,23 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
-    func testVoiceForOutOfRangePadReturnsNil() {
+    func testVoiceForOutOfRangePadReturnsNil() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         XCTAssertNil(pool.voice(forPad: -1), "Pad -1 should return nil")
         XCTAssertNil(pool.voice(forPad: 16), "Pad 16 should return nil")
         XCTAssertNil(pool.voice(forPad: 100), "Pad 100 should return nil")
     }
 
-    func testVoiceForUnassignedPadReturnsNil() {
+    func testVoiceForUnassignedPadReturnsNil() throws {
         // Only assign pads 0–7, leaving 8–15 unassigned.
         let sounds = KitSound.allCases.prefix(8)
         var assignment: [Int: KitSound] = [:]
         for (pad, sound) in sounds.enumerated() {
             assignment[pad] = sound
         }
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         XCTAssertNotNil(pool.voice(forPad: 0))
         XCTAssertNotNil(pool.voice(forPad: 7))
@@ -63,9 +63,9 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertNil(pool.voice(forPad: 15), "Pad 15 should return nil (unassigned)")
     }
 
-    func testSetOverrideReplacesKitDefault() {
+    func testSetOverrideReplacesKitDefault() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let kitDefault = pool.voice(forPad: 3)?.buffer
         XCTAssertNotNil(kitDefault)
@@ -85,9 +85,9 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertEqual(pad0?.buffer, expectedPad0)
     }
 
-    func testClearOverridesRestoresKitDefaults() {
+    func testClearOverridesRestoresKitDefaults() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let kitDefault = pool.voice(forPad: 3)?.buffer
         XCTAssertNotNil(kitDefault)
@@ -105,9 +105,9 @@ final class VoicePoolTests: XCTestCase {
                        "After clearOverrides, pad 3 should return its kit default")
     }
 
-    func testSetOverrideThrowsPadOutOfRange() {
+    func testSetOverrideThrowsPadOutOfRange() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let buffer = [Float](repeating: 0.5, count: 100)
         XCTAssertThrowsError(try pool.setOverride(buffer, forPad: 16)) { error in
@@ -118,18 +118,18 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
-    func testSetOverrideThrowsEmptyBuffer() {
+    func testSetOverrideThrowsEmptyBuffer() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         XCTAssertThrowsError(try pool.setOverride([], forPad: 0)) { error in
             XCTAssertEqual(error as? VoicePoolError, .emptyBuffer)
         }
     }
 
-    func testSetOverrideThrowsBufferTooLong() {
+    func testSetOverrideThrowsBufferTooLong() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         // 8 seconds + 1 sample at 48000 Hz = 384001 samples.
         let cap = Int(8.0 * 48000.0) // 384000
@@ -140,9 +140,9 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
-    func testSetOverrideAcceptsExactlyEightSeconds() {
+    func testSetOverrideAcceptsExactlyEightSeconds() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         // Exactly 8 seconds at 48000 Hz = 384000 samples.
         let cap = Int(8.0 * 48000.0)
@@ -151,9 +151,9 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertNoThrow(try pool.setOverride(exact, forPad: 0))
     }
 
-    func testSetOverridePeakNormalizes() {
+    func testSetOverridePeakNormalizes() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         // Buffer with peak 0.25.
         let buffer: [Float] = [0.1, 0.25, -0.2, 0.05]
@@ -175,9 +175,9 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
-    func testTriggerWithAutoMappedNotes() {
+    func testTriggerWithAutoMappedNotes() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let mapper = makeAutoMappedMinder()
 
@@ -189,9 +189,9 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertEqual(trigger!.gain, 1.0, accuracy: 1e-6)
     }
 
-    func testTriggerWithMidVelocity() {
+    func testTriggerWithMidVelocity() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let mapper = makeAutoMappedMinder()
 
@@ -204,9 +204,9 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertLessThan(trigger!.gain, 1.0)
     }
 
-    func testTriggerWithVelocityZeroReturnsNil() {
+    func testTriggerWithVelocityZeroReturnsNil() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let mapper = makeAutoMappedMinder()
 
@@ -216,9 +216,9 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertNil(trigger)
     }
 
-    func testTriggerWithUnmappedNoteReturnsNil() {
+    func testTriggerWithUnmappedNoteReturnsNil() throws {
         let assignment = makeFullKitAssignment()
-        let pool = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         let mapper = makeAutoMappedMinder()
 
@@ -228,10 +228,10 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertNil(trigger)
     }
 
-    func testOverridesAreSessionOnly() {
+    func testOverridesAreSessionOnly() throws {
         let assignment = makeFullKitAssignment()
-        let pool1 = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
-        let pool2 = VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool1 = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+        let pool2 = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
 
         // Set an override on pool1.
         let overrideBuffer = [Float](repeating: 0.7, count: 100)
@@ -247,5 +247,40 @@ final class VoicePoolTests: XCTestCase {
         let expectedKitDefault = SynthKit.render(assignment[5]!, sampleRate: 48000.0)
         XCTAssertEqual(pool2Voice?.buffer, expectedKitDefault,
                        "Pool2 should not see pool1's override")
+    }
+
+    // MARK: - Sample-rate validation
+
+    func testInitThrowsForNonFiniteSampleRate() {
+        let assignment = makeFullKitAssignment()
+        for badRate in [Double.nan, Double.infinity, -Double.infinity] {
+            XCTAssertThrowsError(try VoicePool(sampleRate: badRate, kitAssignment: assignment)) { error in
+                guard case VoicePoolError.sampleRateOutOfRange(let rate)? = (error as? VoicePoolError) else {
+                    XCTFail("Expected .sampleRateOutOfRange for \(badRate), got \(error)")
+                    return
+                }
+                XCTAssertTrue(rate.isNaN ? badRate.isNaN : rate == badRate,
+                              "Error should carry the offending rate")
+            }
+        }
+    }
+
+    func testInitThrowsForOutOfBoundsSampleRate() {
+        let assignment = makeFullKitAssignment()
+        for badRate in [0.0, -48000.0, 300_000.0] {
+            XCTAssertThrowsError(try VoicePool(sampleRate: badRate, kitAssignment: assignment)) { error in
+                guard case VoicePoolError.sampleRateOutOfRange(let rate)? = (error as? VoicePoolError) else {
+                    XCTFail("Expected .sampleRateOutOfRange for \(badRate), got \(error)")
+                    return
+                }
+                XCTAssertEqual(rate, badRate)
+            }
+        }
+    }
+
+    func testInitAcceptsSampleRateRangeEndpoints() throws {
+        let assignment = makeFullKitAssignment()
+        _ = try VoicePool(sampleRate: VoicePool.minSampleRate, kitAssignment: assignment)
+        _ = try VoicePool(sampleRate: VoicePool.maxSampleRate, kitAssignment: assignment)
     }
 }

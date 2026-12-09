@@ -22,6 +22,7 @@ enum VoicePoolError: Error, Equatable {
     case padOutOfRange(Int)
     case emptyBuffer
     case bufferTooLong(samples: Int, cap: Int)
+    case sampleRateOutOfRange(Double)
 }
 
 // MARK: - VoicePool
@@ -35,6 +36,13 @@ enum VoicePoolError: Error, Equatable {
 final class VoicePool {
     /// Maximum override buffer length: 8 seconds at the pool's sample rate.
     static let maxDurationSeconds: Double = 8.0
+
+    /// Accepted sample-rate range, in Hz. The init guards against rates
+    /// outside it: a NaN or infinite rate would make
+    /// `Int(maxDurationSeconds * rate)` trap and every render-loop length
+    /// computation poison into `Int.min` or an absurd allocation.
+    static let minSampleRate: Double = 1.0
+    static let maxSampleRate: Double = 216_000.0
 
     let sampleRate: Double
     private let kitAssignment: [Int: KitSound]
@@ -50,11 +58,20 @@ final class VoicePool {
 
     /// Creates a voice pool at the given sample rate with the given kit assignment.
     ///
+    /// Throws `VoicePoolError.sampleRateOutOfRange` when `sampleRate` is not
+    /// finite and within `minSampleRate`…`maxSampleRate` — a non-finite rate
+    /// would trap the `Int(...)` conversions in the init and render loops.
+    /// On iPadOS the only producer is AVAudioEngine's sample rate, which is
+    /// always finite and in range, so the throw is defensive.
+    ///
     /// - Parameters:
     ///   - sampleRate: The sample rate in Hz (e.g. 48000).
     ///   - kitAssignment: A dictionary mapping pad indices (0–15) to KitSound values.
     ///     Pads not present in the dictionary have no kit default.
-    init(sampleRate: Double, kitAssignment: [Int: KitSound]) {
+    init(sampleRate: Double, kitAssignment: [Int: KitSound]) throws {
+        guard sampleRate.isFinite && sampleRate >= Self.minSampleRate && sampleRate <= Self.maxSampleRate else {
+            throw VoicePoolError.sampleRateOutOfRange(sampleRate)
+        }
         self.sampleRate = sampleRate
         self.kitAssignment = kitAssignment
         self.bufferCap = Int(Self.maxDurationSeconds * sampleRate)
