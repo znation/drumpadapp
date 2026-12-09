@@ -156,6 +156,25 @@ final class VoicePoolTests: XCTestCase {
         XCTAssertNoThrow(try pool.setOverride(exact, forPad: 0))
     }
 
+    /// The cap is `Int(8.0 * sampleRate)`, truncated to whole samples. At
+    /// 48000 Hz the product is exact, so only a rate whose 8-second product is
+    /// fractional can tell truncation from rounding: 44100.1 Hz gives
+    /// 8 × 44100.1 = 352800.8 → truncation 352800, rounding would give 352801.
+    func testBufferCapTruncatesFractionalEightSecondProduct() throws {
+        let pool = try VoicePool(sampleRate: 44100.1, kitAssignment: makeFullKitAssignment())
+        let cap = 352800 // Int(8.0 * 44100.1) == 352800.8 truncated; NOT the rounded 352801
+
+        // Exactly cap samples is accepted.
+        let exact = [Float](repeating: 0.25, count: cap)
+        XCTAssertNoThrow(try pool.setOverride(exact, forPad: 0))
+
+        // cap + 1 samples is rejected, and the error reports the truncated cap.
+        let tooLong = [Float](repeating: 0.25, count: cap + 1)
+        XCTAssertThrowsError(try pool.setOverride(tooLong, forPad: 0)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .bufferTooLong(samples: cap + 1, cap: cap))
+        }
+    }
+
     func testSetOverridePeakNormalizes() throws {
         let assignment = makeFullKitAssignment()
         let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)

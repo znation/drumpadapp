@@ -37,6 +37,15 @@ commit when a merge changes a guarantee.
   Pinned by: `testInitThrowsForOutOfRangePadKey`, `testInitThrowsForNegativePadKey`,
   `testInitAcceptsEmptyAssignment` (Tests/DrumPadCoreTests/VoicePoolTests.swift).
 
+- The override buffer cap is `Int(8.0 * sampleRate)` — the 8-second product
+  truncated to whole samples, not rounded: a buffer of exactly that many samples
+  is accepted and one sample more is rejected with `.bufferTooLong(samples:cap:)`
+  carrying the truncated cap. Pinned at 48000 Hz (exact product) by
+  `testSetOverrideThrowsBufferTooLong` / `testSetOverrideAcceptsExactlyEightSeconds`,
+  and at a rate with a fractional product (44100.1 Hz → 352800.8 → cap 352800)
+  by `testBufferCapTruncatesFractionalEightSecondProduct`
+  (Tests/DrumPadCoreTests/VoicePoolTests.swift).
+
 ## GridSessionState (flash state)
 
 - A flash records an expiry (`time + GridSessionState.defaultFlashDurationSeconds`, default 0.2 s)
