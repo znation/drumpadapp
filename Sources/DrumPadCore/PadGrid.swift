@@ -42,7 +42,9 @@ enum PadLayout {
 
 // MARK: - PadGridError
 
+/// Errors thrown by PadGrid operations.
 enum PadGridError: Error {
+    /// A pad index was supplied that lies outside the valid range 0–15.
     case indexOutOfRange(Int)
     /// Decoded persisted bindings are not a valid note→pad mapping: a note
     /// number outside 0–127 (MIDI note range) or a pad outside 0–15.

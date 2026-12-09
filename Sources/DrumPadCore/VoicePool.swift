@@ -18,10 +18,17 @@ struct Trigger {
 
 // MARK: - VoicePoolError
 
+/// Errors thrown by `VoicePool` operations.
 enum VoicePoolError: Error, Equatable {
+    /// A pad index was supplied that lies outside the valid range 0–15.
     case padOutOfRange(Int)
+    /// The supplied buffer contained no samples.
     case emptyBuffer
+    /// The supplied buffer is longer than the maximum allowed at the pool's
+    /// sample rate (`samples` actual, `cap` allowed).
     case bufferTooLong(samples: Int, cap: Int)
+    /// The supplied sample rate is not finite or lies outside
+    /// `minSampleRate`…`maxSampleRate`.
     case sampleRateOutOfRange(Double)
 }
 
