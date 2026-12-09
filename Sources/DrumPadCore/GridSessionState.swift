@@ -8,6 +8,9 @@ import Foundation
 final class GridSessionState {
     /// How long a flash lasts once struck, in seconds — the flash beat the UI adopts.
     static let defaultFlashDurationSeconds: Double = 0.2
+    /// The grid's valid pad-index range, the same range every other pad-index
+    /// API enforces (PadLayout.slot, VoicePool, RecordingSession).
+    static let padGuard: CountableRange<Int> = 0..<16
 
     private var flashingPads: Set<Int> = []
     /// Expiry time per flashing pad (`time + defaultFlashDurationSeconds`).
@@ -15,7 +18,12 @@ final class GridSessionState {
 
     /// Marks the given pad as flashing, expiring `defaultFlashDurationSeconds`
     /// after `time`. Flashing an already-flashing pad restarts its timer.
+    /// `index` must be a valid pad index (0..<16): a programming error
+    /// otherwise, so it traps here rather than corrupting the grid state.
+    /// (`unflash(pad:)` stays lenient — clearing a pad that was never flashed,
+    /// or is not a grid pad, is a harmless no-op.)
     func flash(pad index: Int, at time: Double = 0) {
+        precondition(Self.padGuard.contains(index), "pad index \(index) out of range 0..<16")
         flashingPads.insert(index)
         flashExpiry[index] = time + GridSessionState.defaultFlashDurationSeconds
     }

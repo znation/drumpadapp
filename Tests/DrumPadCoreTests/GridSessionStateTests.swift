@@ -29,9 +29,17 @@ final class GridSessionStateTests: XCTestCase {
     func testUnflashNeverFlashedPad() {
         let state = GridSessionState()
         state.flash(pad: 1)
-        state.unflash(pad: 99)
+        state.unflash(pad: 15)
         XCTAssertEqual(state.allFlashing(), [1])
     }
+
+    func testFlashAcceptsBoundaryPadIndices() {
+        let state = GridSessionState()
+        state.flash(pad: 0)
+        state.flash(pad: 15)
+        XCTAssertEqual(state.allFlashing(), [0, 15])
+    }
+
 
     func testAllFlashingAscendingOrder() {
         let state = GridSessionState()

@@ -57,6 +57,12 @@ commit when a merge changes a guarantee.
   `testReflashRestartsTimer`, `testExpiredPadsIsPureAscendingQuery`,
   `testParameterlessFlashAndUnflashStillWorkWithExpiry`,
   `testAdvanceClearsManyExpiriesAndKeepsUnexpiredPads` (Tests/DrumPadCoreTests/GridSessionStateTests.swift).
+- `flash(pad:at:)` traps on a pad index outside 0..<16 — the same range every
+  other pad-index API enforces — while `unflash(pad:)` stays a lenient no-op
+  for any index. Pinned by `testFlashAcceptsBoundaryPadIndices` (GridSessionStateTests)
+  and `testFlashOutOfRangeTrapsInSubprocess` (GridSessionStateTrapProbe: a
+  subprocess compiles the package sources with the bad-index call and
+  requires the precondition failure and no successful return).
 
 ## PadSession (event-routing core)
 
