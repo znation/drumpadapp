@@ -175,6 +175,49 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
+    func testSetOverrideWithAllZeroBufferStoresItAsIs() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // An all-zero buffer (a silent recording) has peak 0: the pool must
+        // store it as-is instead of scaling by 1/0, which would poison every
+        // sample with NaN (0.0 * infinity).
+        let zeros: [Float] = [0.0, 0.0, 0.0, 0.0]
+        XCTAssertNoThrow(try pool.setOverride(zeros, forPad: 2))
+
+        let voice = pool.voice(forPad: 2)
+        XCTAssertNotNil(voice)
+        guard let stored = voice?.buffer else { return }
+        XCTAssertEqual(stored, zeros,
+                       "An all-zero override should be stored unchanged")
+        for sample in stored {
+            XCTAssertTrue(sample.isFinite,
+                          "No stored sample may be NaN or infinite")
+        }
+    }
+
+    func testSetOverrideNormalizesNegativeOnlyBuffer() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Peak is the maximum *absolute* sample: a buffer whose largest
+        // signed value is still negative (peak -0.5) must normalize to
+        // absolute peak 1.0, not be mistaken for silence.
+        let buffer: [Float] = [-0.5, -0.25, -0.125]
+        try? pool.setOverride(buffer, forPad: 5)
+
+        let voice = pool.voice(forPad: 5)
+        XCTAssertNotNil(voice)
+        guard let normalized = voice?.buffer else { return }
+
+        let peak = normalized.map { abs($0) }.max() ?? 0.0
+        XCTAssertEqual(peak, 1.0, accuracy: 1e-6,
+                       "Negative-only buffer should normalize to absolute peak 1.0")
+        // -0.5 / 0.5 = -1.0; the sign is preserved.
+        XCTAssertEqual(normalized[0], -1.0, accuracy: 1e-6)
+        XCTAssertEqual(normalized[1], -0.5, accuracy: 1e-6)
+    }
+
     func testTriggerWithAutoMappedNotes() throws {
         let assignment = makeFullKitAssignment()
         let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
