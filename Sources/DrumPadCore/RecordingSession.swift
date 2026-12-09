@@ -81,11 +81,7 @@ final class RecordingSession {
             return .pendingLongPress(pad: pad)
         case .recording:
             // Any press during recording stops it manually.
-            let stoppedPad = recordingPad!
-            recordingPad = nil
-            recordingStartTime = nil
-            state = .idle
-            return .stopped(pad: stoppedPad, reason: .manual)
+            return stopRecording(reason: .manual)
         }
     }
 
@@ -108,11 +104,7 @@ final class RecordingSession {
         switch state {
         case .recording:
             // Releasing the recording pad ends the recording manually.
-            let stoppedPad = recordingPad!
-            recordingPad = nil
-            recordingStartTime = nil
-            state = .idle
-            return .stopped(pad: stoppedPad, reason: .manual)
+            return stopRecording(reason: .manual)
         case .idle:
             break
         }
@@ -164,10 +156,7 @@ final class RecordingSession {
             let elapsed = now - startTime
             if elapsed >= RecordingSession.autoCapSeconds {
                 // Auto-cap reached: stop recording.
-                recordingPad = nil
-                recordingStartTime = nil
-                state = .idle
-                return .stopped(pad: pad, reason: .autoCap)
+                return stopRecording(reason: .autoCap)
             }
             return nil
         }
@@ -186,11 +175,29 @@ final class RecordingSession {
     /// - Throws: `VoicePoolError` from the pool's `setOverride` method.
     func commit(_ buffer: [Float], forPad pad: Int, to pool: VoicePool) throws {
         // End the recording regardless of the commit outcome.
-        recordingPad = nil
-        recordingStartTime = nil
-        state = .idle
+        endRecording()
 
         // Delegate to the pool's validation and normalization.
         try pool.setOverride(buffer, forPad: pad)
+    }
+
+    // MARK: - Private
+
+    /// Ends the current recording: clears the recording pad and start time and
+    /// returns the state to `.idle`. Returns no action — `commit` uses this
+    /// when the stop action itself is not part of the outcome.
+    private func endRecording() {
+        recordingPad = nil
+        recordingStartTime = nil
+        state = .idle
+    }
+
+    /// Ends the current recording and returns its `.stopped` action. The
+    /// caller must be in the `.recording` state, which guarantees
+    /// `recordingPad` is set.
+    private func stopRecording(reason: StopReason) -> RecordAction {
+        let stoppedPad = recordingPad!
+        endRecording()
+        return .stopped(pad: stoppedPad, reason: reason)
     }
 }
