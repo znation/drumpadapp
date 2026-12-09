@@ -5,6 +5,90 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Recording, part 1/2: Drive PadSession's record lifecycle from AppState with an injectable mic-capture seam (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
+
+**Goal.** Brief R5 / PLAN.md §8: long-press a pad to record a sound and temporarily
+replace that pad's sound. The core is built and tested — `RecordingSession`
+(padDown/padUp/tick/commit; 0.6 s arm threshold, 8 s auto-cap) and `PadSession`'s
+record integration (`record(pad:at:)`, `recordTick(now:)`, `release()`,
+`commitRecording(_:forPad:)`, strike suppression of the recording pad) — but that
+surface is internal to DrumPadCore (lesson L2) and nothing in DrumPadApp drives it.
+This part wires the lifecycle into `AppState` against an injected capture seam so the
+whole gesture runs headlessly in tests. Part 2/2 ("Real mic capture, long-press UI,
+and the permission pre-prompt for recording") adds the AVFoundation recorder, the
+permission flow, and the RootView gesture, and `requires part 1/2 landed`.
+
+**Approach.**
+1. Visibility only (precedent: the `masterVolume` / `voiceBuffer(forPad:)` widenings
+   already merged): in `Sources/DrumPadCore/PadSession.swift` make public
+   `record(pad:at:)`, `recordTick(now:)`, `release()`, `commitRecording(_:forPad:)`,
+   and `isRecording`; in `Sources/DrumPadCore/RecordingSession.swift` make public
+   `RecordAction` and `StopReason`. `RecordState` and `VoicePoolError` stay internal
+   (AppState uses `try?` and the action enum only). No logic change.
+2. New `Sources/DrumPadApp/MicCapture.swift`: protocol `MicCapture { func start()
+   throws; func stop() throws -> [Float]? }` (samples are mono at the session rate;
+   nil means nothing was recorded), plus `struct UnavailableMicCapture: MicCapture`
+   whose `start()` throws a new `MicCaptureError.unavailable` — the default backend,
+   the same pattern as `SilentAudio`.
+3. Extend the `PadAudio` seam (`Sources/DrumPadApp/AudioPlayback.swift`) with
+   `func replace(pad: Int, samples: [Float])`: a default no-op via protocol extension
+   (`SilentAudio` conforms unchanged); `AudioPlayback` implements it by rebuilding
+   that pad's `AVAudioPCMBuffer` with the same conversion as `init` and swapping
+   `pcmBuffers[pad]`, so a committed override plays through the existing graph
+   (§8: "the new sound plays immediately from that pad"). Pads with no node are a
+   no-op.
+4. `AppState` record lifecycle (MainActor, injectable clock; new
+   `mic: MicCapture = UnavailableMicCapture()` init parameter beside `audio`):
+   - `@Published private(set) var recordingPad: Int?` — the published mirror, set
+     and cleared by the action handlers below (nil when idle).
+   - `recordPress(pad:)` → `session.record(pad: pad, at: now())`;
+     `recordRelease()` → `session.release()`;
+     `tickRecordGesture()` → `session.recordTick(now: now())`.
+   - One private handler for the returned `RecordAction`, plus a private
+     `captureArmed` flag distinguishing "capture started" from "gesture armed only":
+     `.recordingStarted(pad)` → `recordingPad = pad`, then `try mic.start()`; on a
+     successful start `captureArmed = true`; if start throws, end the gesture
+     immediately (`session.release()`) so nothing stays armed. `.stopped(pad,
+     reason)` → `recordingPad = nil`; commit only when `captureArmed` (clear the
+     flag first): `let buffer = try? mic.stop()`; if a non-nil buffer,
+     `try? session.commitRecording(buffer, forPad: pad)` and, when the session now
+     reports an override (`session.voiceBuffer(forPad: pad)` non-nil),
+     `audio.replace(pad: pad, samples: thatBuffer)` so playback swaps to the
+     peak-normalized override. `.pendingLongPress` / `.cancelled` / nil → no state
+     change.
+5. `docs/invariants.md` AppState section: pin the lifecycle guarantees (arm at the
+   threshold via tick; release before the threshold cancels; auto-cap commits;
+   capture-start failure ends the gesture without commit; a successful commit swaps
+   the audio buffer).
+
+**Files touched.** `Sources/DrumPadCore/PadSession.swift` and
+`Sources/DrumPadCore/RecordingSession.swift` (visibility + doc comments),
+`Sources/DrumPadApp/MicCapture.swift` (new),
+`Sources/DrumPadApp/AudioPlayback.swift` (`PadAudio.replace`),
+`Sources/DrumPadApp/AppState.swift`, `Tests/DrumPadAppTests/AppStateRecordTests.swift`
+(new), `docs/invariants.md`.
+
+**Acceptance criteria.** Tests use a fake `MicCapture`, a fake `PadAudio` recording
+`replace` calls, and the injectable clock — no hardware:
+1. Arm + manual stop: `recordPress(pad: 3)`; `tickRecordGesture()` at +0.6 s →
+   `recordingPad == 3` and the fake's `start()` was called; `recordRelease()` → the
+   fake's buffer `[0.5, -0.25]` is committed: a later `feed` of pad 3's mapped note
+   returns an outcome with `voiceIsOverride == true`, and the fake audio recorded
+   `replace(pad: 3, samples:)` whose max absolute sample is 1.0 (peak-normalized by
+   `VoicePool.setOverride`).
+2. Release before the threshold: press, tick at +0.3 s, release → `recordingPad`
+   stays nil, `start()` is never called, and a strike still reports
+   `voiceIsOverride == false`.
+3. Auto-cap: press, tick at +0.6 s (arms), tick at +8.6 s (8.0 s after the arm
+   instant) → the gesture stops and commits with no release; `recordingPad == nil`.
+4. Capture failure: a fake whose `start()` throws but whose `stop()` returns a valid
+   buffer → no commit happens (the `captureArmed` guard), `recordingPad` returns to
+   nil, no trap; subsequent strikes play the kit default.
+5. `stop()` returning nil → no commit, the pad keeps its kit sound,
+   `recordingPad == nil`.
+6. `SilentAudio` still compiles without implementing `replace` (default no-op), and
+   the existing AppState / launch / MIDILink tests pass unchanged.
+
 ### Count endpoint qualification from pad-range notes only (planned 2026-12-09 by the plan role) — retired 2026-12-09 by the plan role
 
 **Retired 2026-12-09 by the plan role: the deliverable already exists on main — `PortSelector.padNoteRange` and the in-range qualification filter in `Sources/DrumPadCore/PortSelection.swift`, `testEndpointWithOutOfRangeNotesNeverQualifies` in `Tests/DrumPadCoreTests/PadSessionTests.swift`, the acceptance-criteria tests in `Tests/DrumPadCoreTests/PortSelectionTests.swift`, and the re-pinned multi-port guarantee in `docs/invariants.md` are all present at main's tip (landed by 0f443da, reviewed at bd7ba19), exactly as the feature role's plan-defect note stated.**

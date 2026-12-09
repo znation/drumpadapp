@@ -396,6 +396,27 @@ commit when a merge changes a guarantee.
   `testSetMasterVolumeHalvesStrikeGainExactly`,
   `testSetMasterVolumeClampsOutOfRangeWithoutThrowing`, and
   `testVolumeZeroStillFlashesPadsAndPlaysSilence` (AppStateTests.swift).
+- Record lifecycle (`recordPress(pad:)`, `recordRelease()`,
+  `tickRecordGesture()`): drives `PadSession`'s record gesture against the
+  injected `MicCapture` seam, with `recordingPad` as the `@Published` mirror
+  set when the gesture arms (0.6 s via tick) and cleared when it stops.
+  A capture commit happens only when the mic actually started
+  (`captureArmed`): a failed `mic.start()` ends the gesture immediately
+  without commit, and a nil or throwing `stop()` never commits, so the pad
+  keeps its kit sound. A successful commit (peak-normalized by
+  `VoicePool.setOverride`) swaps the pad's loaded buffer through
+  `PadAudio.replace(pad:samples:)` — a default no-op via protocol extension
+  (`SilentAudio` conforms without implementing it); `AudioPlayback`
+  rebuilds the pad's PCM buffer with the same conversion as `init`, so a
+  committed override plays immediately (PLAN.md §8). Arm-at-threshold,
+  pre-threshold cancel, and the 8 s auto-cap are `RecordingSession`'s
+  contract. Pinned by `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
+  `testReleaseBeforeThresholdCancelsWithoutCapture`,
+  `testAutoCapStopsAndCommitsWithoutRelease`,
+  `testCaptureStartFailureEndsGestureWithoutCommit`,
+  `testNilCaptureResultKeepsKitSound`, and
+  `testSilentAudioNeedsNoReplaceImplementation`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)
 

@@ -49,7 +49,7 @@ public final class PadSession {
 
     /// Whether a recording is currently in progress (the recording session's
     /// state is `.recording`), for UI gating.
-    var isRecording: Bool {
+    public var isRecording: Bool {
         if case .recording = recording.state { return true }
         return false
     }
@@ -156,14 +156,14 @@ public final class PadSession {
     /// Starts (or manually stops) the record gesture on a pad, delegating to
     /// the owned `RecordingSession`. Returns the gesture's action, or nil for
     /// a pad index outside 0–15.
-    func record(pad index: Int, at time: Double) -> RecordAction? {
+    public func record(pad index: Int, at time: Double) -> RecordAction? {
         recording.padDown(pad: index, at: time)
     }
 
     /// Advances the record gesture's state machine to the given time
     /// (arming the recording at the long-press threshold, or stopping it at
     /// the auto-cap). Returns the transition's action, or nil for no change.
-    func recordTick(now: Double) -> RecordAction? {
+    public func recordTick(now: Double) -> RecordAction? {
         recording.tick(now: now)
     }
 
@@ -175,7 +175,7 @@ public final class PadSession {
     ///
     /// - Throws: `VoicePoolError` from the pool's validation (pad range, empty
     ///   or too-long buffer, non-finite sample).
-    func commitRecording(_ buffer: [Float], forPad pad: Int) throws {
+    public func commitRecording(_ buffer: [Float], forPad pad: Int) throws {
         try recording.commit(buffer, forPad: pad, to: pool)
     }
 
@@ -288,7 +288,7 @@ public final class PadSession {
     /// internally, so no pad argument is needed). Returns `.cancelled` for a
     /// pending long-press candidate, `.stopped(pad:, reason: .manual)` for an
     /// ongoing recording, or nil when there was no gesture.
-    func release() -> RecordAction? {
+    public func release() -> RecordAction? {
         recording.padUp()
     }
 

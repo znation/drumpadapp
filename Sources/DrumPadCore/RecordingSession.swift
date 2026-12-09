@@ -13,7 +13,10 @@ enum RecordState: Equatable {
 // MARK: - RecordAction
 
 /// An action returned by RecordingSession methods.
-enum RecordAction: Equatable {
+///
+/// Public so the app target (AppState's record lifecycle) can branch on the
+/// gesture's transitions; the session itself stays internal.
+public enum RecordAction: Equatable {
     case pendingLongPress(pad: Int)
     case recordingStarted(pad: Int)
     case cancelled
@@ -23,7 +26,7 @@ enum RecordAction: Equatable {
 // MARK: - StopReason
 
 /// Why a recording stopped.
-enum StopReason: Equatable {
+public enum StopReason: Equatable {
     case manual
     case autoCap
 }

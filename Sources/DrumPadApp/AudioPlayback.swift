@@ -14,6 +14,14 @@ import DrumPadCore
 /// hardware; `AudioPlayback` is the real AVAudioEngine implementation.
 protocol PadAudio {
     func play(pad: Int, gain: Double)
+    /// Replaces the pad's currently loaded sound with the given samples, so
+    /// the next strike plays them (e.g. a committed recording override).
+    func replace(pad: Int, samples: [Float])
+}
+
+extension PadAudio {
+    /// Default no-op: silent backends have no loaded buffer to swap.
+    func replace(pad: Int, samples: [Float]) {}
 }
 
 /// No-op `PadAudio`: the default backend for tests and previews.
@@ -34,6 +42,7 @@ struct SilentAudio: PadAudio {
 /// hardware) the caller degrades to `SilentAudio`.
 final class AudioPlayback: PadAudio {
     private let engine = AVAudioEngine()
+    private let format: AVAudioFormat
     private var nodes: [Int: AVAudioPlayerNode] = [:]
     private var pcmBuffers: [Int: AVAudioPCMBuffer] = [:]
 
@@ -41,26 +50,35 @@ final class AudioPlayback: PadAudio {
     /// buffers. Pads missing from `buffers` (or with an empty buffer) are
     /// skipped: they get no player node and play nothing.
     init(sampleRate: Double, buffers: [Int: [Float]]) {
-        let format = AVAudioFormat(
+        format = AVAudioFormat(
             standardFormatWithSampleRate: sampleRate, channels: 1
         )!
         for (pad, samples) in buffers where !samples.isEmpty {
-            guard let frameCount = AVAudioFrameCount(exactly: samples.count) else { continue }
-            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
-            buffer.frameLength = frameCount
-            if let channel = buffer.floatChannelData?.pointee {
-                samples.withUnsafeBufferPointer { pointer in
-                    if let base = pointer.baseAddress {
-                        channel.update(from: base, count: samples.count)
-                    }
-                }
-            }
+            guard let buffer = makeBuffer(from: samples) else { continue }
             let node = AVAudioPlayerNode()
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
             nodes[pad] = node
             pcmBuffers[pad] = buffer
         }
+    }
+
+    /// Builds one pad's PCM buffer from mono samples with the graph's format.
+    /// Returns nil when the sample count is not a valid frame count (an empty
+    /// buffer, which the graph skips like `init` does).
+    private func makeBuffer(from samples: [Float]) -> AVAudioPCMBuffer? {
+        guard let frameCount = AVAudioFrameCount(exactly: samples.count),
+              frameCount > 0 else { return nil }
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount)!
+        buffer.frameLength = frameCount
+        if let channel = buffer.floatChannelData?.pointee {
+            samples.withUnsafeBufferPointer { pointer in
+                if let base = pointer.baseAddress {
+                    channel.update(from: base, count: samples.count)
+                }
+            }
+        }
+        return buffer
     }
 
     /// Starts the audio engine. Throws when the engine cannot start (for
@@ -76,5 +94,14 @@ final class AudioPlayback: PadAudio {
         guard let node = nodes[pad], let buffer = pcmBuffers[pad] else { return }
         node.volume = Float(max(0, min(1, gain)))
         node.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+    }
+
+    /// Swaps the pad's preloaded PCM buffer for one rebuilt from the given
+    /// samples, so the next `play` schedules the new sound (PLAN.md §8: a
+    /// committed recording override plays immediately from that pad). Pads
+    /// with no node (unassigned or empty buffer) are a no-op.
+    func replace(pad: Int, samples: [Float]) {
+        guard nodes[pad] != nil, let buffer = makeBuffer(from: samples) else { return }
+        pcmBuffers[pad] = buffer
     }
 }
