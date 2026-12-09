@@ -1,9 +1,9 @@
 // AudioPlayback.swift — The app's audio glue: an AVAudioEngine graph of
 // preloaded one-shot voices, one player node per pad, triggered by the
 // session outcome's pad and velocity-mapped gain. The repo's playback-side
-// AVFoundation consumer; `MicCapture.swift` holds the only other
-// `import AVFoundation` (capture, not playback). Everything above it stays
-// pure.
+// AVFoundation consumer; the capture side lives in `MicCapture.swift`
+// (its test, `MicCaptureTests.swift`, imports AVFoundation too). Everything
+// above it stays pure.
 
 import AVFoundation
 import DrumPadCore
