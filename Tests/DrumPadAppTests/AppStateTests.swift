@@ -85,6 +85,16 @@ final class AppStateTests: XCTestCase {
         XCTAssertTrue(state.flashingPads.isEmpty)
     }
 
+    func testKitNameDefaultsToDefaultKitNameAndForwardsArgument() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertEqual(state.kitName, "DrumPad Kit")
+
+        let clock = Clock()
+        let named = try AppState(sampleRate: 48_000, kitName: "Safari Kit",
+                                 now: { clock.time })
+        XCTAssertEqual(named.kitName, "Safari Kit")
+    }
+
     func testDiscoveryFeedsReturnNilThenMapAndConnect() throws {
         let state = try makeState(clock: Clock())
         discover(with: state)

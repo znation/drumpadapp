@@ -17,6 +17,9 @@ enum KitAssignmentError: Error {
 public struct KitAssignment {
     /// The pad→sound mapping. Keys are 0–15; values are kit sounds.
     public let mapping: [Int: KitSound]
+    /// The kit's display name — shown in the app's top bar and in the
+    /// grown-ups sheet's About section. Does not affect validation.
+    public let name: String
 
     /// The default 16-sound layout from PLAN.md §9.
     ///
@@ -36,12 +39,15 @@ public struct KitAssignment {
         return KitAssignment(mapping)!
     }()
 
-    /// Creates a validated assignment from a pad→sound mapping.
+    /// Creates a validated assignment from a pad→sound mapping, with a display name.
     ///
-    /// Returns `nil` when the mapping is invalid (missing pads, out-of-range keys).
-    public init?(_ mapping: [Int: KitSound]) {
+    /// Returns `nil` when the mapping is invalid (missing pads, out-of-range
+    /// keys) — the name is never a reason for failure. Callers that pass only
+    /// a mapping keep compiling via the defaulted name.
+    public init?(_ mapping: [Int: KitSound], name: String = "DrumPad Kit") {
         guard Self.validationError(for: mapping) == nil else { return nil }
         self.mapping = mapping
+        self.name = name
     }
 
     /// Creates a validated assignment from a pad→sound mapping, throwing on failure.
@@ -51,11 +57,12 @@ public struct KitAssignment {
     ///
     /// Note: out-of-range check runs even when the mapping has 16 entries,
     /// so a full mapping with one bad key still throws `.padOutOfRange`.
-    init(validating mapping: [Int: KitSound]) throws {
+    init(validating mapping: [Int: KitSound], name: String = "DrumPad Kit") throws {
         if let error = Self.validationError(for: mapping) {
             throw error
         }
         self.mapping = mapping
+        self.name = name
     }
 
     /// The single-source validation both initializers share: reports the first

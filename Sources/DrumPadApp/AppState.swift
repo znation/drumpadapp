@@ -44,6 +44,9 @@ final class AppState: ObservableObject {
     /// `startLearning(pad:)`; the next note-on with velocity > 0 and a valid
     /// note binds to this pad instead of triggering, then the mode clears.
     @Published private(set) var learningPad: Int?
+    /// The kit's display name (from `KitAssignment`), shown in the top bar
+    /// and the grown-ups sheet's About section. Immutable for a state's life.
+    @Published private(set) var kitName: String
 
     private let session: PadSession
     /// The pad→sound mapping the session was built with, kept for the grid's
@@ -95,6 +98,7 @@ final class AppState: ObservableObject {
     ///   is constructed, never trapping).
     init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
+         kitName: String = KitAssignment.defaultKit.name,
          now: @escaping () -> Double = AppState.defaultClock,
          audio: PadAudio = SilentAudio(),
          mic: MicCapture = UnavailableMicCapture(),
@@ -111,6 +115,7 @@ final class AppState: ObservableObject {
         self.permission = permission
         self.remapStore = remapStore
         self.haptics = haptics
+        self.kitName = kitName
         learningPad = nil
         isMapped = session.isMapped
         flashingPads = session.flashingPads
@@ -128,8 +133,9 @@ final class AppState: ObservableObject {
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
+                       kitName: String = KitAssignment.defaultKit.name,
                        now: @escaping () -> Double = AppState.defaultClock) throws -> AppState {
-        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
+        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, now: now,
                                  permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore(),
                                  haptics: launchDefaultHaptics())

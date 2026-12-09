@@ -356,6 +356,16 @@ commit when a merge changes a guarantee.
   tests `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
+- `kitName` is fixed for a state's life and defaults to
+  `KitAssignment.defaultKit.name` ("DrumPad Kit"): `KitAssignment` carries the
+  name (validation never consults it), `AppState.init` takes a defaulted
+  `kitName:` parameter, and `launch` forwards its own defaulted parameter to
+  `init`. The top bar shows it, and the grown-ups sheet's About section reads
+  it; the app's chrome (remap, master volume, connection help, about) lives
+  behind the ⚙️ sheet in `GrownUpsSheet`, and starting a remap requires a
+  ~0.6 s long-press there — a plain tap never starts or alters one. Pinned by
+  `testKitNameDefaultsToDefaultKitNameAndForwardsArgument`
+  (AppStateTests.swift) and the `name` tests in KitAssignmentTests.swift.
 - The default clock (`AppState.defaultClock`) is the monotonic system
   uptime, not the wall clock: every `now` consumer measures a duration
   (flash expiry at strike time + 0.2 s, record-gesture long-press/auto-cap),

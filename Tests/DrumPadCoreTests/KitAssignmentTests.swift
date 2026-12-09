@@ -31,6 +31,28 @@ final class KitAssignmentTests: XCTestCase {
         }
     }
 
+    // MARK: - name
+
+    func testDefaultKitNameIsDrumPadKit() {
+        XCTAssertEqual(KitAssignment.defaultKit.name, "DrumPad Kit")
+    }
+
+    func testInitKeepsCustomNameAndValidates() {
+        let assignment = KitAssignment(fullMapping(), name: "Test Kit")
+        XCTAssertEqual(assignment?.name, "Test Kit")
+        XCTAssertEqual(assignment?.sound(forPad: 0), .kick)
+    }
+
+    func testInitRejectsInvalidMappingRegardlessOfName() {
+        var mapping = fullMapping()
+        mapping.removeValue(forKey: 15)
+        XCTAssertNil(KitAssignment(mapping, name: "Test Kit"))
+    }
+
+    func testInitDefaultsNameWhenNotGiven() {
+        XCTAssertEqual(KitAssignment(fullMapping())?.name, "DrumPad Kit")
+    }
+
     // MARK: - init?(_:) validation
 
     func testInitAcceptsFullValidMapping() throws {

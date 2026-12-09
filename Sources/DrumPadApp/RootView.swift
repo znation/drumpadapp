@@ -1,19 +1,21 @@
-// RootView.swift — The app's status line, numbered 4×4 pad grid, the
-// master-volume slider behind the grown-ups long-press gate, the remap
-// button, and the pad long-press record gesture with its mic-permission
-// pre-prompt.
+// RootView.swift — The app's top bar (connection dot, status, kit name, and
+// the grown-ups ⚙️ button) and the numbered 4×4 pad grid in reading order.
+// All chrome beyond the grid lives in `GrownUpsSheet`, except the pad
+// long-press record gesture with its mic-permission pre-prompt.
 
 import SwiftUI
 import DrumPadCore
 
-/// Status text plus a 4×4 grid of pads in reading order (pad index 0–15,
-/// row-major). A pad is highlighted while `flashingPads` contains it.
+/// Status line plus a 4×4 grid of pads in reading order (pad index 0–15,
+/// row-major). A pad is highlighted while `flashingPads` contains it. The
+/// top bar's ⚙️ button opens the grown-ups sheet — remap, volume, connection
+/// help, and about are all behind it, so a child mashing pads cannot reach a
+/// persisted change.
 struct RootView: View {
     @ObservedObject var appState: AppState
-    @State private var showingHelp = false
-    /// Grown-ups gate: the master-volume slider is hidden until a long-press
-    /// on the status text reveals it — tap gestures on pads never reach it.
-    @State private var showingVolume = false
+    /// The grown-ups sheet (§10's single chrome gate): remap, master volume,
+    /// connection help, and about. Opens only from the ⚙️ button.
+    @State private var showingGrownUps = false
     /// Recording pre-prompt (§8): shown on the first long-press while access
     /// is `.notDetermined`; its confirm button triggers the system request.
     @State private var showingMicPrompt = false
@@ -41,29 +43,16 @@ struct RootView: View {
                         ? "Controller connected" : "Controller disconnected")
                 Text(statusText)
                     .font(.headline)
-                    .onLongPressGesture { showingVolume.toggle() }
-                Spacer()
-                Button(appState.learningPad == nil ? "Remap" : "Stop learning") {
-                    if appState.learningPad == nil {
-                        appState.startLearning(pad: 0)
-                    } else {
-                        appState.stopLearning()
-                    }
-                }
-                .font(.subheadline)
-                Button("How to connect") { showingHelp = true }
+                Text(appState.kitName)
                     .font(.subheadline)
-            }
-            if showingVolume {
-                VStack(spacing: 4) {
-                    Text("Master volume")
-                        .font(.subheadline)
-                    Slider(value: Binding(
-                        get: { appState.masterVolume },
-                        set: { appState.setMasterVolume($0) }
-                    ), in: 0...1)
-                        .accessibilityLabel("Master volume")
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button {
+                    showingGrownUps = true
+                } label: {
+                    Image(systemName: "gearshape")
                 }
+                .accessibilityLabel("Grown-ups settings")
             }
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(PadLayout.readingOrder(), id: \.self) { index in
@@ -117,8 +106,8 @@ struct RootView: View {
             .padding(.horizontal)
         }
         .padding()
-        .sheet(isPresented: $showingHelp) {
-            HowToConnectView()
+        .sheet(isPresented: $showingGrownUps) {
+            GrownUpsSheet(appState: appState)
         }
         .alert("Record from the microphone?", isPresented: $showingMicPrompt) {
             Button("Allow") {
