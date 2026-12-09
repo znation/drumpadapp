@@ -183,6 +183,114 @@ private func observeNotesDescending(
     #expect(store.connections()[0].notes == [1])
 }
 
+// MARK: - Dormant / live surface (EndpointNoteStore)
+//
+// Contract from the doc comments on `EndpointNoteStore`: a disappearance marks
+// an id dormant — its collector leaves `liveConnections()` but stays in the
+// store (collectorCount unchanged) and keeps accumulating notes, so a
+// reappearance re-arms with the stored notes and no re-discovery; `connections()`
+// always returns the full history in first-seen order.
+
+@Test func markDisappearedExcludesCollectorFromLiveConnectionsOnly() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    store.markDisappeared(id: "A")
+    #expect(store.liveConnections().map(\.endpoint.id) == ["B"])
+    // The dormant collector is kept, not removed: full history still sees it.
+    #expect(store.connections().map(\.endpoint.id) == ["A", "B"])
+    #expect(store.collectorCount == 2)
+    #expect(store.isLive(id: "A") == false)
+    #expect(store.isLive(id: "B") == true)
+}
+
+@Test func dormantCollectorKeepsAccumulatingNotes() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    store.markDisappeared(id: "A")
+    // Strikes from the vanished endpoint still arrive; they must accumulate
+    // (re-arm needs them) but must not surface through liveConnections.
+    store.observe(noteEvent(6), from: infoA)
+    #expect(store.liveConnections().map(\.endpoint.id) == ["B"])
+    #expect(store.connections().first?.notes == [5, 6])
+}
+
+@Test func markLiveReArmsWithStoredNotesAndKeepsFirstSeenPosition() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    store.markDisappeared(id: "A")
+    store.observe(noteEvent(6), from: infoA)
+    store.markLive(id: "A")
+    // Re-arm: A's collector rejoins with the notes it accumulated while
+    // dormant, still first in first-seen order — no re-discovery.
+    #expect(store.isLive(id: "A") == true)
+    let live = store.liveConnections()
+    #expect(live.map(\.endpoint.id) == ["A", "B"])
+    #expect(live[0].notes == [5, 6])
+    #expect(live[1].notes == [9])
+}
+
+@Test func markDisappearedAndMarkLiveOfUnknownIdsAreNoOps() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.markDisappeared(id: "never-seen")
+    store.markLive(id: "never-seen")
+    #expect(store.collectorCount == 1)
+    #expect(store.liveConnections().map(\.endpoint.id) == ["A"])
+    #expect(store.isLive(id: "never-seen") == true)
+}
+
+@Test func unknownIdIsLiveButContributesNoNotes() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    // Per the doc comment: ids never observed are live by definition, but
+    // have no collector, so they contribute no notes.
+    #expect(store.isLive(id: "never-seen") == true)
+    #expect(store.liveConnections().map(\.endpoint.id) == ["A"])
+}
+
+@Test func repeatedMarkDisappearedIsIdempotent() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    store.markDisappeared(id: "A")
+    store.markDisappeared(id: "A")
+    store.markDisappeared(id: "B")
+    store.markDisappeared(id: "B")
+    #expect(store.liveConnections().isEmpty)
+    #expect(store.collectorCount == 2)
+}
+
+@Test func removeClearsTheDormantMark() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    store.markDisappeared(id: "A")
+    store.remove(id: "A")
+    // remove drops the collector and its dormant mark: the id becomes live
+    // again (trivially — no collector) and B alone fills the live snapshot.
+    #expect(store.isLive(id: "A") == true)
+    #expect(store.collectorCount == 1)
+    #expect(store.liveConnections().map(\.endpoint.id) == ["B"])
+}
+
+@Test func observeWhileDormantRefreshesEndpointInfoInPlace() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.markDisappeared(id: "A")
+    // A reappearance event arrives through observe: the info refreshes in
+    // place, notes keep accumulating, and the dormant mark is untouched —
+    // only markLive re-arms (that split is PadSession's endpointAppeared job).
+    store.observe(noteEvent(6), from: infoARenamed)
+    #expect(store.isLive(id: "A") == false)
+    let connection = store.connections().first
+    #expect(connection?.endpoint.id == "A")
+    #expect(connection?.endpoint.name == "Renamed A")
+    #expect(connection?.notes == [5, 6])
+}
+
 // MARK: - End-to-end with PortSelector
 
 @Test func portSelectorKeepsOnlyTheEndpointReachingPadCount() {
