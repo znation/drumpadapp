@@ -8,9 +8,10 @@
 /// Decodes running-status note-on (0x9n) and note-off (0x8n) messages of
 /// any channel into `PadEvent`s. Partial messages are buffered across
 /// `append(_:)` calls, so a message split across packet boundaries emits
-/// exactly once, on completion. Any other status byte (sysex 0xF0/0xF7,
-/// program change, system real-time, cable events) resets the running
-/// status and produces no events. Velocity-0 note-ons pass through
+/// exactly once, on completion. Sysex (0xF0/0xF7) is swallowed whole, and
+/// any other status byte (program change, cable events) resets the
+/// running status and produces no events; system real-time bytes
+/// (0xF8…0xFE) are ignored wherever they appear. Velocity-0 note-ons pass through
 /// unchanged as velocity-0 `PadEvent`s (releases); `PadMapper.note`
 /// already ignores them.
 public final class MIDIPacketParser {
@@ -58,9 +59,9 @@ public final class MIDIPacketParser {
                     pendingData = []
                     inSysex = true
                 default:
-                    // Any other status byte (program change, system
-                    // real-time, cable events, stray 0xF7): reset running
-                    // status, produce no events.
+                    // Any other status byte (program change, cable
+                    // events, stray 0xF7): reset running status, produce
+                    // no events.
                     runningStatus = nil
                     pendingData = []
                 }
