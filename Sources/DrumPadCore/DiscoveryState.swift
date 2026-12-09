@@ -6,7 +6,9 @@ import Foundation
 ///
 /// The collector is pure event bookkeeping: it records every distinct struck
 /// note it sees, with no cap — qualification at 16 notes is `PortSelector`'s
-/// rule, not the collector's. Velocity-0 events are releases and are ignored.
+/// rule, not the collector's. Velocity-0 events are releases and are ignored:
+/// they are not strikes, so they never occupy a distinct-note slot, whatever
+/// their number happens to be.
 final class NoteCollector {
     /// The latest endpoint info seen for this collector's id. Settable by
     /// `EndpointNoteStore` to refresh in place on reappearance; read via
@@ -24,8 +26,18 @@ final class NoteCollector {
     /// The endpoint this collector observes.
     var endpointInfo: MIDIEndpointInfo { info }
 
-    /// Records an event. Releases (velocity 0) are ignored; otherwise the
-    /// note is added when not already present.
+    /// Records a struck note.
+    ///
+    /// The velocity guard keeps the collector's "distinct struck notes" contract
+    /// whole: the collector's output feeds both `PortSelector`'s qualification
+    /// and `PadSession.feedMapperUntilMapped` (which re-synthesizes each note
+    /// as a strike), so a release that leaked in here would occupy a
+    /// distinct-note slot despite no such strike ever arriving — and a stream
+    /// of garbage/CC releases could push discovery across the 16-note
+    /// qualification without any real strike.
+    ///
+    /// - Parameter event: The event. Events with `velocity <= 0` are releases
+    ///   and are ignored.
     func observe(_ event: PadEvent) {
         guard event.velocity > 0 else { return }
         notes.insert(event.note)

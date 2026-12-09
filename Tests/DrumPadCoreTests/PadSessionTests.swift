@@ -1077,4 +1077,38 @@ final class PadSessionTests: XCTestCase {
         // Master volume is untouched.
         XCTAssertEqual(session.masterVolume, 0.7)
     }
+
+    // MARK: - Garbage discovery stream (velocity-0 releases are not strikes)
+
+    func testReleaseOnlyStreamDoesNotCompleteMapping() throws {
+        // Fault: a garbage stream of 16 distinct velocity-0 events from the
+        // endpoint. The collector must ignore them all, so the session stays
+        // unmapped — mapping must complete only on real strikes.
+        // garbage release-only stream (velocity 0 events) must not complete mapping.
+        let (session, _) = try makeSession()
+        for note in 1...16 {
+            let outcome = session.handle(PadEvent(note: note, velocity: 0), from: endpoint)
+            XCTAssertNil(outcome)
+        }
+        XCTAssertFalse(session.isMapped,
+                       "a release-only stream must not complete the auto-map")
+
+        // The real controller then strikes note 1: discovery starts, still nil.
+        XCTAssertNil(session.handle(PadEvent(note: 1, velocity: 100), from: endpoint))
+
+        // The controller strikes the remaining 15 notes; the 16th completes
+        // the map with the strikes' notes only.
+        for note in 2...16 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 100), from: endpoint))
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // Post-map: a strike of note 1 routes (first note = pad 0); the
+        // garbage notes 17+ never do.
+        let outcome = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertEqual(outcome?.pad, 0)
+        let expectedGain: Double = 0.3 + 0.7 * 99.0 / 126.0
+        XCTAssertEqual(outcome?.gain ?? -1, expectedGain, accuracy: 0.000001)
+        XCTAssertNil(session.handle(PadEvent(note: 200, velocity: 100), from: endpoint))
+    }
 }

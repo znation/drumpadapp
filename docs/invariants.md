@@ -79,7 +79,17 @@ commit when a merge changes a guarantee.
 
 - The session only triggers a pad after the mapper is fully mapped (all 16 distinct notes seen).
   The event that completes mapping returns `nil`; only subsequent events route.
-  Pinned by: `testZeroConfigFlow` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  Only struck notes (velocity > 0) count toward discovery: the note collector
+  ignores velocity-0 releases, so a garbage/CC stream of releases can never
+  occupy a distinct-note slot, complete the auto-map, or push an endpoint
+  across PortSelector's 16-distinct-note qualification. Pinned by:
+  `testZeroConfigFlow`, `testReleaseOnlyStreamDoesNotCompleteMapping`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift) and
+  `storeIgnoresReleasesTowardQualificationCount`,
+  `collectorIgnoresVelocityZeroReleases` (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift).
+  Known gap: an all-release stream never creates the endpoint's collector at
+  all, so the collector-level guard cannot bind it; the mapper's own
+  velocity-0 guard (`testReleaseEventsDoNotCountTowardAutoMap`) is the backstop.
 
 - Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.
   In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.

@@ -95,6 +95,24 @@ private func observeNotesDescending(
     #expect(connections[1].notes == [9])
 }
 
+@Test func storeIgnoresReleasesTowardQualificationCount() {
+    let store = EndpointNoteStore()
+    // A garbage/CC stream of 15 distinct releases plus one real strike must
+    // not push the endpoint across PortSelector's 16-distinct-note
+    // qualification: only struck notes occupy the set.
+    for note in 0..<15 {
+        store.observe(noteEvent(note, velocity: 0), from: infoA)
+    }
+    store.observe(noteEvent(15), from: infoA)
+    #expect(store.connections()[0].notes == [15])
+    // With only one struck note, no endpoint qualifies at 16 distinct notes:
+    // selection falls back to merged-fallback mode over the single connection
+    // (a release-inflated set would instead make A qualify alone).
+    let selected = PortSelector.select(from: store.connections())
+    #expect(selected.count == 1)
+    #expect(selected[0].notes == [15])
+}
+
 @Test func removeDropsCollectorSoItsNotesLeaveSelection() {
     let store = EndpointNoteStore()
     for note in 0..<16 {
