@@ -174,6 +174,62 @@ final class SynthPrimitivesTests: XCTestCase {
     
     // MARK: - renderSweep basic properties
     
+    /// Estimates a segment's mean frequency by counting zero crossings:
+    /// crossings / (2 * duration). Valid for a single dominant tone.
+    private func estimatedFrequency(_ buffer: [Float], from start: Int, to end: Int, sampleRate: Double) -> Double {
+        var crossings = 0
+        for i in (start + 1)..<end {
+            if (buffer[i] >= 0 && buffer[i-1] < 0) || (buffer[i] < 0 && buffer[i-1] >= 0) {
+                crossings += 1
+            }
+        }
+        return Double(crossings) / (2.0 * Double(end - start) / sampleRate)
+    }
+    
+    func testRenderSweepInterpolatesThenHoldsAtEndFreq() {
+        // renderSweep contract: frequency moves linearly startFreq→endFreq
+        // over sweepDuration, then HOLDS endFreq for the rest of the buffer.
+        // Pure tone (no noise, no fade), so zero-crossing measurement is valid.
+        let sr = 48000.0
+        let buffer = renderSweep(
+            sampleRate: sr, duration: 0.3,
+            startFreq: 200.0, endFreq: 600.0, sweepDuration: 0.25, decayRate: 0.0
+        )
+        // 0–20 ms: interpolation is running (200 + 400·t/0.25 → 200–232 Hz),
+        // clearly below the end frequency.
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: Int(0.02 * sr), sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 150.0, "Early freq \(earlyFreq) Hz should be near the 200 Hz start")
+        XCTAssertLessThan(earlyFreq, 400.0, "Early freq \(earlyFreq) Hz should be well below the 600 Hz end")
+        // 260–290 ms: the sweep settled at 0.25 s, so the hold segment is a
+        // pure 600 Hz tone — the measurement must land on endFreq. A broken
+        // hold (e.g. progress unclamped, frequency overshooting) fails here.
+        let holdFreq = estimatedFrequency(buffer, from: Int(0.26 * sr), to: Int(0.29 * sr), sampleRate: sr)
+        XCTAssertLessThan(abs(holdFreq - 600.0), 20.0, "Hold-segment freq \(holdFreq) Hz should be 600 Hz")
+    }
+    
+    func testRenderSweepNeverReachesEndFreqWhenSweepCoversWholeDuration() {
+        // When sweepDuration == duration, progress only reaches 1.0 on the
+        // final samples: throughout the buffer the frequency is below endFreq.
+        // The render uses phase = 2π·f(t)·t, whose instantaneous frequency
+        // (df/dt·t + f) exceeds f(t) and grows steeply near the end, so the
+        // late-segment mean exceeds the nominal 900 Hz — assert ascent and a
+        // lower bound, never equality at endFreq (the phase-form trap).
+        let sr = 48000.0
+        let buffer = renderSweep(
+            sampleRate: sr, duration: 0.2,
+            startFreq: 300.0, endFreq: 900.0, sweepDuration: 0.2, decayRate: 0.0
+        )
+        // 0–10 ms: near the 300 Hz start, nowhere near the 900 Hz end.
+        let earlyFreq = estimatedFrequency(buffer, from: 0, to: Int(0.01 * sr), sampleRate: sr)
+        XCTAssertGreaterThan(earlyFreq, 250.0)
+        XCTAssertLessThan(earlyFreq, 450.0, "Early freq \(earlyFreq) Hz should be near the 300 Hz start")
+        // 180–195 ms: above the nominal end (phase inflation), but far above
+        // the start — the sweep never stalled or wrapped.
+        let lateFreq = estimatedFrequency(buffer, from: Int(0.18 * sr), to: Int(0.195 * sr), sampleRate: sr)
+        XCTAssertGreaterThan(lateFreq, 1200.0, "Late freq \(lateFreq) Hz should be well past the 300 Hz start")
+        XCTAssertGreaterThan(lateFreq, earlyFreq, "Sweep must ascend")
+    }
+    
     func testRenderSweepSampleCount() {
         let samples = renderSweep(sampleRate: 48000.0, duration: 0.1, startFreq: 200.0, endFreq: 800.0, sweepDuration: 0.05, decayRate: 10.0)
         XCTAssertEqual(samples.count, Int(0.1 * 48000.0)) // 4800
