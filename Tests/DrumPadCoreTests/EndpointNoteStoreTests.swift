@@ -1,4 +1,4 @@
-// NoteCollectorTests.swift — Tests for NoteCollector per-endpoint note collection.
+// EndpointNoteStoreTests.swift — Tests for NoteCollector and EndpointNoteStore.
 
 import Testing
 @testable import DrumPadCore

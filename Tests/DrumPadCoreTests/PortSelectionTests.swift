@@ -1,9 +1,9 @@
-// MIDIServiceTests.swift — Tests for MIDIService: EndpointRegistry and PortSelector.
+// PortSelectionTests.swift — Tests for PortSelector and MIDIFilter.
 
 import XCTest
 @testable import DrumPadCore
 
-final class MIDIServiceTests: XCTestCase {
+final class PortSelectionTests: XCTestCase {
     // MARK: - EndpointRegistry
 
     func testEndpointAppearedAppendsInFirstSeenOrder() {

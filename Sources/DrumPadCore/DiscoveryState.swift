@@ -1,4 +1,4 @@
-// NoteCollector.swift — Per-endpoint note accumulation for auto-map discovery.
+// DiscoveryState.swift — Per-endpoint note collectors and the discovery note store.
 
 import Foundation
 
