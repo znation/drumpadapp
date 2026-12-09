@@ -81,6 +81,20 @@ private func observeNotesDescending(
     #expect(connections[1].notes == [9])
 }
 
+@Test func reappearanceWithReleaseKeepsNotesAndPosition() {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    // A reappears with a release event: no note is added, and the collector
+    // keeps its notes, position, and refreshed info.
+    store.observe(noteEvent(7, velocity: 0), from: infoARenamed)
+    let connections = store.connections()
+    #expect(connections.map(\.endpoint.id) == ["A", "B"])
+    #expect(connections[0].endpoint.name == "Renamed A")
+    #expect(connections[0].notes == [5])
+    #expect(connections[1].notes == [9])
+}
+
 // MARK: - End-to-end with PortSelector
 
 @Test func portSelectorKeepsOnlyTheEndpointReachingPadCount() {

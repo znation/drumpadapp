@@ -8,7 +8,7 @@ import Foundation
 /// note it sees, with no cap — qualification at 16 notes is `PortSelector`'s
 /// rule, not the collector's. Velocity-0 events are releases and are ignored.
 final class NoteCollector {
-    private let info: MIDIEndpointInfo
+    var info: MIDIEndpointInfo
     /// Distinct struck notes seen from this endpoint so far. Releases are
     /// never recorded, so the set only ever grows.
     private(set) var notes: Set<Int> = []
@@ -48,13 +48,11 @@ final class EndpointNoteStore {
     /// info in place, keeping its position.
     func observe(_ event: PadEvent, from info: MIDIEndpointInfo) {
         if let index = collectors.firstIndex(where: { $0.endpointInfo.id == info.id }) {
-            // Preserve the notes already collected; only the endpoint info
-            // is refreshed from the latest snapshot passed for this id.
-            let notes = collectors[index].connection().notes
-            let collector = NoteCollector(endpoint: info)
-            notes.forEach { collector.observe(PadEvent(note: $0, velocity: 1)) }
-            collector.observe(event)
-            collectors[index] = collector
+            // Refresh the endpoint info in place (preserving the notes and
+            // the collector's position); releases are ignored, so this never
+            // changes the collected notes.
+            collectors[index].info = info
+            collectors[index].observe(event)
         } else {
             let collector = NoteCollector(endpoint: info)
             collector.observe(event)
