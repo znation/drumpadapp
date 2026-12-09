@@ -40,6 +40,21 @@ commit when a merge changes a guarantee.
   `testParameterlessFlashAndUnflashStillWorkWithExpiry`,
   `testAdvanceClearsManyExpiriesAndKeepsUnexpiredPads` (Tests/DrumPadCoreTests/PadGridTests.swift).
 
+## PadSession (event-routing core)
+
+- The session only triggers a pad after the mapper is fully mapped (all 16 distinct notes seen).
+  The event that completes mapping returns `nil`; only subsequent events route.
+  Pinned by: `testZeroConfigFlow` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- Events from non-selected endpoints (when one qualifies with 16+ notes) never trigger.
+  In merged-fallback mode (no single endpoint qualifies), events from all endpoints route.
+  Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- `VoicePool.hasOverride(pad:)` returns false for indices outside 0–15 and true only when a
+  session override is set; `clearOverrides()` resets all.
+  Pinned by: `testHasOverrideAccessor` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`

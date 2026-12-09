@@ -150,6 +150,13 @@ final class VoicePool {
         overrides.removeAll()
     }
 
+    /// Whether the given pad has a session override set.
+    /// Returns false for indices outside 0–15.
+    func hasOverride(pad index: Int) -> Bool {
+        guard (0..<16).contains(index) else { return false }
+        return overrides[index] != nil
+    }
+
     /// Resolves a `PadEvent` to a `Trigger` using the given mapper.
     ///
     /// Returns `nil` when the mapper returns no pad (unmapped note or velocity-0

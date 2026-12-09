@@ -1,0 +1,234 @@
+import XCTest
+@testable import DrumPadCore
+
+final class PadSessionTests: XCTestCase {
+    private let endpoint = MIDIEndpointInfo(id: "A", name: "PadController", isSource: true)
+    private let endpointB = MIDIEndpointInfo(id: "B", name: "SecondCtrl", isSource: true)
+
+    // MARK: - Zero-config flow
+
+    func testZeroConfigFlow() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+
+        // Feed 16 distinct notes (1–16), interleaved (note 16 first).
+        let notes = Array(1...16).shuffled()
+        for note in notes {
+            let outcome = session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+            // While mapping, handle returns nil.
+            XCTAssertNil(outcome)
+        }
+
+        // After 16th distinct event, isMapped should be true.
+        XCTAssertTrue(session.isMapped)
+
+        // Now strike note 5 at velocity 100 — should trigger pad 4 (fifth ascending: notes 1-16 → pads 0-15).
+        currentTime = 1.0
+        let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 4) // note 5 is 5th ascending → pad index 4
+        XCTAssertGreaterThan(outcome!.gain, 0.3)
+        XCTAssertLessThan(outcome!.gain, 1.0)
+        XCTAssertEqual(outcome?.note, 5)
+        XCTAssertFalse(outcome!.voiceIsOverride)
+
+        // Pad should be flashing.
+        XCTAssertTrue(session.isFlashing(pad: 4))
+    }
+
+    // MARK: - Releases and unmapped notes
+
+    func testReleaseReturnsNil() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+
+        // Map all 16 notes.
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // Flash pad 4 first.
+        currentTime = 1.0
+        _ = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertTrue(session.isFlashing(pad: 4))
+
+        // Release (velocity 0) returns nil, doesn't change flash state.
+        currentTime = 1.05
+        let releaseOutcome = session.handle(PadEvent(note: 5, velocity: 0), from: endpoint)
+        XCTAssertNil(releaseOutcome)
+        XCTAssertTrue(session.isFlashing(pad: 4)) // still flashing
+    }
+
+    func testUnmappedNoteReturnsNil() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // Note 99 is not in the mapped set.
+        let outcome = session.handle(PadEvent(note: 99, velocity: 100), from: endpoint)
+        XCTAssertNil(outcome)
+    }
+
+    // MARK: - Multi-port
+
+    func testMultiPortOnlySelectedTrigger() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+
+        // 16 distinct notes from endpoint A.
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        // 3 notes from endpoint B (doesn't qualify, so A is selected).
+        session.handle(PadEvent(note: 50, velocity: 100), from: endpointB)
+        session.handle(PadEvent(note: 51, velocity: 100), from: endpointB)
+        session.handle(PadEvent(note: 52, velocity: 100), from: endpointB)
+
+        XCTAssertTrue(session.isMapped)
+
+        // Events from B should NOT trigger (B is not selected).
+        currentTime = 1.0
+        let outcomeB = session.handle(PadEvent(note: 50, velocity: 100), from: endpointB)
+        XCTAssertNil(outcomeB)
+
+        // Events from A should still trigger normally.
+        currentTime = 1.0
+        let outcomeA = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcomeA)
+        XCTAssertEqual(outcomeA?.pad, 4)
+    }
+
+    func testMergedFallbackMultiPort() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+
+        // 5 notes from A, 7 from B — neither qualifies (need 16), so merged fallback.
+        for note in 1...5 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        for note in 100...106 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        // Total: 12 distinct notes — still not 16, so not mapped yet.
+        XCTAssertFalse(session.isMapped)
+
+        // Add 4 more from A to reach 16 total distinct.
+        for note in 6...9 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        // Now 16 distinct notes total — should be mapped.
+        XCTAssertTrue(session.isMapped)
+
+        // All notes from both endpoints should now route (merged fallback since
+        // no single endpoint has 16). Note 1 is first ascending → pad 0.
+        currentTime = 1.0
+        let outcomeA = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcomeA)
+        XCTAssertEqual(outcomeA?.pad, 0)
+
+        // Note 100 is 6th ascending (after 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 — wait,
+        // notes are 1-9 from A and 100-106 from B. Sorted: 1,2,3,4,5,6,7,8,9,100,101,...,106.
+        // Note 100 is index 9 → pad 9.
+        let outcomeB = session.handle(PadEvent(note: 100, velocity: 100), from: endpointB)
+        XCTAssertNotNil(outcomeB)
+        XCTAssertEqual(outcomeB?.pad, 9)
+    }
+
+    // MARK: - Flash expiry
+
+    func testFlashExpiry() throws {
+        var currentTime: Double = 0
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { currentTime }
+        )
+
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+
+        // Flash at time 1.0.
+        currentTime = 1.0
+        _ = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertTrue(session.isFlashing(pad: 4))
+
+        // Advance to 1.1 — should still be flashing (0.2s expiry → expires at 1.2).
+        session.advance(now: 1.1)
+        XCTAssertTrue(session.isFlashing(pad: 4))
+
+        // Advance to 1.2 — should clear (inclusive: expiry exactly at 1.2).
+        session.advance(now: 1.2)
+        XCTAssertFalse(session.isFlashing(pad: 4))
+    }
+
+    // MARK: - VoicePool construction failure propagates
+
+    func testInvalidSampleRateThrows() {
+        XCTAssertThrowsError(
+            try PadSession(
+                sampleRate: .nan,
+                kitAssignment: KitAssignment.defaultKit.mapping,
+                now: { 0 }
+            )
+        ) { error in
+            guard case VoicePoolError.sampleRateOutOfRange = error else {
+                XCTFail("Expected sampleRateOutOfRange, got \(error)")
+                return
+            }
+        }
+    }
+
+    // MARK: - VoicePool.hasOverride
+
+    func testHasOverrideAccessor() throws {
+        let pool = try VoicePool(sampleRate: 48000, kitAssignment: KitAssignment.defaultKit.mapping)
+
+        // Fresh pad has no override.
+        XCTAssertFalse(pool.hasOverride(pad: 3))
+
+        // Set an override.
+        let buffer: [Float] = [0.5, 0.3, 0.1]
+        try pool.setOverride(buffer, forPad: 3)
+        XCTAssertTrue(pool.hasOverride(pad: 3))
+
+        // Out-of-range indices return false.
+        XCTAssertFalse(pool.hasOverride(pad: -1))
+        XCTAssertFalse(pool.hasOverride(pad: 16))
+
+        // After trigger, override stays.
+        let mapper = PadMapper()
+        for note in 1...16 { mapper.observe(PadEvent(note: note, velocity: 100)) }
+        _ = pool.trigger(PadEvent(note: 3, velocity: 100), using: mapper)
+        XCTAssertTrue(pool.hasOverride(pad: 3))
+
+        // Clear overrides.
+        pool.clearOverrides()
+        XCTAssertFalse(pool.hasOverride(pad: 3))
+    }
+}
