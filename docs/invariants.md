@@ -11,6 +11,14 @@ commit when a merge changes a guarantee.
   Pinned by: `testPadDownWithOutOfRangePadIsIgnored`, `testPadDownWithNegativePadIsIgnored`,
   `testInvalidPadDuringRecordingDoesNotStopIt` (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
+- A release always ends the gesture: `padUp` never leaves a candidate armed or a recording running.
+  With a pending candidate it clears it and returns `.cancelled` regardless of held duration (a later
+  `tick` can never arm a released pad); during `.recording` it stops manually
+  (`.stopped(pad:, reason: .manual)`). No later auto-cap fires for an ended recording.
+  Pinned by: `testReleaseAfterThresholdCancelsCandidate`, `testReleaseDuringRecordingStopsItManually`,
+  `testShortTapNeverStartsRecording`, `testPadUpWithNoCandidateReturnsNil`
+  (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
+
 ## VoicePool (16-voice playback pool)
 
 - `VoicePool.init` never builds a half-populated pool: it throws `VoicePoolError.padOutOfRange`

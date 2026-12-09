@@ -89,26 +89,40 @@ final class RecordingSession {
 
     /// Handles a pad release.
     ///
-    /// - If a candidate long-press is pending and the release happens before the threshold,
-    ///   cancels the candidate and returns `.cancelled`.
-    /// - If there's no candidate, returns `nil` (no-op).
+    /// Ends the hold in every case: a release means the finger has left the
+    /// pad, so the gesture is over.
     ///
-    /// - Parameter time: The current elapsed time in seconds.
-    /// - Returns: `.cancelled` if a short tap was cancelled, or nil otherwise.
-    func padUp(at time: Double) -> RecordAction? {
-        guard let pad = candidatePad, let downTime = candidateDownTime else {
+    /// - If a candidate long-press is pending (held less than the threshold or
+    ///   more), cancels the candidate and returns `.cancelled` — the candidate
+    ///   can no longer be held, so a later `tick` must not arm it.
+    /// - If currently recording, stops the recording (manual stop) and returns
+    ///   `.stopped(pad:, reason: .manual)` — the recording must not continue
+    ///   on a pad the child is no longer touching.
+    /// - If there is no candidate and no recording, returns `nil` (no-op).
+    ///
+    /// - Returns: `.cancelled` or `.stopped(pad:, reason: .manual)` when the
+    ///   release ended a gesture, or nil when there was none.
+    func padUp() -> RecordAction? {
+        switch state {
+        case .recording:
+            // Releasing the recording pad ends the recording manually.
+            let stoppedPad = recordingPad!
+            recordingPad = nil
+            recordingStartTime = nil
+            state = .idle
+            return .stopped(pad: stoppedPad, reason: .manual)
+        case .idle:
+            break
+        }
+        guard candidatePad != nil, candidateDownTime != nil else {
             return nil
         }
-        let heldDuration = time - downTime
-        if heldDuration < RecordingSession.longPressThreshold {
-            // Short tap: cancel the candidate.
-            candidatePad = nil
-            candidateDownTime = nil
-            return .cancelled
-        }
-        // Released after the threshold: no-op (the candidate is still valid; tick() will
-        // eventually start the recording if tick() is called again).
-        return nil
+        // Candidate cleared either way: the finger left before a tick() armed
+        // the recording, so the gesture is abandoned — a later tick must not
+        // start a recording on a pad that is no longer held.
+        candidatePad = nil
+        candidateDownTime = nil
+        return .cancelled
     }
 
     /// Advances the session state based on elapsed time.

@@ -16,6 +16,29 @@ _None yet._
 
 ## Fixed
 
+- RecordingSession.padUp did not end the gesture when the finger left after the long-press threshold (found by the bugfix role 2026-12-08)
+  Symptom: after `padDown` started a candidate and before `tick` armed the recording (hold ≥ 0.6 s),
+  `padUp` kept the candidate armed and returned `nil` — so a later `tick` started a recording on a
+  pad the child was no longer touching, contradicting the gesture contract ("released after the
+  threshold: the candidate is still valid") and the brief's "a child mashing pads cannot trigger
+  [recording] accidentally". Also, `padUp` during an active recording was a no-op: the recording
+  continued (to auto-cap) even after the finger left the pad, so the mic could keep capturing after
+  release.
+  Reproduce (on pre-fix source): `padDown(pad: 3, at: 0)`, `padUp(at: 0.7)` (returned nil, candidate
+  stayed), then `tick(now: 0.8)` returned `.recordingStarted(pad: 3)`; and during
+  `.recording(pad: 2)`, `padUp(at: 2.0)` returned nil and the state stayed `.recording`, so
+  `tick(now: 8.7)` fired `.stopped(reason: .autoCap)` for the already-released pad.
+  Fix: `padUp` now ends the hold in every case — during `.recording` it stops manually
+  (`.stopped(pad:, reason: .manual)`); with a pending candidate it clears the candidate and returns
+  `.cancelled` regardless of held duration, so a later `tick` can never arm a released pad. Tests:
+  testReleaseAfterThresholdCancelsCandidate (replaces the old
+  testReleaseAfterThresholdDoesNothing, which pinned the buggy behavior) and
+  testReleaseDuringRecordingStopsItManually in RecordingSessionTests.swift. `padUp`'s now-unused
+  `at:` time parameter was dropped (its callers were tests only).
+  **Validation gap:** none — both new tests failed on the pre-fix source and the whole
+  RecordingSessionTests suite passed after (18 tests, 0 failures), in swift:6.0 Docker.
+  — fixed 2026-12-08 by the bugfix role
+
 - RecordingSessionTests.swift does not compile on main, breaking `swift test`/CI (found by the bugfix role 2026-12-08)
   Symptom: `Tests/DrumPadCoreTests/RecordingSessionTests.swift:12:62: error: cannot convert value
   of type 'KitAssignment' to expected argument type '[Int : KitSound]'` — `makePool()` passed

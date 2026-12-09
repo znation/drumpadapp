@@ -27,7 +27,7 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(action1, .pendingLongPress(pad: 3))
         
         // Release at 0.3 s (before the 0.6 s threshold).
-        let action2 = session.padUp(at: 0.3)
+        let action2 = session.padUp()
         XCTAssertEqual(action2, .cancelled)
         
         // State stays idle.
@@ -36,7 +36,7 @@ final class RecordingSessionTests: XCTestCase {
     
     func testPadUpWithNoCandidateReturnsNil() {
         let session = RecordingSession()
-        let action = session.padUp(at: 0.5)
+        let action = session.padUp()
         XCTAssertNil(action)
     }
     
@@ -118,7 +118,7 @@ final class RecordingSessionTests: XCTestCase {
         
         // First candidate on pad 5, cancelled by a short tap.
         _ = session.padDown(pad: 5, at: 0.0)
-        let cancelAction = session.padUp(at: 0.3)
+        let cancelAction = session.padUp()
         XCTAssertEqual(cancelAction, .cancelled)
         XCTAssertEqual(session.state, .idle)
         
@@ -220,17 +220,39 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .idle)
     }
     
-    func testReleaseAfterThresholdDoesNothing() {
+    func testReleaseAfterThresholdCancelsCandidate() {
         let session = RecordingSession()
-        
-        // Press pad 3 at time 0.
+
+        // Press pad 3 at 0.0; release at 0.7 (held past the 0.6 s threshold)
+        // but before any tick() has armed the recording.
         _ = session.padDown(pad: 3, at: 0.0)
-        
-        // Release at 0.7 s (after the threshold but before tick() has started recording).
-        let action = session.padUp(at: 0.7)
-        XCTAssertNil(action)
-        
-        // State is still idle (tick() would start the recording if called again).
+        let release = session.padUp()
+        XCTAssertEqual(release, .cancelled)
+        XCTAssertEqual(session.state, .idle)
+
+        // A later tick must not start a recording: the pad is no longer held.
+        let tickAction = session.tick(now: 0.8)
+        XCTAssertNil(tickAction)
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testReleaseDuringRecordingStopsItManually() {
+        let session = RecordingSession()
+
+        // Long-press arms a recording on pad 2.
+        _ = session.padDown(pad: 2, at: 0.0)
+        let start = session.tick(now: 0.6)
+        XCTAssertEqual(start, .recordingStarted(pad: 2))
+        XCTAssertEqual(session.state, .recording(pad: 2))
+
+        // Releasing the pad during the recording ends it manually — the
+        // finger left the pad, the recording must not continue.
+        let stop = session.padUp()
+        XCTAssertEqual(stop, .stopped(pad: 2, reason: .manual))
+        XCTAssertEqual(session.state, .idle)
+
+        // And no auto-cap fires afterwards for the ended recording.
+        XCTAssertNil(session.tick(now: 8.7))
         XCTAssertEqual(session.state, .idle)
     }
     
