@@ -72,7 +72,7 @@ final class RecordingSession {
     /// - Returns: The action, or nil if the press is invalid (should not happen in practice).
     func padDown(pad: Int, at time: Double) -> RecordAction? {
         // A press outside 0–15 carries no pad: ignore it without changing state.
-        guard (0..<16).contains(pad) else { return nil }
+        guard PadLayout.isValid(pad) else { return nil }
         switch state {
         case .idle:
             // Start a candidate long-press.

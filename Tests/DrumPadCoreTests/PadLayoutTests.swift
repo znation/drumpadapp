@@ -37,6 +37,29 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertThrowsError(try PadLayout.slot(forPad: -1))
     }
 
+    // MARK: - PadLayout.isValid(_:)
+
+    func testIsValidAcceptsBoundaryPadIndices() {
+        XCTAssertTrue(PadLayout.isValid(0))
+        XCTAssertTrue(PadLayout.isValid(15))
+    }
+
+    func testIsValidRejectsOutOfRangeIndices() {
+        XCTAssertFalse(PadLayout.isValid(-1))
+        XCTAssertFalse(PadLayout.isValid(16))
+        XCTAssertFalse(PadLayout.isValid(Int.min))
+        XCTAssertFalse(PadLayout.isValid(Int.max))
+    }
+
+    func testPadRangeMatchesReadingOrderCount() {
+        // The range and the reading order are one definition: every pad in
+        // reading order is valid, and the range holds exactly 16 pads.
+        XCTAssertEqual(PadLayout.padRange.count, PadLayout.readingOrder().count)
+        for pad in PadLayout.readingOrder() {
+            XCTAssertTrue(PadLayout.isValid(pad))
+        }
+    }
+
     // MARK: - PadLayout.padIndex(row:column:)
 
     func testPadIndexRow2Column3() {

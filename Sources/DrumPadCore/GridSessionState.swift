@@ -8,9 +8,9 @@ import Foundation
 final class GridSessionState {
     /// How long a flash lasts once struck, in seconds — the flash beat the UI adopts.
     static let defaultFlashDurationSeconds: Double = 0.2
-    /// The grid's valid pad-index range, the same range every other pad-index
-    /// API enforces (PadLayout.slot, VoicePool, RecordingSession).
-    static let padGuard: CountableRange<Int> = 0..<16
+    /// The grid's valid pad-index range — an alias for `PadLayout.padRange`,
+    /// the single definition every other pad-index API enforces.
+    static let padGuard: CountableRange<Int> = PadLayout.padRange
 
     private var flashingPads: Set<Int> = []
     /// Expiry time per flashing pad (`time + defaultFlashDurationSeconds`).

@@ -18,10 +18,22 @@ enum PadLayout {
     static let rows = 4
     static let columns = 4
 
+    /// The grid's valid pad-index range, 0..<16 — the single definition every
+    /// pad-index check in the core derives from.
+    static let padRange: CountableRange<Int> = 0..<(rows * columns)
+
+    /// Whether `index` is a valid pad index (0–15): the shared predicate the
+    /// pad-index guards use to reject out-of-range pads (throwing, returning
+    /// nil, or ignoring them per each API's contract). `GridSessionState.flash`
+    /// enforces the same range through `padGuard`, an alias of `padRange`.
+    static func isValid(_ index: Int) -> Bool {
+        padRange.contains(index)
+    }
+
     /// Returns the grid slot for a pad index (0–15) in reading order.
     /// - Throws if `index` is outside 0–15.
     static func slot(forPad index: Int) throws -> PadSlot {
-        guard (0..<16).contains(index) else {
+        guard Self.isValid(index) else {
             throw PadGridError.indexOutOfRange(index)
         }
         return PadSlot(index: index, row: index / 4, column: index % 4)
@@ -36,7 +48,7 @@ enum PadLayout {
 
     /// Returns pad indices in reading order: [0, 1, 2, …, 15].
     static func readingOrder() -> [Int] {
-        Array(0..<16)
+        Array(padRange)
     }
 }
 

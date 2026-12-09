@@ -94,7 +94,7 @@ final class VoicePool {
         // Reject an out-of-range pad key before rendering anything, so the
         // pool never exists half-built with a permanently silent pad.
         for pad in kitAssignment.keys {
-            guard (0..<16).contains(pad) else {
+            guard PadLayout.isValid(pad) else {
                 throw VoicePoolError.padOutOfRange(pad)
             }
         }
@@ -109,7 +109,7 @@ final class VoicePool {
     /// else the kit default. Returns `nil` for an index outside 0–15 or a pad
     /// with no kit assignment and no override.
     func voice(forPad index: Int) -> PadVoice? {
-        guard (0..<16).contains(index) else { return nil }
+        guard PadLayout.isValid(index) else { return nil }
         let buffer = overrides[index] ?? kitBuffers[index]
         guard let buffer = buffer else { return nil }
         return PadVoice(pad: index, buffer: buffer)
@@ -121,7 +121,7 @@ final class VoicePool {
     ///
     /// The override is memory-only: a fresh `VoicePool` never sees it.
     func setOverride(_ buffer: [Float], forPad index: Int) throws {
-        guard (0..<16).contains(index) else {
+        guard PadLayout.isValid(index) else {
             throw VoicePoolError.padOutOfRange(index)
         }
         guard !buffer.isEmpty else {
@@ -155,7 +155,7 @@ final class VoicePool {
     /// Whether the given pad has a session override set.
     /// Returns false for indices outside 0–15.
     func hasOverride(pad index: Int) -> Bool {
-        guard (0..<16).contains(index) else { return false }
+        guard PadLayout.isValid(index) else { return false }
         return overrides[index] != nil
     }
 

@@ -36,7 +36,7 @@ enum RemapPersistence {
             guard (0...127).contains(note) else {
                 throw PadGridError.invalidBindings("note \(note) outside 0–127")
             }
-            guard (0..<16).contains(pad) else {
+            guard PadLayout.isValid(pad) else {
                 throw PadGridError.invalidBindings("pad \(pad) outside 0–15")
             }
         }

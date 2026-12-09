@@ -42,7 +42,7 @@ struct KitAssignment {
     init?(_ mapping: [Int: KitSound]) {
         // Check that every key is in 0–15.
         for key in mapping.keys {
-            if key < 0 || key > 15 {
+            if !PadLayout.isValid(key) {
                 return nil
             }
         }
@@ -63,7 +63,7 @@ struct KitAssignment {
     init(validating mapping: [Int: KitSound]) throws {
         // Check that every key is in 0–15 (report the first bad key found).
         for key in mapping.keys {
-            if key < 0 || key > 15 {
+            if !PadLayout.isValid(key) {
                 throw KitAssignmentError.padOutOfRange(key)
             }
         }
@@ -79,7 +79,7 @@ struct KitAssignment {
     /// Returns `nil` if the pad index is outside 0–15. A valid assignment
     /// covers all 16 pads, so this only returns `nil` for defensive checks.
     func sound(forPad index: Int) -> KitSound? {
-        guard index >= 0 && index <= 15 else {
+        guard PadLayout.isValid(index) else {
             return nil
         }
         return mapping[index]
