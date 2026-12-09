@@ -5,6 +5,54 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Implement PadMapper restore path for persisted remap bindings (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role)
+
+**Goal.** PLAN.md §7: "Remap (grown-ups gesture) … Bindings persist in `UserDefaults`". The
+encode/decode half exists (`RemapPersistence` in `Sources/DrumPadCore/PadGrid.swift`), and
+`PadMapper.remap(note:toPad:)` can bind a note — but nothing re-applies persisted bindings to a
+fresh `PadMapper`, so a saved remap silently vanishes on relaunch, the exact failure the
+`PadMapper.remap` doc comment warns about. This plan adds the pure-logic restore path; no
+UserDefaults import — the caller passes `Data` or a decoded dictionary, so it builds and tests
+with `swift test`.
+
+**Approach.**
+- Add to `Sources/DrumPadCore/PadMapper.swift`:
+  - `func bindings() -> [Int: Int]` — a snapshot of the manual bindings (`noteForPad` filtered
+    to `manuallyRemappedNotes`), i.e. exactly the dictionary shape `RemapPersistence.encode`
+    takes and the one a grown-up's remaps should survive relaunch by.
+  - `func restore(bindings: [Int: Int])` — re-applies each `(note, pad)` via the same path as
+    `remap(note:toPad:)` (displacement semantics included), skipping pairs whose note is outside
+    0–127 or pad outside 0–15 rather than throwing: persisted data can be garbage or from older
+    hardware, and restore must degrade to "skip the bad pair, keep the rest", never abort.
+  - `func restore(from data: Data) -> Bool` — decodes with `RemapPersistence.decodeBindingData`
+    and, on success, calls `restore(bindings:)`; returns false (leaving the mapper untouched) on
+    decode/validation failure, so the caller can distinguish "restored" from "corrupt storage"
+    without catching.
+- Add tests to `Tests/DrumPadCoreTests/PadMapperTests.swift`.
+
+**Files touched.** `Sources/DrumPadCore/PadMapper.swift`,
+`Tests/DrumPadCoreTests/PadMapperTests.swift`.
+
+**Approach notes.** `bindings()` filters `noteForPad` by `manuallyRemappedNotes` so auto-mapped
+bindings (which re-derive from the note stream every launch) are not persisted as overrides.
+`restore` delegates to `remap`'s displacement path so a persisted binding onto an auto-mapped pad
+displaces that note exactly as a live remap would; the two paths must not diverge.
+
+**Acceptance criteria.**
+- Remap note 5 → pad 3 on a fresh mapper, then `bindings()` returns `[5: 3]`; auto-mapped
+  bindings never appear in `bindings()` output (observe 16 distinct notes, remap none: `
+  `bindings()` is empty; observe 16, remap note 5 → pad 3: `bindings() == [5: 3]`).
+- `restore(bindings: [5: 3])` on a fresh mapper: `note(PadEvent(note: 5, velocity: 100)) == 3`,
+  and the note that previously held pad 3 (if any) is unmapped — same displacement as live
+  `remap`.
+- Round trip: `restore(bindings: mapper.bindings())` on a second fresh mapper reproduces the
+  first mapper's `note(_:)` answers for every manually bound note.
+- `restore(from: data)` where `data = try RemapPersistence.encode(bindings: [5: 3, 12: 8])`
+  returns true and pads 3 and 8 answer notes 5 and 12; `restore(from: Data("garbage".utf8))`
+  returns false and the mapper's bindings are unchanged (still empty).
+- `restore(bindings: [200: 3])` and `restore(bindings: [5: 16])` skip the bad pair without
+  throwing; a mixed `restore(bindings: [5: 3, 200: 3])` applies `[5: 3]` and drops the rest.
+
 ### Implement per-endpoint note-collector core for auto-map discovery (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** The pure-logic collector that turns a stream of raw MIDI events per endpoint into

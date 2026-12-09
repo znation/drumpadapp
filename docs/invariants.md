@@ -38,3 +38,15 @@ commit when a merge changes a guarantee.
   Pinned by: `testRemapThrowsForNoteOutsideMIDIRange`, `testRemapThrowsForOutOfRangePad`,
   `testRemapAcceptsMIDIRangeEndpoints`, `testRejectedRemapLeavesExistingBindingInPlace`
   (Tests/DrumPadCoreTests/PadMapperTests.swift).
+
+- `bindings()` snapshots only manual bindings (auto-mapped bindings re-derive from the note stream
+  every launch and are never persisted). `restore(bindings:)` re-applies each pair through the same
+  displacement path as `remap(note:toPad:)`, skipping notes outside 0–127 or pads outside 0–15
+  without throwing — persisted data can be garbage, and restore keeps the valid pairs. `restore(from:)`
+  decodes via `RemapPersistence.decodeBindingData` and returns false, leaving the mapper untouched,
+  on malformed or out-of-range data.
+  Pinned by: `testBindingsEmptyWhenNothingRemapped`, `testBindingsSnapshotOnlyManualRemaps`,
+  `testRestoreAppliesDisplacementLikeLiveRemap`, `testBindingsRoundTripThroughRestore`,
+  `testRestoreFromEncodedDataSucceeds`, `testRestoreFromGarbageDataFailsUntouched`,
+  `testRestoreSkipsOutOfRangePairsWithoutThrowing`, `testRestoredBindingsSurviveLaterAutoMap`
+  (Tests/DrumPadCoreTests/PadMapperTests.swift).

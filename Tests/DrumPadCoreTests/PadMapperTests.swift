@@ -322,4 +322,95 @@ final class PadMapperTests: XCTestCase {
         XCTAssertNil(mapper.note(PadEvent(note: 200, velocity: 127)))
         XCTAssertTrue(mapper.isMapped)
     }
+
+    // MARK: - Persisted-remap restore path
+
+    func testBindingsEmptyWhenNothingRemapped() {
+        let mapper = PadMapper()
+        observeNotes(mapper, through: 16)
+        XCTAssertTrue(mapper.isMapped)
+        XCTAssertEqual(mapper.bindings(), [:],
+                       "auto-mapped bindings must never appear in bindings()")
+    }
+
+    func testBindingsSnapshotOnlyManualRemaps() throws {
+        let mapper = PadMapper()
+        observeNotes(mapper, through: 16)
+        try mapper.remap(note: 5, toPad: 3)
+        XCTAssertEqual(mapper.bindings(), [5: 3],
+                       "only the manual remap, not the 16 auto-mapped bindings")
+    }
+
+    func testRestoreAppliesDisplacementLikeLiveRemap() throws {
+        let mapper = PadMapper()
+        observeNotes(mapper, through: 16)
+        let fresh = PadMapper()
+        fresh.restore(bindings: [5: 3])
+        XCTAssertEqual(fresh.note(PadEvent(note: 5, velocity: 100)), 3)
+        // Pad 3 held note 4 under auto-map; the same displacement as live
+        // remap leaves note 4 unmapped.
+        XCTAssertNil(fresh.note(PadEvent(note: 4, velocity: 100)))
+        // Cross-check: live remap answers identically.
+        let live = PadMapper()
+        observeNotes(live, through: 16)
+        try live.remap(note: 5, toPad: 3)
+        XCTAssertEqual(live.note(PadEvent(note: 5, velocity: 100)),
+                       fresh.note(PadEvent(note: 5, velocity: 100)))
+        XCTAssertEqual(live.note(PadEvent(note: 4, velocity: 100)),
+                       fresh.note(PadEvent(note: 4, velocity: 100)))
+    }
+
+    func testBindingsRoundTripThroughRestore() throws {
+        let first = PadMapper()
+        observeNotes(first, through: 16)
+        try first.remap(note: 5, toPad: 3)
+        try first.remap(note: 9, toPad: 1)
+        let second = PadMapper()
+        observeNotes(second, through: 16)
+        second.restore(bindings: first.bindings())
+        for (note, _) in first.bindings() {
+            XCTAssertEqual(second.note(PadEvent(note: note, velocity: 127)),
+                           first.note(PadEvent(note: note, velocity: 127)),
+                           "restored mapper must answer like the original for note \(note)")
+        }
+        XCTAssertEqual(second.bindings(), first.bindings())
+    }
+
+    func testRestoreFromEncodedDataSucceeds() throws {
+        let data = try RemapPersistence.encode(bindings: [5: 3, 12: 8])
+        let mapper = PadMapper()
+        XCTAssertTrue(mapper.restore(from: data))
+        XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 100)), 3)
+        XCTAssertEqual(mapper.note(PadEvent(note: 12, velocity: 100)), 8)
+        XCTAssertEqual(mapper.bindings(), [5: 3, 12: 8])
+    }
+
+    func testRestoreFromGarbageDataFailsUntouched() {
+        let mapper = PadMapper()
+        XCTAssertFalse(mapper.restore(from: Data("garbage".utf8)))
+        XCTAssertEqual(mapper.bindings(), [:])
+        XCTAssertNil(mapper.note(PadEvent(note: 5, velocity: 100)))
+    }
+
+    func testRestoreSkipsOutOfRangePairsWithoutThrowing() {
+        let mapper = PadMapper()
+        mapper.restore(bindings: [200: 3])
+        XCTAssertEqual(mapper.bindings(), [:])
+        mapper.restore(bindings: [5: 16])
+        XCTAssertEqual(mapper.bindings(), [:])
+        mapper.restore(bindings: [5: 3, 200: 3])
+        XCTAssertEqual(mapper.bindings(), [5: 3],
+                       "the valid pair applies, the bad one is dropped")
+        XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 100)), 3)
+    }
+
+    func testRestoredBindingsSurviveLaterAutoMap() throws {
+        // Restore before auto-map completes, like a relaunch-time restore.
+        let mapper = PadMapper()
+        mapper.restore(bindings: [5: 3])
+        observeNotes(mapper, through: 16)
+        XCTAssertTrue(mapper.isMapped)
+        XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 100)), 3,
+                       "a restored binding is manual: auto-map must not steal note 5")
+    }
 }

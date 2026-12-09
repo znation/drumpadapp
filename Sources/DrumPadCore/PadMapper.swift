@@ -106,6 +106,58 @@ final class PadMapper {
         manuallyRemappedNotes.insert(note)
     }
 
+    /// A snapshot of the manual bindings: each manually remapped note and
+    /// the pad it is bound to — exactly the dictionary shape
+    /// `RemapPersistence.encode` takes and the one a grown-up's remaps should
+    /// survive relaunch by. Auto-mapped bindings are excluded: they re-derive
+    /// from the note stream every launch, so persisting them as overrides
+    /// would freeze a snapshot of one session's hardware into the saved map.
+    func bindings() -> [Int: Int] {
+        var result: [Int: Int] = [:]
+        for (note, pad) in padForNote where manuallyRemappedNotes.contains(note) {
+            result[note] = pad
+        }
+        return result
+    }
+
+    /// Re-applies persisted bindings, each `(note, pad)` pair through the
+    /// same displacement path as `remap(note:toPad:)`, so a persisted binding
+    /// onto an occupied pad behaves exactly as a live remap would.
+    /// Pairs whose note is outside 0–127 or pad outside 0–15 are skipped,
+    /// not thrown: persisted data can be garbage or from older hardware, and
+    /// restore degrades to "skip the bad pair, keep the rest".
+    func restore(bindings: [Int: Int]) {
+        for (note, pad) in bindings {
+            guard (0...127).contains(note) else { continue }
+            guard (0..<Self.padCount).contains(pad) else { continue }
+            // Identical to remap(note:toPad:) minus the throws: the range
+            // guards are the only divergent code, so the displacement
+            // semantics cannot drift from the live path.
+            if let existing = noteForPad[pad], existing != note {
+                padForNote[existing] = nil
+            }
+            if let oldPad = padForNote[note] {
+                noteForPad[oldPad] = nil
+            }
+            padForNote[note] = pad
+            noteForPad[pad] = note
+            manuallyRemappedNotes.insert(note)
+        }
+    }
+
+    /// Decodes persisted bindings with `RemapPersistence.decodeBindingData`
+    /// and restores them via `restore(bindings:)`. Returns false — leaving the
+    /// mapper untouched — when the data is malformed or holds out-of-range
+    /// bindings, so the caller can tell "restored" from "corrupt storage"
+    /// without catching.
+    func restore(from data: Data) -> Bool {
+        guard let decoded = try? RemapPersistence.decodeBindingData(data) else {
+            return false
+        }
+        restore(bindings: decoded)
+        return true
+    }
+
     enum RemapError: Error, Equatable {
         /// The note lies outside the MIDI note range 0–127, so no hardware pad
         /// could ever send it and the binding could not be persisted.
