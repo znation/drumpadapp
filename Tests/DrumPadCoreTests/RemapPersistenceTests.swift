@@ -1,11 +1,11 @@
-// PadGridTests.swift — Tests for PadGrid remap binding persistence
-// (RemapPersistence). Layout tests live in PadLayoutTests.swift; flash-state
-// tests in GridSessionStateTests.swift.
+// RemapPersistenceTests.swift — Tests for RemapPersistence (remap binding
+// persistence). Layout tests live in PadLayoutTests.swift; flash-state tests
+// in GridSessionStateTests.swift.
 
 import XCTest
 @testable import DrumPadCore
 
-final class PadGridTests: XCTestCase {
+final class RemapPersistenceTests: XCTestCase {
 
     // MARK: - RemapPersistence
 

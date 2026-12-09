@@ -1,4 +1,5 @@
-// PadGrid.swift — Remap binding persistence (JSON encode/decode for UserDefaults).
+// RemapPersistence.swift — Remap binding persistence (JSON encode/decode for
+// UserDefaults).
 //
 // Grid layout lives in `PadLayout.swift`; the flash state lives in
 // `GridSessionState.swift`.
