@@ -35,9 +35,35 @@ final class AppStateLaunchTests: XCTestCase {
         }
     }
 
-    // No success-path test here: `AppState.launch` starts a real
-    // AVAudioEngine, and the suite's precedent (AppStateTests'
-    // testAudioPlaybackPreloadsAndPlaysWithoutHardware) exercises the
-    // audio graph without calling start(). The failure paths above throw
-    // before any audio object is constructed, so they are deterministic.
+    // The failure paths above throw before any audio object is constructed,
+    // so they are deterministic. The success-path test below tolerates the
+    // real `AVAudioEngine`: `AppState.launch` degrades to `SilentAudio` when
+    // the engine cannot start, and the behavior it pins (flash expiry driven
+    // by the app) does not depend on audio.
+
+    func testLaunchDrivesFlashExpiryWithoutManualTick() {
+        // Regression (BUGS.md, fixed 2026-12-09): the shipped app must dim
+        // struck pads on its own. The default wall clock lets the 0.2 s flash
+        // expiry pass in real time while the launch flash ticker drives the
+        // session — no manual `tickFlashExpiry()` call anywhere in the test.
+        let launch = AppStateLaunch()
+        guard case .success(let state) = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+        for note in 1...16 {
+            state.feed(note: note, velocity: 100) // discovery
+        }
+        XCTAssertNotNil(state.feed(note: 5, velocity: 100))
+        XCTAssertTrue(state.flashingPads.contains(4))
+
+        // Spin the main run loop (the ticker's home) until the pad dims or a
+        // generous deadline passes; without an app-side ticker the pad stays
+        // flashed forever and this fails.
+        let deadline = Date().addingTimeInterval(1.5)
+        while Date() < deadline && !state.flashingPads.isEmpty {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertTrue(state.flashingPads.isEmpty,
+                      "struck pad stayed flashed: the app never drives flash expiry")
+    }
 }

@@ -2,6 +2,7 @@
 // through a throwing factory; on failure the window shows a plain text
 // error view instead of trapping at launch.
 
+import Foundation
 import SwiftUI
 import DrumPadCore
 
@@ -26,11 +27,23 @@ struct DrumPadApp: App {
 /// (an out-of-range sample rate, an invalid kit) as a value the error view
 /// can render. Audio is attached via `AppState.launch`: a started
 /// `AudioPlayback` when the engine can start, silent otherwise. On success it
-/// also starts the `MIDILink` so live controller traffic reaches the session.
+/// also starts the `MIDILink` so live controller traffic reaches the session,
+/// and a low-rate flash ticker so struck pads dim when their flash expiry
+/// passes — without the ticker nothing ever calls `tickFlashExpiry()` and
+/// pads stay lit until a controller disconnect.
 @MainActor
 final class AppStateLaunch: ObservableObject {
     let result: Result<AppState, Error>
     private var midiLink: MIDILink?
+    /// Drives flash expiry on the main run loop; kept so the schedule is
+    /// owned by the launch (the closure self-invalidates if the state goes
+    /// away, so a released launch does not leak a ticking timer).
+    private var flashTimer: Timer?
+
+    /// How often the flash ticker advances the session. A flash lasts
+    /// `GridSessionState.defaultFlashDurationSeconds` (0.2 s), so a 0.1 s
+    /// tick clears a struck pad within 0.1 s of its expiry.
+    private static let flashTickInterval: TimeInterval = 0.1
 
     init(sampleRate: Double = 48_000,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping) {
@@ -40,6 +53,14 @@ final class AppStateLaunch: ObservableObject {
             let link = MIDILink(appState: state)
             link.start()
             midiLink = link
+            flashTimer = Timer.scheduledTimer(withTimeInterval: Self.flashTickInterval,
+                                              repeats: true) { [weak state] timer in
+                guard let state else {
+                    timer.invalidate()
+                    return
+                }
+                Task { @MainActor in state.tickFlashExpiry() }
+            }
         } catch {
             result = .failure(error)
         }
