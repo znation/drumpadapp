@@ -160,6 +160,7 @@ final class PadMapper {
         return true
     }
 
+    /// Rejection reasons from `remap(note:toPad:)`.
     enum RemapError: Error, Equatable {
         /// The note lies outside the MIDI note range 0–127, so no hardware pad
         /// could ever send it and the binding could not be persisted.
@@ -168,6 +169,8 @@ final class PadMapper {
         case padOutOfRange(Int)
     }
 
+    /// Binds pads 0–15 to the sorted distinct observed notes, skipping notes
+    /// with a manual binding and pads already bound by a manual remap.
     private func completeAutoMap() {
         let sorted = observedNotes.sorted()
         for (pad, noteNumber) in sorted.enumerated() {

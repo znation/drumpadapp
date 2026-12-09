@@ -9,8 +9,11 @@ import Foundation
 /// rule, not the collector's. Velocity-0 events are releases and are ignored.
 final class NoteCollector {
     private let info: MIDIEndpointInfo
+    /// Distinct struck notes seen from this endpoint so far. Releases are
+    /// never recorded, so the set only ever grows.
     private(set) var notes: Set<Int> = []
 
+    /// Starts collecting for `endpoint`; no notes yet.
     init(endpoint: MIDIEndpointInfo) {
         self.info = endpoint
     }

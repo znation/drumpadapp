@@ -6,6 +6,7 @@
 struct SplitMix64 {
     private var state: UInt64
 
+    /// Seeds the generator; the same `seed` always yields the same stream.
     init(seed: UInt64) {
         state = seed
     }
