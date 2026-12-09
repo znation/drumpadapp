@@ -150,6 +150,37 @@ final class PadMapperTests: XCTestCase {
         XCTAssertThrowsError(try mapper.remap(note: 5, toPad: -1))
     }
 
+    func testRemapThrowsForNoteOutsideMIDIRange() {
+        let mapper = PadMapper()
+        XCTAssertThrowsError(try mapper.remap(note: 128, toPad: 0),
+                             "note 128 is one past the MIDI note range")
+        XCTAssertThrowsError(try mapper.remap(note: -1, toPad: 0),
+                             "note -1 is below the MIDI note range")
+        XCTAssertThrowsError(try mapper.remap(note: 1000, toPad: 3))
+    }
+
+    func testRemapAcceptsMIDIRangeEndpoints() throws {
+        let mapper = PadMapper()
+        // 0 and 127 are the inclusive endpoints of the MIDI note range.
+        try mapper.remap(note: 0, toPad: 0)
+        try mapper.remap(note: 127, toPad: 15)
+        XCTAssertEqual(mapper.note(PadEvent(note: 0, velocity: 127)), 0)
+        XCTAssertEqual(mapper.note(PadEvent(note: 127, velocity: 127)), 15)
+    }
+
+    func testRejectedRemapLeavesExistingBindingInPlace() {
+        let mapper = PadMapper()
+        observeNotes(mapper, through: 15)
+        // A valid binding, then a rejected note for the same pad.
+        XCTAssertNoThrow(try mapper.remap(note: 5, toPad: 2))
+        XCTAssertThrowsError(try mapper.remap(note: 200, toPad: 2))
+        // The rejection must not have displaced the valid binding.
+        XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 127)), 2,
+                       "a rejected remap must leave the existing binding in place")
+        // And pad 2 is still recorded as taken by note 5.
+        XCTAssertEqual(mapper.padForNote[5], 2)
+    }
+
     func testRemapDisplacesExistingNoteAfterAutoMap() throws {
         let mapper = PadMapper()
         observeNotes(mapper, through: 16)

@@ -73,12 +73,22 @@ final class PadMapper {
         return 0.3 + (1.0 - 0.3) * Double(v - 1) / Double(127 - 1)
     }
 
-    /// Manually binds one note to one pad. Throws when `pad` is out of
-    /// 0–15. If `pad` is already bound to a different note, that note is
-    /// displaced: it is unbound and left unmapped. The moved note's
-    /// previous pad, if any, is freed. Remapped bindings survive later
-    /// auto-map observations.
+    /// Manually binds one note to one pad. Throws when `note` is outside the
+    /// MIDI note range 0–127 (`RemapError.noteOutOfRange`) or `pad` is out of
+    /// 0–15 (`RemapError.padOutOfRange`). If `pad` is already bound to a
+    /// different note, that note is displaced: it is unbound and left unmapped.
+    /// The moved note's previous pad, if any, is freed. Remapped bindings
+    /// survive later auto-map observations.
+    ///
+    /// The note-range guard keeps manual bindings loadable: `RemapPersistence`
+    /// rejects any persisted binding whose note lies outside 0–127, so an
+    /// unvalidated note here would let a grown-up bind a note the hardware can
+    /// never send and then have the whole saved mapping discarded as garbage on
+    /// relaunch — the remap silently vanishing.
     func remap(note: Int, toPad pad: Int) throws {
+        guard (0...127).contains(note) else {
+            throw RemapError.noteOutOfRange(note)
+        }
         guard (0..<Self.padCount).contains(pad) else {
             throw RemapError.padOutOfRange(pad)
         }
@@ -97,6 +107,10 @@ final class PadMapper {
     }
 
     enum RemapError: Error, Equatable {
+        /// The note lies outside the MIDI note range 0–127, so no hardware pad
+        /// could ever send it and the binding could not be persisted.
+        case noteOutOfRange(Int)
+        /// The pad index lies outside 0–15.
         case padOutOfRange(Int)
     }
 
