@@ -45,7 +45,7 @@ final class AppStateLaunch: ObservableObject {
     /// tick clears a struck pad within 0.1 s of its expiry.
     private static let flashTickInterval: TimeInterval = 0.1
 
-    init(sampleRate: Double = 48_000,
+    init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping) {
         do {
             let state = try AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)

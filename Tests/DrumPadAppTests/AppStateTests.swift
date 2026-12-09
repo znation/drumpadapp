@@ -36,6 +36,17 @@ final class AppStateTests: XCTestCase {
         }
     }
 
+    /// The launch default sample rate is a single app-layer definition
+    /// (`AppState.defaultSampleRate`, referenced by `launch` and
+    /// `AppStateLaunch`'s default arguments) holding the documented 48 kHz
+    /// contract — not a literal repeated at each call site.
+    func testDefaultSampleRateSingleDefinition() throws {
+        XCTAssertEqual(AppState.defaultSampleRate, 48_000)
+        // The defaulted initializer constructs with the constant as its
+        // default sample rate.
+        _ = try AppState()
+    }
+
     /// The app target derives the grid's shape from `PadLayout`'s constants
     /// (the single definition), not fresh literals — pin that the definitions
     /// are visible to the app module and hold the 16-pad 4×4 contract.

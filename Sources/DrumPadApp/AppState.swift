@@ -14,6 +14,12 @@ import DrumPadCore
 /// the grid's flash timer to the injected clock's current time.
 @MainActor
 final class AppState: ObservableObject {
+    /// The launch-time default sample rate (Hz): 48 kHz, the rate the
+    /// session's voices render at when no other rate is given. Single
+    /// definition — `launch` and `AppStateLaunch`'s defaults reference it
+    /// instead of repeating the literal.
+    static let defaultSampleRate: Double = 48_000
+
     @Published private(set) var isMapped: Bool
     @Published private(set) var flashingPads: [Int]
     @Published private(set) var connectionStatus: ConnectionStatus
@@ -41,7 +47,7 @@ final class AppState: ObservableObject {
     ///   an out-of-range sample rate — e.g. 0, outside
     ///   `VoicePool.minSampleRate`…`maxSampleRate` — throws before anything
     ///   is constructed, never trapping).
-    init(sampleRate: Double = 48_000,
+    init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
          now: @escaping () -> Double = { Date().timeIntervalSince1970 },
          audio: PadAudio = SilentAudio()) throws {
@@ -60,7 +66,7 @@ final class AppState: ObservableObject {
     /// keeps its default `SilentAudio` — the app stays usable silently.
     ///
     /// - Throws: whatever `PadSession.init` throws.
-    static func launch(sampleRate: Double = 48_000,
+    static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
                        now: @escaping () -> Double = { Date().timeIntervalSince1970 }) throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now)
