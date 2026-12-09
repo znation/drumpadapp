@@ -1,3 +1,5 @@
+// NoteCollector.swift — Per-endpoint note accumulation for auto-map discovery.
+
 import Foundation
 
 /// Accumulates the distinct pad note numbers observed from one MIDI endpoint.

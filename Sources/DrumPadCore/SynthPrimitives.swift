@@ -1,3 +1,5 @@
+// SynthPrimitives.swift — Shared waveform and envelope primitives for kit renders.
+
 import Foundation
 
 // MARK: - Fade-out helper

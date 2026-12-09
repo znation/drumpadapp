@@ -1,3 +1,5 @@
+// SynthKitFun.swift — Render functions for the 8 fun/melodic kit sounds.
+
 import Foundation
 
 // MARK: - Fun/melodic render functions

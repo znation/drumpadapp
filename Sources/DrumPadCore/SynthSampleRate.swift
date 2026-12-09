@@ -1,3 +1,5 @@
+// SynthSampleRate.swift — Sample-rate validation for kit sound rendering.
+
 import Foundation
 
 // MARK: - SynthRenderError

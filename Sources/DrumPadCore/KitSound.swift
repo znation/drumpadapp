@@ -1,3 +1,5 @@
+// KitSound.swift — The 16-kit-sound catalog and render spec.
+
 // MARK: - SynthSpec
 
 /// Describes how to render a single sound.

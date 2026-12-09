@@ -1,3 +1,5 @@
+// SynthKitDrums.swift — Render functions for the 8 drum kit sounds.
+
 import Foundation
 
 // MARK: - Drum render functions

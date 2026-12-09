@@ -1,3 +1,5 @@
+// PadMapper.swift — Note-to-pad mapping with auto-map and manual remap.
+
 import Foundation
 
 /// A MIDI note event, decoupled from CoreMIDI so the mapping logic is pure

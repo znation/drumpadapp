@@ -1,3 +1,5 @@
+// SynthKit.swift — Procedural drum kit sound renderer.
+
 // MARK: - SynthKit
 
 /// Renders procedural drum kit sounds as mono Float buffers.

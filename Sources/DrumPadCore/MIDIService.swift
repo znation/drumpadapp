@@ -1,3 +1,5 @@
+// MIDIService.swift — MIDI endpoint discovery, registration, and port selection.
+
 import Foundation
 
 /// A value-type snapshot of one discovered MIDI endpoint. The CoreMIDI

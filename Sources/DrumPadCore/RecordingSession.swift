@@ -1,3 +1,5 @@
+// RecordingSession.swift — Pure-logic record-gesture state machine.
+
 import Foundation
 
 // MARK: - RecordState

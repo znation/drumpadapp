@@ -1,3 +1,5 @@
+// VoicePool.swift — 16-voice playback pool with kit sounds and session overrides.
+
 import Foundation
 
 // MARK: - PadVoice

@@ -1,3 +1,5 @@
+// SplitMix64.swift — Deterministic 64-bit PRNG for reproducible renders.
+
 // MARK: - Seeded PRNG (SplitMix64-style)
 
 /// A deterministic 64-bit PRNG for reproducible noise-based renders.
