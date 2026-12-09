@@ -54,10 +54,10 @@ final class RecordingSession {
     /// The time the candidate pad was pressed.
     private var candidateDownTime: Double?
 
-    /// The pad index currently recording (nil when idle or candidate pending).
-    private var recordingPad: Int?
-
     /// The time the current recording started (nil when not recording).
+    /// Set exactly when `state` is `.recording(pad:)`, cleared with it; the
+    /// recording pad itself lives in the state's associated value, so there
+    /// is no second copy of it to drift.
     private var recordingStartTime: Double?
 
     /// Handles a pad press.
@@ -80,7 +80,8 @@ final class RecordingSession {
             candidateDownTime = time
             return .pendingLongPress(pad: pad)
         case .recording:
-            // Any press during recording stops it manually.
+            // Any press during recording stops it manually. The pad comes
+            // from the state's associated value — no force-unwrap needed.
             return stopRecording(reason: .manual)
         }
     }
@@ -103,7 +104,8 @@ final class RecordingSession {
     func padUp() -> RecordAction? {
         switch state {
         case .recording:
-            // Releasing the recording pad ends the recording manually.
+            // Releasing the recording pad ends the recording manually; the
+            // pad comes from the state's associated value.
             return stopRecording(reason: .manual)
         case .idle:
             break
@@ -141,7 +143,6 @@ final class RecordingSession {
                 // Long-press threshold reached: start recording.
                 candidatePad = nil
                 candidateDownTime = nil
-                recordingPad = pad
                 recordingStartTime = now
                 state = .recording(pad: pad)
                 return .recordingStarted(pad: pad)
@@ -149,8 +150,10 @@ final class RecordingSession {
             return nil
 
         case .recording:
-            // Check if the auto-cap has been reached.
-            guard let pad = recordingPad, let startTime = recordingStartTime else {
+            // Check if the auto-cap has been reached. The start time is set
+            // whenever the state is `.recording`, so a nil here would mean
+            // drifted state; treat it as "nothing to cap" rather than trap.
+            guard let startTime = recordingStartTime else {
                 return nil
             }
             let elapsed = now - startTime
@@ -183,20 +186,22 @@ final class RecordingSession {
 
     // MARK: - Private
 
-    /// Ends the current recording: clears the recording pad and start time and
-    /// returns the state to `.idle`. Returns no action — `commit` uses this
-    /// when the stop action itself is not part of the outcome.
+    /// Ends the current recording: clears the recording start time and
+    /// returns the state to `.idle`. The recording pad itself lives in the
+    /// state's associated value, so there is no second copy of it to clear.
+    /// Returns no action — `commit` uses this when the stop action itself is
+    /// not part of the outcome.
     private func endRecording() {
-        recordingPad = nil
         recordingStartTime = nil
         state = .idle
     }
 
-    /// Ends the current recording and returns its `.stopped` action. The
-    /// caller must be in the `.recording` state, which guarantees
-    /// `recordingPad` is set.
-    private func stopRecording(reason: StopReason) -> RecordAction {
-        let stoppedPad = recordingPad!
+    /// Ends the current recording and returns its `.stopped` action. The pad
+    /// comes from the state's associated value — no force-unwrap needed. If
+    /// the state is not `.recording` (drifted state), returns nil rather than
+    /// trapping.
+    private func stopRecording(reason: StopReason) -> RecordAction? {
+        guard case .recording(let stoppedPad) = state else { return nil }
         endRecording()
         return .stopped(pad: stoppedPad, reason: reason)
     }
