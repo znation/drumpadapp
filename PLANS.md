@@ -18,7 +18,7 @@ the symbols it can cite; the AVAudioEngine wiring itself is app-layer. M0's real
 step still needs the user's device — if hardware access is unconfirmed, that is a QUESTIONS.md
 entry (director's lane), not a plan.
 
-### Validate PadSession init inputs and reject invalid ones (planned 2026-12-09 by the plan role)
+### Validate PadSession init inputs and reject invalid ones (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** `swift test` builds every session at sample rate 48000; nothing in
 `Sources/DrumPadCore/PadSession.swift` rejects bad init inputs (the file's only

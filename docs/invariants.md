@@ -60,6 +60,17 @@ commit when a merge changes a guarantee.
 
 ## PadSession (event-routing core)
 
+- `PadSession(sampleRate:kitAssignment:now:savedBindings:)` validates its inputs before
+  constructing anything: a kit mapping with a key outside 0–15 throws
+  `KitAssignmentError.padOutOfRange`, fewer than 16 entries throws
+  `KitAssignmentError.incomplete(count:)`, and a sample rate that is not finite or
+  outside `VoicePool.minSampleRate`…`maxSampleRate` throws
+  `VoicePoolError.sampleRateOutOfRange`. A failed init never leaves a constructed
+  session behind. A valid rate plus a complete 0–15 mapping behaves exactly as before.
+  Pinned by: `testInvalidSampleRateThrows`, `testZeroSampleRateThrowsPoolSampleRateError`,
+  `testSampleRateAbovePoolMaximumThrows`, `testKitMappingWithPadIndex16ThrowsPadOutOfRange`,
+  `testKitMappingWithFifteenEntriesThrowsIncomplete` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 - The session only triggers a pad after the mapper is fully mapped (all 16 distinct notes seen).
   The event that completes mapping returns `nil`; only subsequent events route.
   Pinned by: `testZeroConfigFlow` (Tests/DrumPadCoreTests/PadSessionTests.swift).

@@ -254,6 +254,68 @@ final class PadSessionTests: XCTestCase {
         }
     }
 
+    func testZeroSampleRateThrowsPoolSampleRateError() {
+        XCTAssertThrowsError(
+            try PadSession(
+                sampleRate: 0,
+                kitAssignment: KitAssignment.defaultKit.mapping,
+                now: { 0 }
+            )
+        ) { error in
+            guard case let VoicePoolError.sampleRateOutOfRange(rate) = error else {
+                XCTFail("Expected sampleRateOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(rate, 0)
+        }
+    }
+
+    func testSampleRateAbovePoolMaximumThrows() {
+        XCTAssertThrowsError(
+            try PadSession(
+                sampleRate: VoicePool.maxSampleRate + 1,
+                kitAssignment: KitAssignment.defaultKit.mapping,
+                now: { 0 }
+            )
+        ) { error in
+            guard case let VoicePoolError.sampleRateOutOfRange(rate) = error else {
+                XCTFail("Expected sampleRateOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(rate, VoicePool.maxSampleRate + 1)
+        }
+    }
+
+    func testKitMappingWithPadIndex16ThrowsPadOutOfRange() {
+        var mapping = KitAssignment.defaultKit.mapping
+        mapping[16] = .kick
+        XCTAssertThrowsError(
+            try PadSession(sampleRate: 48000, kitAssignment: mapping, now: { 0 })
+        ) { error in
+            guard case let KitAssignmentError.padOutOfRange(pad) = error else {
+                XCTFail("Expected padOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(pad, 16)
+        }
+    }
+
+    func testKitMappingWithFifteenEntriesThrowsIncomplete() {
+        // Drop one pad from the default mapping: 15 entries, no bad keys.
+        var mapping = KitAssignment.defaultKit.mapping
+        mapping[3] = nil
+        XCTAssertEqual(mapping.count, 15)
+        XCTAssertThrowsError(
+            try PadSession(sampleRate: 48000, kitAssignment: mapping, now: { 0 })
+        ) { error in
+            guard case let KitAssignmentError.incomplete(count: count) = error else {
+                XCTFail("Expected incomplete, got \(error)")
+                return
+            }
+            XCTAssertEqual(count, 15)
+        }
+    }
+
     // MARK: - Outcome reflects session override
 
     func testOutcomeVoiceIsOverrideTrueAfterSetOverride() throws {

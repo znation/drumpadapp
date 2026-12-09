@@ -54,7 +54,15 @@ final class PadSession {
     }
 
     /// Creates a PadSession with the given sample rate, kit assignment, and
-    /// clock closure. Propagates VoicePool init errors (e.g. bad sample rate).
+    /// clock closure.
+    ///
+    /// - Throws: `KitAssignmentError.padOutOfRange` when a mapping key is
+    ///   outside 0–15, or `.incomplete(count:)` when the mapping has fewer
+    ///   than 16 entries; `VoicePoolError.sampleRateOutOfRange` when the
+    ///   sample rate is not finite or outside the pool's accepted range
+    ///   (`VoicePool.minSampleRate`…`maxSampleRate`). Nothing is constructed
+    ///   on failure: the mapping is validated before the pool is built, so a
+    ///   bad input never leaves a half-built session behind.
     ///
     /// When `savedBindings` is non-nil the mapper restores from those bytes
     /// (via `PadMapper.restore(from:)`), so a relaunch with persisted remap
@@ -62,6 +70,10 @@ final class PadSession {
     /// is silently skipped (the mapper stays on its default auto-map).
     init(sampleRate: Double, kitAssignment: [Int: KitSound], now: @escaping () -> Double,
          savedBindings: Data? = nil) throws {
+        // Validate the kit mapping first (out-of-range keys and missing pads)
+        // so the session never exists with a partial or invalid kit; the
+        // pool's own range guard is the second line of defense.
+        _ = try KitAssignment(validating: kitAssignment)
         self.pool = try VoicePool(sampleRate: sampleRate, kitAssignment: kitAssignment)
         self.mapper = PadMapper()
         if let savedBindings {
