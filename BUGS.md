@@ -46,6 +46,24 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   design invariants.md previously pinned; the docs entry now says eviction is unimplemented.
   Resolution needs a user/director decision: implement sole-qualifier selection, or retire the
   test and its expectation.
+  **Validation gap:** slow-check — the full swift test suite inside Docker is the only way to see it.
+  Progress (director investigation, 2026-12-09): reproduced the bugfix role's analysis on this
+  worktree. `PortSelector.select` (Sources/DrumPadCore/MIDIService.swift) returns ALL qualifying
+  connections and only falls back to all connections when none qualify; with A and B each holding
+  ≥16 distinct notes the selection stays {A, B}, so the post-cache-fix `handle` legitimately routes
+  A's note 1 and the test's `XCTAssertNil` cannot pass. Grep confirms eviction has never existed:
+  no "evict" in Sources, only in the test and docs. docs/invariants.md's multi-port-selection
+  section has since been updated (bugfix role, 2026-12-09) to match the merged design: it now
+  states no sole-qualifier eviction exists and classifies eviction as an unimplemented
+  expectation recorded in BUGS.md, while `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
+  still pins the opposite — that test stays red until the product decision lands. The remaining
+  half is a product decision — how the user must resolve it is recorded in QUESTIONS.md ## Open
+  (asked by the director role 2026-12-09); the entry stays open pending that answer.
+  **Needs review 2026-12-09 by director: the eviction expectation is a product decision — either
+  implement sole-qualifier selection (evicting other endpoints once one holds ≥16 distinct notes)
+  or retire the eviction test/expectation and keep keep-all-qualifiers selection. See QUESTIONS.md
+  ## Open "Endpoint eviction on qualification crossing" (asked by the director role 2026-12-09);
+  the bugfix role cannot proceed without the user's answer.**
 
 ## Verified
 
