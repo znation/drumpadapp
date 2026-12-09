@@ -24,8 +24,9 @@ final class AppStateTests: XCTestCase {
 
     private func makeState(clock: Clock,
                            audio: PadAudio = SilentAudio(),
-                           sampleRate: Double = 48_000) throws -> AppState {
-        try AppState(sampleRate: sampleRate, now: { clock.time }, audio: audio)
+                           sampleRate: Double = 48_000,
+                           haptics: PadHaptics = SilentHaptics()) throws -> AppState {
+        try AppState(sampleRate: sampleRate, now: { clock.time }, audio: audio, haptics: haptics)
     }
 
     /// Feeds notes 1…16 (velocity 100) to complete discovery.
@@ -181,6 +182,61 @@ final class AppStateTests: XCTestCase {
         let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5, 0.25]])
         playback.play(pad: 0, gain: 0.8)
         playback.play(pad: 7, gain: 1.0)
+    }
+
+    // MARK: - Haptics seam
+
+    /// Counts every `trigger()` call so tests can pin the haptic path.
+    private final class HapticsSpy: PadHaptics {
+        private(set) var triggerCount = 0
+        func trigger() { triggerCount += 1 }
+    }
+
+    func testMappedStrikeThroughFeedFiresHapticsOnce() throws {
+        let haptics = HapticsSpy()
+        let state = try makeState(clock: Clock(), haptics: haptics)
+        discover(with: state)
+        XCTAssertEqual(haptics.triggerCount, 0, "discovery feeds must not fire haptics")
+
+        XCTAssertNotNil(state.feed(note: 5, velocity: 100))
+        XCTAssertEqual(haptics.triggerCount, 1)
+    }
+
+    func testUnmappedNoteAndNoteOffFireNoHaptics() throws {
+        let haptics = HapticsSpy()
+        let state = try makeState(clock: Clock(), haptics: haptics)
+        discover(with: state)
+
+        XCTAssertNil(state.feed(note: 50, velocity: 100))
+        XCTAssertNil(state.feed(note: 5, velocity: 0))
+        XCTAssertEqual(haptics.triggerCount, 0)
+    }
+
+    func testMidiDataFiresHapticsOnlyForMappedStrikes() throws {
+        let haptics = HapticsSpy()
+        let state = try makeState(clock: Clock(), haptics: haptics)
+        // Discovery byte stream: 16 distinct note-ons complete discovery,
+        // none of them plays audio or fires haptics.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes(Array(1...16)))
+        XCTAssertTrue(state.isMapped)
+        XCTAssertEqual(haptics.triggerCount, 0)
+
+        // One mapped note-on fires exactly one trigger.
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: noteOnBytes([1]))
+        XCTAssertEqual(haptics.triggerCount, 1)
+    }
+
+    func testDefaultHapticsKeepsExistingBehaviorUnchanged() throws {
+        // Constructing without the haptics parameter must behave exactly as
+        // before the seam existed: mapped strikes still play and flash.
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        discover(with: state)
+        XCTAssertNotNil(state.feed(note: 5, velocity: 127))
+        XCTAssertEqual(audio.calls.count, 1)
+        XCTAssertTrue(state.flashingPads.contains(4))
     }
 
     // MARK: - Live MIDI input seams (plan part 2/5)

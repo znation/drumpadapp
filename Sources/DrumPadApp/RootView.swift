@@ -103,6 +103,13 @@ struct RootView: View {
                         // run 1…16 row-major, matching the hardware grid.
                         .overlay(Text("\(index + 1)")
                             .font(.headline))
+                        // Press response: a flashing pad swells briefly
+                        // (scale + brightness) so a strike reads as a hit;
+                        // non-flashing pads stay static. Fill colors and the
+                        // flash-list semantics are unchanged.
+                        .scaleEffect(appState.flashingPads.contains(index) ? 1.05 : 1.0)
+                        .brightness(appState.flashingPads.contains(index) ? 0.12 : 0.0)
+                        .animation(.easeOut(duration: 0.12), value: appState.flashingPads)
                 }
             }
             .padding(.horizontal)

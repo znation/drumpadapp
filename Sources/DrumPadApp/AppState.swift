@@ -63,6 +63,11 @@ final class AppState: ObservableObject {
     /// mode bind saves to it. `NoRemapStore` is the default so tests and
     /// previews persist nothing; `launch` swaps in `UserDefaultsRemapStore`.
     private let remapStore: RemapStore
+    /// The haptics seam every non-nil strike outcome fires beside its audio
+    /// playback. Injected so tests can count triggers and haptics-less hosts
+    /// stay silent; `launch` swaps in whatever `launchDefaultHaptics()`
+    /// supports (or `SilentHaptics` when CoreHaptics is unavailable).
+    private let haptics: PadHaptics
     /// Whether the mic actually started for the armed gesture: distinguishes
     /// "capture is running" from "gesture armed but capture failed", so a
     /// failed start can never commit a buffer from a capture that never ran.
@@ -89,7 +94,8 @@ final class AppState: ObservableObject {
          audio: PadAudio = SilentAudio(),
          mic: MicCapture = UnavailableMicCapture(),
          permission: MicPermissionProvider = GrantedMicPermissionProvider(),
-         remapStore: RemapStore = NoRemapStore()) throws {
+         remapStore: RemapStore = NoRemapStore(),
+         haptics: PadHaptics = SilentHaptics()) throws {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
                                       savedBindings: savedBindings)
@@ -98,6 +104,7 @@ final class AppState: ObservableObject {
         self.mic = mic
         self.permission = permission
         self.remapStore = remapStore
+        self.haptics = haptics
         learningPad = nil
         isMapped = session.isMapped
         flashingPads = session.flashingPads
@@ -118,7 +125,8 @@ final class AppState: ObservableObject {
                        now: @escaping () -> Double = AppState.defaultClock) throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
                                  permission: SystemMicPermissionProvider(),
-                                 remapStore: UserDefaultsRemapStore())
+                                 remapStore: UserDefaultsRemapStore(),
+                                 haptics: launchDefaultHaptics())
         do {
             var buffers = [Int: [Float]]()
             for pad in PadLayout.padRange {
@@ -149,6 +157,7 @@ final class AppState: ObservableObject {
         let outcome = routeStrike(PadEvent(note: note, velocity: velocity), from: endpoint)
         if let outcome {
             audio.play(pad: outcome.pad, gain: outcome.gain)
+            haptics.trigger()
         }
         sync()
         return outcome
@@ -289,6 +298,7 @@ final class AppState: ObservableObject {
         for event in parser.append(bytes) {
             if let outcome = routeStrike(event, from: endpoint) {
                 audio.play(pad: outcome.pad, gain: outcome.gain)
+                haptics.trigger()
             }
         }
         sync()

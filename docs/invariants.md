@@ -393,6 +393,20 @@ commit when a merge changes a guarantee.
   `testMidiDataPlaysMappedStrikesThroughAudio`,
   `testInterleavedEndpointsKeepSeparateParserState`, and
   `testEndpointDisappearanceDropsItsParserState` (AppStateTests.swift).
+- Haptics seam: a mapped strike fires the injected `PadHaptics.trigger()`
+  exactly when audio plays, on both `feed` and `midiData`; discovery feeds,
+  unmapped notes, and note-offs never fire it. `init`'s `haptics:` parameter
+  defaults to `SilentHaptics` (existing constructions behave as before), and
+  `launch` installs `launchDefaultHaptics()`, which degrades to
+  `SilentHaptics` where CoreHaptics cannot be imported or the hardware
+  reports no support — every CoreHaptics reference lives inside
+  `#if canImport(CoreHaptics)` in `PadHaptics.swift`, the repo's only file
+  importing it. `RootView` renders flashing pads with a brief scale-up and
+  brightness lift. Pinned by
+  `testMappedStrikeThroughFeedFiresHapticsOnce`,
+  `testUnmappedNoteAndNoteOffFireNoHaptics`,
+  `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
+  `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
 - `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
   (now `public private(set)`), refreshed by `init` and every `sync()`;
   `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`
