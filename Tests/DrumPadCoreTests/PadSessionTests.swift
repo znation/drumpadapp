@@ -362,4 +362,101 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(recorded?.pad, 3)
         XCTAssertFalse(recorded!.voiceIsOverride)
     }
+
+    // MARK: - Endpoint lifecycle
+
+    func testConnectionStatusFlipsOnEndpointLifecycle() throws {
+        let (session, _) = try makeSession()
+
+        // A fresh session reports disconnected.
+        XCTAssertEqual(session.connectionStatus, .disconnected)
+
+        // The first endpoint flips the status to connected.
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        XCTAssertEqual(session.connectionStatus, .connected)
+
+        // A second endpoint does not change the status.
+        XCTAssertFalse(session.endpointAppeared(endpointB))
+        XCTAssertEqual(session.connectionStatus, .connected)
+
+        // Removing one of two endpoints leaves it connected.
+        XCTAssertFalse(session.endpointDisappeared(id: endpoint.id))
+        XCTAssertEqual(session.connectionStatus, .connected)
+
+        // Removing the last endpoint flips back to disconnected.
+        XCTAssertTrue(session.endpointDisappeared(id: endpointB.id))
+        XCTAssertEqual(session.connectionStatus, .disconnected)
+    }
+
+    func testUnknownEndpointDisappearanceIsNoOp() throws {
+        let (session, _) = try makeSession()
+
+        // An unknown id changes nothing and leaves the status disconnected.
+        XCTAssertFalse(session.endpointDisappeared(id: "never-seen"))
+        XCTAssertEqual(session.connectionStatus, .disconnected)
+
+        // After a real registration, an unknown-id removal is still a no-op.
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        XCTAssertFalse(session.endpointDisappeared(id: "never-seen"))
+        XCTAssertEqual(session.connectionStatus, .connected)
+
+        // A following strike still routes normally (discovery unaffected).
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+        let outcome = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 0)
+    }
+
+    func testDiscoveryHistorySurvivesTransientDisconnect() throws {
+        // Never-disconnected session: notes 1–16 from `endpoint`, then struck.
+        let (steady, _) = try makeMappedSession()
+        let steadyOutcome = steady.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(steadyOutcome)
+
+        // Transient-disconnect session: same discovery, then the endpoint
+        // disappears and re-appears before the strike.
+        let (reconnect, _) = try makeMappedSession()
+        XCTAssertTrue(reconnect.endpointAppeared(endpoint))
+        XCTAssertTrue(reconnect.endpointDisappeared(id: endpoint.id))
+        XCTAssertEqual(reconnect.connectionStatus, .disconnected)
+        XCTAssertTrue(reconnect.endpointAppeared(endpoint))
+        XCTAssertEqual(reconnect.connectionStatus, .connected)
+
+        // The discovery history survived: the strike still returns an
+        // outcome identical to the never-disconnected session's.
+        let outcome = reconnect.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, steadyOutcome?.pad)
+        XCTAssertEqual(outcome?.gain, steadyOutcome?.gain)
+        XCTAssertEqual(outcome?.note, steadyOutcome?.note)
+        XCTAssertEqual(outcome?.voiceIsOverride, steadyOutcome?.voiceIsOverride)
+    }
+
+    // MARK: - Record gesture release
+
+    func testReleaseCancelsPendingCandidateAndStopsRecording() throws {
+        let (session, _) = try makeMappedSession()
+
+        // With no gesture in flight, a release is a no-op.
+        XCTAssertNil(session.release())
+
+        // A release during a pending long-press cancels the candidate.
+        XCTAssertEqual(session.record(pad: 3, at: 0), .pendingLongPress(pad: 3))
+        XCTAssertEqual(session.release(), .cancelled)
+        XCTAssertFalse(session.isRecording)
+
+        // The candidate is gone: a later tick past the threshold does not arm.
+        XCTAssertNil(session.recordTick(now: 0.7))
+        XCTAssertFalse(session.isRecording)
+
+        // Arm a recording on pad 3; a release stops it manually.
+        _ = session.record(pad: 3, at: 1.0)
+        XCTAssertEqual(session.recordTick(now: 1.7), .recordingStarted(pad: 3))
+        XCTAssertTrue(session.isRecording)
+        XCTAssertEqual(session.release(), .stopped(pad: 3, reason: .manual))
+        XCTAssertFalse(session.isRecording)
+    }
 }

@@ -23,6 +23,8 @@ struct PadSessionOutcome {
 /// closure so tests can control time.
 final class PadSession {
     private let store = EndpointNoteStore()
+    private let tracker = ConnectionTracker()
+    private let registry = EndpointRegistry()
     private let mapper: PadMapper
     private let pool: VoicePool
     private let grid = GridSessionState()
@@ -139,6 +141,48 @@ final class PadSession {
 
     /// Whether the given pad is currently flashing. Exposed for testing.
     func isFlashing(pad index: Int) -> Bool { grid.isFlashing(pad: index) }
+
+    // MARK: - Endpoint lifecycle
+
+    /// Registers a discovered endpoint with the connection tracker and the
+    /// endpoint registry. Returns whether the connection status changed as a
+    /// result (only the first endpoint flips disconnected → connected).
+    @discardableResult
+    func endpointAppeared(_ info: MIDIEndpointInfo) -> Bool {
+        let changed = tracker.endpointAppeared(info)
+        registry.endpointAppeared(info)
+        return changed
+    }
+
+    /// Removes a disappeared endpoint from the connection tracker and the
+    /// endpoint registry. Returns whether the connection status changed as a
+    /// result (only the last endpoint flips connected → disconnected).
+    ///
+    /// The internal note store keeps its discovery history — `NoteCollector`
+    /// has no removal path — so a transient disconnect does not lose the
+    /// mapping, and `flashingPads` is untouched (flash expiry is time-driven,
+    /// not endpoint-driven).
+    @discardableResult
+    func endpointDisappeared(id: String) -> Bool {
+        let changed = tracker.endpointDisappeared(id: id)
+        registry.endpointDisappeared(id: id)
+        return changed
+    }
+
+    /// The connection status for the status dot: `connected` while at least
+    /// one endpoint is registered, `disconnected` when none are.
+    var connectionStatus: ConnectionStatus { tracker.status }
+
+    // MARK: - Record gesture release
+
+    /// Ends the in-flight record gesture held on a pad, delegating to the
+    /// owned `RecordingSession.padUp()` (which tracks the candidate pad
+    /// internally, so no pad argument is needed). Returns `.cancelled` for a
+    /// pending long-press candidate, `.stopped(pad:, reason: .manual)` for an
+    /// ongoing recording, or nil when there was no gesture.
+    func release() -> RecordAction? {
+        recording.padUp()
+    }
 
     // MARK: - Private
 

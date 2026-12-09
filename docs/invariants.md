@@ -87,6 +87,32 @@ commit when a merge changes a guarantee.
   Pinned by: `testCommitForDifferentPadEndsGestureAndOverridesNamedPad`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+## PadSession endpoint lifecycle
+
+- A fresh session reports `connectionStatus == .disconnected`; the first
+  `endpointAppeared` returns `true` (status flipped to `.connected`), a second
+  endpoint returns `false`, and `endpointDisappeared(id:)` returns `false` while
+  one endpoint remains and `true` for the last removal (status `.disconnected` again).
+  Pinned by: `testConnectionStatusFlipsOnEndpointLifecycle`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- `endpointDisappeared(id:)` with an unknown id returns `false`, changes nothing,
+  and a following strike still routes normally. Pinned by:
+  `testUnknownEndpointDisappearanceIsNoOp` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- Discovery history survives a transient disconnect: after an endpoint
+  disappears and re-appears, strikes of previously discovered notes still return
+  outcomes whose pad/gain/note/`voiceIsOverride` match the same strike on a
+  session that never disconnected. Pinned by:
+  `testDiscoveryHistorySurvivesTransientDisconnect`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- `release()` ends the in-flight record gesture: `.cancelled` for a pending
+  long-press candidate (a later tick must not arm it), `.stopped(pad:, reason:
+  .manual)` mid-recording, and nil with no gesture; `isRecording` is false
+  afterwards. Pinned by: `testReleaseCancelsPendingCandidateAndStopsRecording`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## PadMapper (note → pad mapping)
 
 - A manual binding only ever holds a MIDI note (0–127) and a pad index 0–15. `remap(note:toPad:)`
