@@ -7,15 +7,39 @@ final class PadSessionTests: XCTestCase {
     private let endpoint = MIDIEndpointInfo(id: "A", name: "PadController", isSource: true)
     private let endpointB = MIDIEndpointInfo(id: "B", name: "SecondCtrl", isSource: true)
 
-    // MARK: - Zero-config flow
+    // MARK: - Shared session fixtures
 
-    func testZeroConfigFlow() throws {
-        var currentTime: Double = 0
+    /// Caller-controlled clock: the session reads `time` through the closure.
+    private final class Clock {
+        var time: Double = 0
+    }
+
+    /// Builds a session with a caller-controlled clock; unmapped, nothing fed yet.
+    private func makeSession() throws -> (PadSession, Clock) {
+        let clock = Clock()
         let session = try PadSession(
             sampleRate: 48000,
             kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { currentTime }
+            now: { clock.time }
         )
+        return (session, clock)
+    }
+
+    /// Builds a session with notes 1–16 auto-mapped ascending to pads 0–15
+    /// (all from `endpoint`), with a caller-controlled clock.
+    private func makeMappedSession() throws -> (PadSession, Clock) {
+        let (session, clock) = try makeSession()
+        for note in 1...16 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+        return (session, clock)
+    }
+
+    // MARK: - Zero-config flow
+
+    func testZeroConfigFlow() throws {
+        let (session, clock) = try makeSession()
 
         // Feed 16 distinct notes (1–16), interleaved (note 16 first).
         let notes = Array(1...16).shuffled()
@@ -29,7 +53,7 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(session.isMapped)
 
         // Now strike note 5 at velocity 100 — should trigger pad 4 (fifth ascending: notes 1-16 → pads 0-15).
-        currentTime = 1.0
+        clock.time = 1.0
         let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
         XCTAssertNotNil(outcome)
         XCTAssertEqual(outcome?.pad, 4) // note 5 is 5th ascending → pad index 4
@@ -45,43 +69,22 @@ final class PadSessionTests: XCTestCase {
     // MARK: - Releases and unmapped notes
 
     func testReleaseReturnsNil() throws {
-        var currentTime: Double = 0
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { currentTime }
-        )
-
-        // Map all 16 notes.
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(session.isMapped)
+        let (session, clock) = try makeMappedSession()
 
         // Flash pad 4 first.
-        currentTime = 1.0
+        clock.time = 1.0
         _ = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
         XCTAssertTrue(session.isFlashing(pad: 4))
 
         // Release (velocity 0) returns nil, doesn't change flash state.
-        currentTime = 1.05
+        clock.time = 1.05
         let releaseOutcome = session.handle(PadEvent(note: 5, velocity: 0), from: endpoint)
         XCTAssertNil(releaseOutcome)
         XCTAssertTrue(session.isFlashing(pad: 4)) // still flashing
     }
 
     func testUnmappedNoteReturnsNil() throws {
-        var currentTime: Double = 0
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { currentTime }
-        )
-
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(session.isMapped)
+        let (session, _) = try makeMappedSession()
 
         // Note 99 is not in the mapped set.
         let outcome = session.handle(PadEvent(note: 99, velocity: 100), from: endpoint)
@@ -91,43 +94,27 @@ final class PadSessionTests: XCTestCase {
     // MARK: - Multi-port
 
     func testMultiPortOnlySelectedTrigger() throws {
-        var currentTime: Double = 0
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { currentTime }
-        )
+        let (session, clock) = try makeMappedSession()
 
-        // 16 distinct notes from endpoint A.
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
         // 3 notes from endpoint B (doesn't qualify, so A is selected).
         session.handle(PadEvent(note: 50, velocity: 100), from: endpointB)
         session.handle(PadEvent(note: 51, velocity: 100), from: endpointB)
         session.handle(PadEvent(note: 52, velocity: 100), from: endpointB)
 
-        XCTAssertTrue(session.isMapped)
-
         // Events from B should NOT trigger (B is not selected).
-        currentTime = 1.0
+        clock.time = 1.0
         let outcomeB = session.handle(PadEvent(note: 50, velocity: 100), from: endpointB)
         XCTAssertNil(outcomeB)
 
         // Events from A should still trigger normally.
-        currentTime = 1.0
+        clock.time = 1.0
         let outcomeA = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
         XCTAssertNotNil(outcomeA)
         XCTAssertEqual(outcomeA?.pad, 4)
     }
 
     func testMergedFallbackMultiPort() throws {
-        var currentTime: Double = 0
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { currentTime }
-        )
+        let (session, clock) = try makeSession()
 
         // 5 notes from A, 7 from B — neither qualifies (need 16), so merged fallback.
         for note in 1...5 {
@@ -148,7 +135,7 @@ final class PadSessionTests: XCTestCase {
 
         // All notes from both endpoints should now route (merged fallback since
         // no single endpoint has 16). Note 1 is first ascending → pad 0.
-        currentTime = 1.0
+        clock.time = 1.0
         let outcomeA = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
         XCTAssertNotNil(outcomeA)
         XCTAssertEqual(outcomeA?.pad, 0)
@@ -164,19 +151,10 @@ final class PadSessionTests: XCTestCase {
     // MARK: - Flash expiry
 
     func testFlashExpiry() throws {
-        var currentTime: Double = 0
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { currentTime }
-        )
+        let (session, clock) = try makeMappedSession()
 
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-
-        // Flash at time 1.0.
-        currentTime = 1.0
+        // Flash at time 1.0 (handle reads the session clock via `now`).
+        clock.time = 1.0
         _ = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
         XCTAssertTrue(session.isFlashing(pad: 4))
 
@@ -223,7 +201,7 @@ final class PadSessionTests: XCTestCase {
         XCTAssertFalse(pool.hasOverride(pad: -1))
         XCTAssertFalse(pool.hasOverride(pad: 16))
 
-        // After trigger, override stays.
+        // After trigger, override stays (notes 1–16 auto-mapped ascending).
         let mapper = PadMapper()
         for note in 1...16 { mapper.observe(PadEvent(note: note, velocity: 100)) }
         _ = pool.trigger(PadEvent(note: 3, velocity: 100), using: mapper)
@@ -235,27 +213,6 @@ final class PadSessionTests: XCTestCase {
     }
 
     // MARK: - Record-gesture integration
-
-    /// Caller-controlled clock: the session reads `time` through the closure.
-    private final class Clock {
-        var time: Double = 0
-    }
-
-    /// Builds a mapped session with a caller-controlled clock. Notes 1–16
-    /// auto-map ascending to pads 0–15.
-    private func makeMappedSession() throws -> (PadSession, Clock) {
-        let clock = Clock()
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { clock.time }
-        )
-        for note in 1...16 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        XCTAssertTrue(session.isMapped)
-        return (session, clock)
-    }
 
     func testRecordGestureArmsAndSuppressesRecordingPadStrikes() throws {
         let (session, clock) = try makeMappedSession()
