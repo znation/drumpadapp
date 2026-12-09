@@ -32,6 +32,10 @@ final class PadErrorDescriptionTests: XCTestCase {
             "The supplied buffer contained no samples."
         )
         XCTAssertEqual(
+            VoicePoolError.nonFiniteSample(index: 2).errorDescription,
+            "Sample 2 of the supplied buffer is not finite (NaN or infinity)."
+        )
+        XCTAssertEqual(
             VoicePoolError.bufferTooLong(samples: 5000, cap: 4800).errorDescription,
             "Buffer of 5000 samples exceeds the 4800-sample cap for this pool's sample rate."
         )

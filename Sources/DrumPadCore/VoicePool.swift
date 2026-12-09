@@ -26,6 +26,14 @@ enum VoicePoolError: Error, Equatable {
     case padOutOfRange(Int)
     /// The supplied buffer contained no samples.
     case emptyBuffer
+    /// The supplied buffer contained a sample that is not finite (NaN or an
+    /// infinity) at the given index. Such a buffer — e.g. corrupt mic capture
+    /// data — must be rejected: peak-normalization cannot clean it (Swift's
+    /// `max` ignores NaN, so an all-NaN buffer reads as "peak 0" and would be
+    /// stored as-is, and finite samples scaled by a NaN-aware peak would still
+    /// leave NaN samples behind), leaving the pad playing garbage while
+    /// reporting `voiceIsOverride == true`.
+    case nonFiniteSample(index: Int)
     /// The supplied buffer is longer than the maximum allowed at the pool's
     /// sample rate (`samples` actual, `cap` allowed).
     case bufferTooLong(samples: Int, cap: Int)
@@ -117,7 +125,15 @@ final class VoicePool {
 
     /// Replaces the pad's sound for the session. The buffer is peak-normalized
     /// to 1.0. Throws `VoicePoolError` for an out-of-range pad, an empty buffer,
-    /// or a buffer longer than 8 seconds at the pool's sample rate.
+    /// a buffer longer than 8 seconds at the pool's sample rate, or any
+    /// non-finite sample (`.nonFiniteSample(index:)` naming the first one).
+    ///
+    /// The non-finite guard is what keeps a corrupt recording (e.g. mic capture
+    /// returning NaN) from being normalized into garbage: Swift's `max` ignores
+    /// NaN, so an all-NaN buffer reads as "peak 0" and would be stored as-is,
+    /// and a mixed buffer's NaN samples would survive scaling by any finite
+    /// peak — the pad would play noise while reporting `voiceIsOverride ==
+    /// true`. A rejected buffer leaves the pad's previous voice untouched.
     ///
     /// The override is memory-only: a fresh `VoicePool` never sees it.
     func setOverride(_ buffer: [Float], forPad index: Int) throws {
@@ -129,6 +145,14 @@ final class VoicePool {
         }
         guard buffer.count <= bufferCap else {
             throw VoicePoolError.bufferTooLong(samples: buffer.count, cap: bufferCap)
+        }
+        // Reject non-finite samples before any normalization math: NaN and
+        // ±inf cannot be scaled into a playable signal, and peak-normalization
+        // would silently pass them through (see the doc comment).
+        for (sampleIndex, sample) in buffer.enumerated() {
+            guard sample.isFinite else {
+                throw VoicePoolError.nonFiniteSample(index: sampleIndex)
+            }
         }
 
         // Peak-normalize: find the maximum absolute sample, then scale.

@@ -55,6 +55,19 @@ commit when a merge changes a guarantee.
   by `testBufferCapTruncatesFractionalEightSecondProduct`
   (Tests/DrumPadCoreTests/VoicePoolTests.swift).
 
+- `setOverride` rejects any buffer holding a non-finite sample (NaN or ±inf)
+  with `.nonFiniteSample(index:)` naming the first offending index, leaving the
+  pad's previous voice untouched — peak-normalization cannot clean such a
+  buffer (Swift's `max` ignores NaN, so an all-NaN buffer reads as "peak 0" and
+  would be stored as-is), and a corrupt recording must not become a silently
+  noisy pad. Finite extremes (`Float.greatestFiniteMagnitude`) are accepted and
+  normalized. Pinned by `testSetOverrideThrowsForAllNaNBuffer`,
+  `testSetOverrideThrowsForNaNAmongFiniteSamples`,
+  `testSetOverrideThrowsForInfiniteSamples`,
+  `testSetOverrideAcceptsFiniteBufferWithExtremes`
+  (Tests/DrumPadCoreTests/VoicePoolTests.swift) and by
+  `testVoicePoolErrorDescriptions` (Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift).
+
 ## GridSessionState (flash state)
 
 - A flash records an expiry (`time + GridSessionState.defaultFlashDurationSeconds`, default 0.2 s)

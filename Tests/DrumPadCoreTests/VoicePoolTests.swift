@@ -132,6 +132,67 @@ final class VoicePoolTests: XCTestCase {
         }
     }
 
+    // MARK: - Non-finite sample rejection
+
+    // A corrupt recording (e.g. mic capture returning NaN samples) must be
+    // rejected, not peak-normalized into garbage: Swift's `max` ignores NaN,
+    // so an all-NaN buffer reads as "peak 0" and would be stored as-is, and a
+    // mixed buffer's NaN samples would survive scaling — the pad would play
+    // noise while reporting `voiceIsOverride == true`.
+
+    func testSetOverrideThrowsForAllNaNBuffer() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        let nanBuffer: [Float] = [.nan, .nan, .nan]
+        XCTAssertThrowsError(try pool.setOverride(nanBuffer, forPad: 0)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .nonFiniteSample(index: 0))
+        }
+        XCTAssertFalse(pool.hasOverride(pad: 0),
+                       "A rejected override must leave the pad untouched")
+    }
+
+    func testSetOverrideThrowsForNaNAmongFiniteSamples() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // The fault index is the first non-finite sample, whatever the peak.
+        let mixed: [Float] = [0.5, -0.25, Float.nan, 0.75]
+        XCTAssertThrowsError(try pool.setOverride(mixed, forPad: 1)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .nonFiniteSample(index: 2))
+        }
+        XCTAssertFalse(pool.hasOverride(pad: 1))
+    }
+
+    func testSetOverrideThrowsForInfiniteSamples() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        XCTAssertThrowsError(try pool.setOverride([0.5, .infinity], forPad: 3)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .nonFiniteSample(index: 1))
+        }
+        XCTAssertThrowsError(try pool.setOverride([-.infinity, 0.5], forPad: 3)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .nonFiniteSample(index: 0))
+        }
+        XCTAssertFalse(pool.hasOverride(pad: 3))
+    }
+
+    func testSetOverrideAcceptsFiniteBufferWithExtremes() throws {
+        let assignment = makeFullKitAssignment()
+        let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
+
+        // Finite extremes (largest/smallest normal Float) are legitimate
+        // quiet-or-loud recordings and must still be accepted and normalized.
+        let extremes: [Float] = [Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, 0.0]
+        XCTAssertNoThrow(try pool.setOverride(extremes, forPad: 4))
+        let voice = pool.voice(forPad: 4)
+        XCTAssertNotNil(voice)
+        for sample in voice?.buffer ?? [] {
+            XCTAssertTrue(sample.isFinite)
+            XCTAssertLessThanOrEqual(abs(sample), 1.0 + 1e-6)
+        }
+    }
+
     func testSetOverrideThrowsBufferTooLong() throws {
         let assignment = makeFullKitAssignment()
         let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)

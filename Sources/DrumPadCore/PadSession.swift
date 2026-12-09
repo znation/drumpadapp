@@ -173,7 +173,7 @@ public final class PadSession {
     /// `voiceIsOverride == true`.
     ///
     /// - Throws: `VoicePoolError` from the pool's validation (pad range, empty
-    ///   or too-long buffer).
+    ///   or too-long buffer, non-finite sample).
     func commitRecording(_ buffer: [Float], forPad pad: Int) throws {
         try recording.commit(buffer, forPad: pad, to: pool)
     }

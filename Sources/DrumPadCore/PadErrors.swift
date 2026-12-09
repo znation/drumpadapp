@@ -36,6 +36,8 @@ extension VoicePoolError: LocalizedError {
             return "Pad \(pad) is outside 0...15."
         case .emptyBuffer:
             return "The supplied buffer contained no samples."
+        case .nonFiniteSample(let index):
+            return "Sample \(index) of the supplied buffer is not finite (NaN or infinity)."
         case .bufferTooLong(let samples, let cap):
             return "Buffer of \(samples) samples exceeds the \(cap)-sample cap for this pool's sample rate."
         case .sampleRateOutOfRange(let rate):

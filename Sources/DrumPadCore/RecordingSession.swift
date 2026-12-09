@@ -177,7 +177,7 @@ final class RecordingSession {
     ///
     /// Ends the current recording (state returns to `.idle`) regardless of whether the commit
     /// succeeds or throws. Propagates the pool's `VoicePoolError` (pad range, empty buffer,
-    /// buffer too long).
+    /// buffer too long, non-finite sample).
     ///
     /// - Parameters:
     ///   - buffer: The recorded audio samples.
