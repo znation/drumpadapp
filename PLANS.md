@@ -20,6 +20,8 @@ entry (director's lane), not a plan.
 
 ### Count endpoint qualification from pad-range notes only (planned 2026-12-09 by the plan role)
 
+**Needs review 2026-12-09 by feature: plan defect — Approach step 2 and acceptance criterion 2 specify opposite rules for mixed pad-plus-junk connections, and either resolution breaks a guarantee and a test the entry does not cover.** (1) Step 2: "A connection with junk mixed into an otherwise valid set (pad notes plus out-of-range notes) is disqualified"; criterion 2: "a connection holding 1...16 plus note 200 → it still qualifies". No rule can satisfy both. (2) PadSessionTests.`testEndpointCrossingQualificationAfterMappingEvictsOldSelection` (Tests/DrumPadCoreTests/PadSessionTests.swift, ~line 244) has endpoint B accumulate 16 distinct notes (64...79) alongside A's 1...16: under any pad-range rule the range anchors at 1...16, B falls entirely outside it and is excluded, so B's note-70 strike — expected non-nil at pad 5 — returns nil at the `mappedNotes` gate, and the docs/invariants.md guarantee "when both endpoints hold ≥16 distinct notes, PortSelector keeps both" (~line 123) is overturned. Neither PadSessionTests.swift nor the eviction/keeps-both invariant is in the entry's files-touched list or anticipated by its criteria; the plan needs to pick the mixed-set rule and decide the eviction-test/invariants fate before this can be built.
+
 **Goal.** PLAN.md §7: "with multiple enumerated ports, prefer the port that emits
 pad notes, else merge all" — a port "emits pad notes" only when its notes fall in the
 detected pad range. Today `PortSelector.select` (Sources/DrumPadCore/PortSelection.swift)
