@@ -11,35 +11,37 @@ final class SynthSampleRateTests: XCTestCase {
 
     // MARK: - Hostile rates throw
 
-    func testRenderThrowsForNonFiniteSampleRate() {
-        for badRate in [Double.nan, Double.infinity, -Double.infinity] {
+    /// The non-finite rates every render entry point must throw for (must not
+    /// trap the `Int(duration * sampleRate)` conversion).
+    private static let nonFiniteRates = [Double.nan, Double.infinity, -Double.infinity]
+
+    /// Asserts `SynthKit.render` throws `sampleRateOutOfRange` for each rate,
+    /// checking the error carries the supplied rate back (NaN must be matched
+    /// with `isNaN`, since NaN != NaN).
+    private func assertRenderThrowsForRates(_ rates: [Double], _ label: String) {
+        for badRate in rates {
             XCTAssertThrowsError(
                 try SynthKit.render(.kick, sampleRate: badRate),
-                "SynthKit.render should throw, not trap, for \(badRate)"
+                "SynthKit.render should throw for \(badRate)"
             ) { error in
                 guard case SynthRenderError.sampleRateOutOfRange(let actual) = error else {
-                    XCTFail("Expected .sampleRateOutOfRange, got \(error)")
+                    XCTFail("Expected .sampleRateOutOfRange for \(badRate), got \(error)")
                     return
                 }
                 XCTAssertTrue(badRate.isNaN ? actual.isNaN : actual == badRate,
-                              "Expected the supplied non-finite rate back, got \(actual) for \(badRate)")
+                              "Expected the supplied rate back, got \(actual) for \(badRate) \(label)")
             }
         }
     }
 
+    func testRenderThrowsForNonFiniteSampleRate() {
+        assertRenderThrowsForRates(Self.nonFiniteRates, "non-finite")
+    }
+
     func testRenderThrowsForOutOfRangeSampleRate() {
-        for badRate in [0.0, -48000.0, VoicePool.minSampleRate - 1.0, VoicePool.maxSampleRate + 1.0, 300_000.0] {
-            XCTAssertThrowsError(
-                try SynthKit.render(.thunder, sampleRate: badRate),
-                "SynthKit.render should throw for \(badRate)"
-            ) { error in
-                guard case SynthRenderError.sampleRateOutOfRange(let actual) = error else {
-                    XCTFail("Expected .sampleRateOutOfRange, got \(error)")
-                    return
-                }
-                XCTAssertEqual(actual, badRate)
-            }
-        }
+        assertRenderThrowsForRates(
+            [0.0, -48000.0, VoicePool.minSampleRate - 1.0, VoicePool.maxSampleRate + 1.0, 300_000.0],
+            "out-of-range")
     }
 
     func testDirectRenderFunctionsThrowForHostileRate() {

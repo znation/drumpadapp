@@ -338,31 +338,33 @@ final class VoicePoolTests: XCTestCase {
 
     // MARK: - Sample-rate validation
 
-    func testInitThrowsForNonFiniteSampleRate() {
+    /// The non-finite rates VoicePool.init must throw for (must not trap the
+    /// sample-count conversions).
+    private static let nonFiniteRates = [Double.nan, Double.infinity, -Double.infinity]
+
+    /// Asserts `VoicePool.init` throws `sampleRateOutOfRange` for each rate,
+    /// checking the error carries the supplied rate back (NaN must be matched
+    /// with `isNaN`, since NaN != NaN).
+    private func assertInitThrowsForRates(_ rates: [Double], _ label: String) {
         let assignment = makeFullKitAssignment()
-        for badRate in [Double.nan, Double.infinity, -Double.infinity] {
+        for badRate in rates {
             XCTAssertThrowsError(try VoicePool(sampleRate: badRate, kitAssignment: assignment)) { error in
                 guard case VoicePoolError.sampleRateOutOfRange(let rate)? = (error as? VoicePoolError) else {
                     XCTFail("Expected .sampleRateOutOfRange for \(badRate), got \(error)")
                     return
                 }
-                XCTAssertTrue(rate.isNaN ? badRate.isNaN : rate == badRate,
-                              "Error should carry the offending rate")
+                XCTAssertTrue(badRate.isNaN ? rate.isNaN : rate == badRate,
+                              "Error should carry the offending rate back, got \(rate) for \(badRate) \(label)")
             }
         }
     }
 
+    func testInitThrowsForNonFiniteSampleRate() {
+        assertInitThrowsForRates(Self.nonFiniteRates, "non-finite")
+    }
+
     func testInitThrowsForOutOfBoundsSampleRate() {
-        let assignment = makeFullKitAssignment()
-        for badRate in [0.0, -48000.0, 300_000.0] {
-            XCTAssertThrowsError(try VoicePool(sampleRate: badRate, kitAssignment: assignment)) { error in
-                guard case VoicePoolError.sampleRateOutOfRange(let rate)? = (error as? VoicePoolError) else {
-                    XCTFail("Expected .sampleRateOutOfRange for \(badRate), got \(error)")
-                    return
-                }
-                XCTAssertEqual(rate, badRate)
-            }
-        }
+        assertInitThrowsForRates([0.0, -48000.0, 300_000.0], "out-of-bounds")
     }
 
     func testInitAcceptsSampleRateRangeEndpoints() throws {
