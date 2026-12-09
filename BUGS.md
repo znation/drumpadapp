@@ -9,6 +9,7 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 ## Open
 
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
+  **Director handoff 2026-12-09**
   Cluster (top warning of the window, 4×): "main's tip <sha> fails the diff rules: md-only BUGS.md edit
   moves …" — 3× on merged 8ac01ab1, 1× on merged 9497b431.
   Symptom: the gate marks main's tip as failing the diff rules whenever an md-only commit moves a BUGS.md
