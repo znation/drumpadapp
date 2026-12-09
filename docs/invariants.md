@@ -461,7 +461,10 @@ commit when a merge changes a guarantee.
   `testCaptureStartFailureEndsGestureWithoutCommit`,
   `testNilCaptureResultKeepsKitSound`, and
   `testSilentAudioNeedsNoReplaceImplementation`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift). The gesture logic itself
+  lives in `Sources/DrumPadApp/RecordingGesture.swift`; `AppState`'s record
+  methods forward to it, and the `recordingPad`/override-commit wiring
+  callbacks keep the published mirror and audio swap on `AppState`.
 - Mic permission seam: `AppState.recordPress(pad:)` no-ops unless the injected
   `MicPermissionProvider` reports `.granted`, so a denied or undetermined access
   state never arms the gesture or starts capture. `launch` attaches the real

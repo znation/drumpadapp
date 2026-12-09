@@ -1,0 +1,143 @@
+// RecordingGesture.swift — App-layer record-gesture state machine: owns the
+// mic-capture and permission seams and routes the `RecordAction` stream from
+// `PadSession`'s `RecordingSession`, so `AppState` stays a mirroring/routing
+// coordinator. Extracted from AppState.swift by the organize role 2026-12-09.
+
+import Foundation
+import DrumPadCore
+
+/// Drives one record gesture across `PadSession`'s owned `RecordingSession`:
+/// a fresh press begins the pending long-press, the session arms the
+/// recording at its long-press threshold (0.6 s) or stops it at the auto-cap
+/// (8 s), and captured samples commit through the session as the pad's audio
+/// override.
+///
+/// `AppState` owns one gesture and forwards its public record API
+/// (`recordPress`, `recordRelease`, `tickRecordGesture`,
+/// `requestMicPermission`, `permissionStatus`) here. The gesture reports back
+/// through the two wiring callbacks `AppState.init` sets:
+/// `onRecordingPadChange` republishes the `recordingPad` mirror, and
+/// `onOverrideCommit` swaps the committed buffer through the audio seam.
+///
+/// The mic and permission seams are injected like `AppState`'s other seams:
+/// tests run headlessly with fakes, and `launch` attaches the real
+/// `AVMicCapture` backend via `attachMic(_:)`.
+@MainActor
+final class RecordingGesture {
+    private let session: PadSession
+    private let now: () -> Double
+    /// The microphone capture seam the gesture records through. Injected so
+    /// tests run headlessly; the default backend records nothing. `launch`
+    /// swaps in the real `AVMicCapture` backend.
+    private var mic: MicCapture
+    /// The microphone-permission seam gating the gesture: presses no-op
+    /// while access is not granted. Injected so tests never hit the system
+    /// dialog; the default grants so dev builds proceed.
+    private let permission: MicPermissionProvider
+    /// Whether the mic actually started for the armed gesture: distinguishes
+    /// "capture is running" from "gesture armed but capture failed", so a
+    /// failed start can never commit a buffer from a capture that never ran.
+    private var captureArmed = false
+
+    /// Reports the pad whose gesture is armed (nil when idle) — `AppState`
+    /// sets this in `init` to update its `recordingPad` mirror. Default
+    /// no-op; wiring happens after full state initialization.
+    var onRecordingPadChange: (Int?) -> Void = { _ in }
+    /// Swaps a committed override through the audio seam — `AppState` sets
+    /// this in `init` to call `PadAudio.replace`. Default no-op.
+    var onOverrideCommit: (Int, [Float]) -> Void = { _, _ in }
+
+    init(session: PadSession,
+         now: @escaping () -> Double,
+         mic: MicCapture,
+         permission: MicPermissionProvider) {
+        self.session = session
+        self.now = now
+        self.mic = mic
+        self.permission = permission
+    }
+
+    /// The current microphone-access state, for the view's pre-prompt
+    /// ordering (RootView shows the explanation only while `.notDetermined`).
+    var permissionStatus: MicPermission { permission.status }
+
+    /// Attaches the launch-time capture backend: `AppState.launch` swaps in
+    /// the real `AVMicCapture` once the state exists.
+    func attachMic(_ mic: MicCapture) {
+        self.mic = mic
+    }
+
+    /// Requests microphone access through the permission seam and reports
+    /// whether it was granted — RootView's pre-prompt confirm button calls
+    /// this before starting the pending gesture.
+    func requestPermission(completion: @escaping (Bool) -> Void) {
+        permission.request(completion: completion)
+    }
+
+    /// Starts (or manually stops) the record gesture on a pad: a fresh press
+    /// begins the pending long-press, and a press while the pad records
+    /// stops it manually. No-op while microphone access is not granted (the
+    /// pre-prompt flow in `RootView` requests it first). Drives `PadSession`'s
+    /// owned `RecordingSession` with the injected clock.
+    func press(pad: Int) {
+        guard permission.status == .granted else { return }
+        handle(session.record(pad: pad, at: now()))
+    }
+
+    /// Ends the in-flight record gesture on the held pad: a candidate
+    /// long-press is cancelled, an armed recording stops manually (and,
+    /// when the mic captured samples, commits them).
+    func release() {
+        handle(session.release())
+    }
+
+    /// Advances the record gesture's state machine to the injected clock:
+    /// arms the recording at the 0.6 s long-press threshold, or stops it at
+    /// the 8 s auto-cap.
+    func tick() {
+        handle(session.recordTick(now: now()))
+    }
+
+    /// Routes one `RecordAction` from the session: reports the armed pad
+    /// through `onRecordingPadChange` and drives the injected `MicCapture`
+    /// seam.
+    ///
+    /// - `.recordingStarted`: announces the pad and starts capture; a failed
+    ///   start ends the gesture immediately so nothing stays armed.
+    /// - `.stopped`: clears the mirror and commits only when capture actually
+    ///   started (`captureArmed`); a committed override goes to
+    ///   `onOverrideCommit`, which swaps the pad's audio buffer.
+    /// - `.pendingLongPress` / `.cancelled`: no state change.
+    private func handle(_ action: RecordAction?) {
+        guard let action else { return }
+        switch action {
+        case .recordingStarted(let pad):
+            onRecordingPadChange(pad)
+            do {
+                try mic.start()
+                captureArmed = true
+            } catch {
+                // Capture cannot run: end the gesture now so no armed state
+                // survives and no buffer can commit from a capture that
+                // never started.
+                handle(session.release())
+            }
+        case .stopped(let pad, _):
+            onRecordingPadChange(nil)
+            guard captureArmed else { return }
+            captureArmed = false
+            // `try?` flattens the inner optional (SE-0230): nil covers both
+            // a throw and "nothing recorded".
+            guard let buffer = try? mic.stop() else { return }
+            // Commit through the pool's validation and peak normalization;
+            // a successful commit makes the session's buffer for the pad the
+            // override, which the audio seam swaps in for playback.
+            if (try? session.commitRecording(buffer, forPad: pad)) != nil,
+               let override = session.voiceBuffer(forPad: pad) {
+                onOverrideCommit(pad, override)
+            }
+        case .pendingLongPress, .cancelled:
+            break
+        }
+    }
+}

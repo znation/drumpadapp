@@ -76,6 +76,7 @@ DrumPad/
                 MIDIPacketParser.swift — raw byte stream → PadEvent
                 DiscoveryState.swift   — per-endpoint note collectors
                 PortSelection.swift    — port qualification + pad-note filter
+                ConnectionTracker.swift — endpoint connection status
                 MIDINote.swift         — note-number range definition
     Session     PadSession.swift       — orchestration facade over the below
                 GridSessionState.swift — pad-flash state (pure logic)
@@ -87,6 +88,7 @@ DrumPad/
                 PadErrors.swift        — error descriptions
     Audio       VoicePool.swift        — per-pad player nodes + gain
                 KitSound.swift         — kit catalog + render spec
+                KitPalette.swift       — per-sound pad-color hues
                 SynthKit.swift         — procedural kit renderer
                 SynthKitDrums.swift, SynthKitFun.swift — kit sound specs
                 SynthPrimitives.swift, SynthSampleRate.swift
@@ -94,9 +96,14 @@ DrumPad/
   Sources/DrumPadApp/        Executable — the only SwiftUI/CoreMIDI layer
     DrumPadApp.swift         — app entry
     AppState.swift           — session-backed observable state
+    RecordingGesture.swift   — record-gesture lifecycle (mic + permission seams)
     RootView.swift           — numbered grid, master volume, connect help
     MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
     AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
+    MicCapture.swift         — mic capture + permission seams
+    PadHaptics.swift         — CoreHaptics seam for strike feedback
+    RemapStore.swift         — remap-binding persistence seam
+    GrownUpsSheet.swift      — gated grown-ups ⚙️ sheet
   Tests/                     DrumPadCoreTests/, DrumPadAppTests/ — mirror Sources
 ```
 
