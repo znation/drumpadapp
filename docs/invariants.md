@@ -38,7 +38,7 @@ commit when a merge changes a guarantee.
   Pinned by: `testFlashAtTimeExpiresAfterDefaultDurationInclusive`,
   `testReflashRestartsTimer`, `testExpiredPadsIsPureAscendingQuery`,
   `testParameterlessFlashAndUnflashStillWorkWithExpiry`,
-  `testAdvanceClearsManyExpiriesAndKeepsUnexpiredPads` (Tests/DrumPadCoreTests/PadGridTests.swift).
+  `testAdvanceClearsManyExpiriesAndKeepsUnexpiredPads` (Tests/DrumPadCoreTests/GridSessionStateTests.swift).
 
 ## PadSession (event-routing core)
 
