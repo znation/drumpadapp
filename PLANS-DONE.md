@@ -5,6 +5,92 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Stop triggering an endpoint once it stops striking the controller (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
+
+**Goal.** A struck note keeps triggering from its endpoint forever after the
+controller disconnects or changes bank. `handle` in
+`Sources/DrumPadCore/PadSession.swift` gates strikes on `PortSelector.select`'
+connections merged over ALL history: `EndpointNoteStore`
+(Sources/DrumPadCore/DiscoveryState.swift, renamed from NoteCollector.swift 2026-12-09) never removes notes and `NoteCollector.observe` accumulates them, so after
+`endpointDisappeared` the vanished endpoint's notes still fill the gate set and
+a strike carrying those notes from a fresh endpoint routes (verified in code:
+`handle` step 2 builds `mappedNotes` from `selected.flatMap { $0.notes }`, and
+`endpointDisappeared` only drops the id from `tracker`/`registry`, not the
+store). The brief: "a child mashing pads cannot break … anything" and the exact
+hardware match — pads the controller no longer plays must not make sound. The
+session must track which endpoints are live and gate strikes on them, without
+re-arming discovery on reconnect (the merged endpoint-lifecycle guarantee: "a
+transient disconnect does not lose the mapping").
+
+**Approach.**
+
+1. `EndpointNoteStore` (DiscoveryState.swift, renamed from NoteCollector.swift 2026-12-09): add a live-endpoint view.
+   `func liveConnections() -> [MIDIConnection]` returns the stored connections
+   for endpoint ids currently live (input: the live ids, in store order);
+   `func setLive(ids: Set<String>)` (or an equivalent minimal API) marks which
+   collector ids are live. Notes are kept per collector as today; a collector
+   whose id is not live is excluded from `liveConnections()` but still
+   accumulates — a reappearance re-arms without re-discovery. The existing
+   `connections()` stays unchanged for `PortSelector`'s merged-fallback input
+   (reconnect-keeps-mapping flows keep working).
+2. `PadSession`: maintain the live set. `endpointAppeared(_:)` adds the id;
+   `endpointDisappeared(id:)` removes it. `handle`'s step 2 selects from
+   `store.liveConnections()` instead of `store.connections()` — events from an
+   endpoint whose id was never registered stay excluded (today's unknown-endpoint
+   behavior, unchanged). When the live set empties (the flip to disconnected,
+   already handled with `grid.unflashAll()`), the gate empties with it; new
+   strikes from any endpoint that hasn't been re-registered return nil, and
+   re-registering via `endpointAppeared` restores triggering of that endpoint's
+   stored notes without feeding the mapper.
+3. Doc comments: `handle` step 2 states the gate is built from live endpoints'
+   notes only; `endpointDisappeared`'s comment keeps its "transient disconnect
+   does not lose the mapping" sentence and adds that triggering stays off until
+   the endpoint reappears.
+
+No AVFoundation, no CoreMIDI, no SwiftUI: builds and tests with `swift test`.
+
+**Files touched.** `Sources/DrumPadCore/DiscoveryState.swift` (holds `EndpointNoteStore`; renamed from NoteCollector.swift 2026-12-09),
+`Sources/DrumPadCore/PadSession.swift`,
+`Tests/DrumPadCoreTests/PadSessionTests.swift`, `docs/invariants.md` (extend the
+"PadSession (event-routing core)" section's gate bullet with the live-endpoint
+rule).
+
+**Acceptance criteria.** Given sessions built through the existing fixtures
+(endpoint A and B with `MIDIEndpointInfo` ids):
+
+1. Mapped via endpoint A (16 ascending notes each seen once), `endpointDisappeared(id: A)`
+   returns true; a strike `PadEvent(note: <A's first note>, velocity: 100)`
+   from an endpoint info with the same id returns nil — no outcome, no flash.
+2. `endpointAppeared(_:)` for that id again (same id, same or refreshed name),
+   then the same strike: it returns an outcome with `pad == 0` and the
+   session's `isMapped` never dropped — the reconnect re-arms without
+   re-discovery (no nil "event completes mapping" event).
+3. With A and B both mapped-in-store and both live, B crossing the 16-distinct-note
+   threshold after mapping still routes normally (existing `testEndpointCrossingQualificationAfterMappingJoinsGate`
+   keeps passing); strikes from a never-registered endpoint id return nil when their
+   note lies outside the live gate while others route (amended at implementation:
+   a never-registered endpoint striking a mapped note routes today, because its own
+   strike fills its collector before the gate check — that unknown-endpoint event
+   path is unchanged, pinned by
+   `testNeverRegisteredEndpointCannotTriggerGateOutsideNotes`).
+4. The master-volume, record-gesture, and remap-persistence flows keep passing
+   unchanged (no regression in `PadSessionTests.swift`).
+
+
+**Implemented note (2026-12-09, feature role).** The store's live view is the plan's
+"equivalent minimal API": `EndpointNoteStore` keeps a dormant-id set —
+`markDisappeared(id:)` / `markLive(id:)` / `liveConnections()` — instead of a
+`setLive(ids:)` bulk setter, so collectors default live and disappearances mark
+dormant (collector kept, still accumulating). `PadSession.endpointAppeared` /
+`endpointDisappeared` drive those marks; `handle` step 2 gates on
+`store.liveConnections()`. `store.remove(id:)` stays as store API (disappearance
+no longer calls it, so reappearance re-arms stored notes). One existing test encoded
+the old guarantee and was rewritten to the new one:
+`testMappedNoteFromDisappearedEndpointStillRoutesBeforeGridPanics` →
+`testDisappearedEndpointStopsTriggeringUntilItReappears`. The collectorCount doc
+changed: dormant collectors persist, so the store is bounded by distinct endpoint
+ids ever observed, not by the live population.
+
 ### Validate PadSession init inputs and reject invalid ones (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** `swift test` builds every session at sample rate 48000; nothing in

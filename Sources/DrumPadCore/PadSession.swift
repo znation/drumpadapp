@@ -93,6 +93,10 @@ final class PadSession {
     ///    computed selection's note set (rebuilt per strike — at most 16
     ///    distinct notes per endpoint, so a caching layer would be
     ///    sub-microsecond and risks stale gates when the selection changes).
+    ///    The gate is built from live endpoints' notes only: an endpoint whose
+    ///    disappearance was reported is dormant (excluded from the gate, but
+    ///    still accumulating) until `endpointAppeared` re-arms it, so a pad
+    ///    the controller no longer plays never makes sound.
     /// 3. Triggers the voice pool and flashes the grid.
     func handle(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
         // Step 1: Record in store, re-select ports, feed mapper until mapped.
@@ -108,7 +112,7 @@ final class PadSession {
         // Step 2: Check the event's note against the mapped notes. Releases
         // are dropped first so ordinary note-ups never do any selection work.
         guard event.velocity > 0 else { return nil }
-        let selected = PortSelector.select(from: store.connections())
+        let selected = PortSelector.select(from: store.liveConnections())
         let mappedNotes = Set(selected.flatMap { $0.notes })
         guard MIDIFilter.isPadNote(event, mappedNotes: mappedNotes) else {
             return nil
@@ -215,24 +219,31 @@ final class PadSession {
     // MARK: - Endpoint lifecycle
 
     /// Registers a discovered endpoint with the connection tracker and the
-    /// endpoint registry. Returns whether the connection status changed as a
-    /// result (only the first endpoint flips disconnected → connected).
+    /// endpoint registry, and marks its collector live in the note store so
+    /// its stored notes rejoin the strike gate. Returns whether the connection
+    /// status changed as a result (only the first endpoint flips
+    /// disconnected → connected).
     @discardableResult
     func endpointAppeared(_ info: MIDIEndpointInfo) -> Bool {
         let changed = tracker.endpointAppeared(info)
         registry.endpointAppeared(info)
+        // Re-arm triggering: a reappearance clears any dormant mark, so the
+        // endpoint's accumulated notes rejoin the gate without feeding the
+        // mapper again (the mapping is untouched by disconnects).
+        store.markLive(id: info.id)
         return changed
     }
 
     /// Removes a disappeared endpoint from the connection tracker and the
-    /// endpoint registry. Returns whether the connection status changed as a
-    /// result (only the last endpoint flips connected → disconnected).
+    /// endpoint registry, and marks its collector dormant in the note store.
+    /// Returns whether the connection status changed as a result (only the
+    /// last endpoint flips connected → disconnected).
     ///
-    /// The disappeared endpoint's collector is dropped from the note store,
-    /// so its notes stop feeding port selection and repeated disconnect/reconnect
-    /// cycles cannot grow the store without bound; the mapping itself
-    /// (`PadMapper`) is untouched, so a reconnect does not lose the auto-map.
-    /// When the flip to disconnected happens (the last registered
+    /// The disappeared endpoint's collector keeps its notes but leaves the
+    /// strike gate: a transient disconnect does not lose the mapping, and
+    /// triggering stays off for that endpoint until it reappears via
+    /// `endpointAppeared` — the pads the controller no longer plays never
+    /// make sound. When the flip to disconnected happens (the last registered
     /// endpoint disappears), the grid panics: every flash is cleared at once
     /// via `GridSessionState.unflashAll()`, so no pad keeps flashing after
     /// the controller is gone. A reconnect does not re-flash; the empty grid
@@ -241,10 +252,9 @@ final class PadSession {
     func endpointDisappeared(id: String) -> Bool {
         let changed = tracker.endpointDisappeared(id: id)
         registry.endpointDisappeared(id: id)
-        // Drop the vanished endpoint's collector: its notes must not keep
-        // participating in port selection, and the store must not grow with
-        // every reconnect of a cycling endpoint.
-        store.remove(id: id)
+        // Go dormant: the collector's notes leave the strike gate but are
+        // kept, so a reappearance re-arms without re-discovery.
+        store.markDisappeared(id: id)
         if changed {
             grid.unflashAll()
         }

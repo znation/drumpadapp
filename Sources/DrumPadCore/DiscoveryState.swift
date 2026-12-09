@@ -61,11 +61,16 @@ final class NoteCollector {
 /// `EndpointRegistry`; this store only tracks events.
 final class EndpointNoteStore {
     private var collectors: [NoteCollector] = []
+    /// Ids marked dormant by an endpoint disappearance. A dormant collector
+    /// is excluded from `liveConnections()` but keeps accumulating notes, so
+    /// a reappearance (via `markLive`) re-arms the endpoint's stored notes
+    /// without re-discovery.
+    private var dormantIds: Set<String> = []
 
-    /// The number of collectors currently held. The store is bounded by the
-    /// live endpoint population: every id passed to `remove` stops being
-    /// held, so an endpoint that disconnects and reconnects repeatedly never
-    /// leaves a collector behind.
+    /// The number of collectors currently held. Bounded by the number of
+    /// distinct endpoint ids ever observed: a disappeared endpoint's collector
+    /// is kept (dormant) so its notes re-arm on reappearance, and every id
+    /// passed to `remove` stops being held.
     var collectorCount: Int { collectors.count }
 
     /// Records an event from `info`, creating the collector for `info.id` on
@@ -85,16 +90,50 @@ final class EndpointNoteStore {
         }
     }
 
-    /// Snapshots in first-seen endpoint order.
+    /// Snapshots in first-seen endpoint order, dormant collectors included.
+    /// Kept as the discovery-side input (mapper feeding) and for callers that
+    /// want the full history; the strike gate uses `liveConnections()`.
     func connections() -> [MIDIConnection] {
         collectors.map { $0.connection() }
     }
 
+    /// Marks `id` dormant: its collector (if any) is excluded from
+    /// `liveConnections()` from now on, but keeps accumulating notes so a
+    /// reappearance re-arms without re-discovery. Marking an unknown id is a
+    /// no-op.
+    func markDisappeared(id: String) {
+        dormantIds.insert(id)
+    }
+
+    /// Clears `id`'s dormant mark, putting its collector (if one exists) back
+    /// into `liveConnections()` with the notes it accumulated. Clearing an
+    /// unmarked id is a no-op.
+    func markLive(id: String) {
+        dormantIds.remove(id)
+    }
+
+    /// Whether the collector for `id` is live — i.e. its id carries no
+    /// dormant mark. Ids never observed are live by this definition but have
+    /// no collector, so they contribute no notes.
+    func isLive(id: String) -> Bool {
+        !dormantIds.contains(id)
+    }
+
+    /// Snapshots the live collectors in first-seen endpoint order. Dormant
+    /// collectors — endpoints whose disappearance was reported — are excluded
+    /// so a vanished endpoint's notes never fill the strike gate.
+    func liveConnections() -> [MIDIConnection] {
+        collectors
+            .filter { dormantIds.contains($0.endpointInfo.id) == false }
+            .map { $0.connection() }
+    }
+
     /// Drops the collector for `id`, if one exists; removing an unknown id
-    /// is a no-op. Called when an endpoint disappears so its notes stop
-    /// feeding port selection — a vanished endpoint must never keep its
-    /// (possibly stale) note set in the selected connections.
+    /// is a no-op. Endpoint disappearance uses `markDisappeared` instead (the
+    /// notes must survive for a re-arming reappearance); `remove` remains the
+    /// way to bound the store when a collector is known to be finished with.
     func remove(id: String) {
         collectors.removeAll { $0.endpointInfo.id == id }
+        dormantIds.remove(id)
     }
 }

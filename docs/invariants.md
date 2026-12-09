@@ -123,6 +123,21 @@ commit when a merge changes a guarantee.
   `testEndpointCrossingQualificationAfterMappingEvictsOldSelection`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- The strike gate is built from live endpoints' notes only: when an endpoint's
+  disappearance is reported (`PadSession.endpointDisappeared(id:)`), its
+  collector goes dormant — excluded from the gate while still accumulating
+  notes — so its strikes return nil until `endpointAppeared(_:)` re-arms it,
+  and its stored notes never make a vanished controller's pads sound. A
+  reappearance re-arms without re-discovery: the mapping never drops and the
+  endpoint's stored notes rejoin the gate. Dormant collectors are kept in the
+  store (bounded by distinct endpoint ids ever observed) so the re-arm needs
+  no re-discovery; `EndpointNoteStore.connections()` still returns the full
+  history for mapper feeding.
+  Pinned by: `testStrikeFromDisappearedEndpointReturnsNil`,
+  `testReappearedEndpointReArmsTriggeringWithoutRediscovery`,
+  `testDisappearedEndpointStopsTriggeringUntilItReappears`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 - Velocity-0 releases are dropped before port selection runs: a release never
   routes, even from an endpoint that is not currently selected and even for a
   note that is not a pad note in the selection's note set — ordinary note-ups

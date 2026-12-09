@@ -782,9 +782,9 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNotNil(routed, "precondition: B's note 5 routes while B is live")
         XCTAssertEqual(routed?.pad, 4)
 
-        // B disappears for good: its collector must leave the note store, so
-        // the merge-fallback selection closes to A alone and A's stale gate
-        // is rebuilt from A's notes only.
+        // B disappears for good: its notes leave the strike gate (its
+        // collector goes dormant), so the gate is rebuilt from A's notes
+        // only and B's stale note can no longer route.
         XCTAssertTrue(session.endpointDisappeared(id: bInfo.id))
         clock.time = 2.0
         // A's own strikes still route: eviction dropped only B's collector.
@@ -794,11 +794,11 @@ final class PadSessionTests: XCTestCase {
     }
 
     func testRepeatedEndpointCyclesKeepSelectionBounded() throws {
-        // Each disconnect/reconnect cycle of a cycling endpoint appends a
-        // collector if disappearance never removes it, so the merge-fallback
-        // selection grows with every cycle. With removal, the selection after
-        // the cycles holds only the live endpoint plus the mapped one — the
-        // last cycle's stale note can no longer pass the gate.
+        // Each disconnect/reconnect cycle of a cycling endpoint would append
+        // a live collector if disappearance never marked it dormant, so the
+        // gate would keep every stale note. With dormancy, the selection
+        // after the cycles holds only the live endpoint plus the mapped one —
+        // the last cycle's stale note can no longer pass the gate.
         let (session, clock) = try makeMappedSession()
         for cycle in 0..<5 {
             let cycling = MIDIEndpointInfo(id: "cycle-\(cycle)", name: "Cycling", isSource: true)
@@ -808,22 +808,22 @@ final class PadSessionTests: XCTestCase {
         }
 
         // One cycle survives: the cycling endpoint strikes mapped note 5
-        // while live, then disappears for good — its collector must be gone
-        // from the store, so its stale note no longer passes the gate.
+        // while live, then disappears for good — its notes go dormant, so its
+        // stale note no longer passes the gate.
         let last = MIDIEndpointInfo(id: "last", name: "LastCycle", isSource: true)
         session.endpointAppeared(last)
         clock.time = 1.0
         XCTAssertNotNil(session.handle(PadEvent(note: 5, velocity: 100), from: last))
         XCTAssertTrue(session.endpointDisappeared(id: last.id))
         clock.time = 2.0
-        // A's own strikes still route: only the vanished endpoints' collectors
-        // were dropped.
+        // A's own strikes still route: only the vanished endpoints went
+        // dormant.
         let aOutcome = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
         XCTAssertNotNil(aOutcome)
         XCTAssertEqual(aOutcome?.pad, 5)
     }
 
-    func testMappedNoteFromDisappearedEndpointStillRoutesBeforeGridPanics() throws {
+    func testDisappearedEndpointStopsTriggeringUntilItReappears() throws {
         // Merged-fallback discovery: A holds notes 1–9, B holds 100–106; the
         // 16-distinct union completes auto-map (mapped on B's last strike).
         // Neither endpoint qualifies alone (16 is the qualification bar).
@@ -843,21 +843,85 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNotNil(before)
         XCTAssertEqual(before?.pad, 0)
 
-        // B (a non-last endpoint) disappears: the strike still routes.
+        // B (a non-last endpoint) disappears: A's strikes still route.
         XCTAssertFalse(session.endpointDisappeared(id: endpointB.id))
         let after = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
         XCTAssertNotNil(after)
         XCTAssertEqual(after?.pad, 0)
 
         // A (the last endpoint) disappears: the grid panics — flashes are
-        // cleared at once. The note is still in the discovery history, so the
-        // next strike's outcome comes back; the pad is simply no longer
-        // left flashing by it while the controller is gone.
+        // cleared at once — and A's triggering goes off with it: a strike
+        // from A returns nil and flashes nothing until A reappears.
         XCTAssertTrue(session.endpointDisappeared(id: endpoint.id))
         XCTAssertTrue(session.flashingPads.isEmpty)
         let afterDisconnect = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
-        XCTAssertNotNil(afterDisconnect)
-        XCTAssertEqual(afterDisconnect?.pad, 0)
+        XCTAssertNil(afterDisconnect)
+        XCTAssertFalse(session.isFlashing(pad: 0))
+
+        // A reappears: its stored notes re-arm the gate without feeding the
+        // mapper again — the same strike routes again, mapping intact.
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        let rearmed = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNotNil(rearmed)
+        XCTAssertEqual(rearmed?.pad, 0)
+        XCTAssertTrue(session.isMapped)
+    }
+
+    // MARK: - Live-endpoint strike gate
+
+    func testStrikeFromDisappearedEndpointReturnsNil() throws {
+        let (session, clock) = try makeSession()
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        autoMap(session) // notes 1–16 from A → pads 0–15
+
+        // A vanishes: the flip to disconnected returns true.
+        XCTAssertTrue(session.endpointDisappeared(id: endpoint.id))
+
+        // A strike carrying A's first mapped note (note 1 → pad 0) from an
+        // endpoint info with the same id returns nil — no outcome, no flash.
+        clock.time = 1.0
+        let outcome = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+        XCTAssertNil(outcome)
+        XCTAssertFalse(session.isFlashing(pad: 0))
+        XCTAssertTrue(session.flashingPads.isEmpty)
+    }
+
+    func testReappearedEndpointReArmsTriggeringWithoutRediscovery() throws {
+        let (session, clock) = try makeSession()
+        XCTAssertTrue(session.endpointAppeared(endpoint))
+        autoMap(session)
+        XCTAssertTrue(session.endpointDisappeared(id: endpoint.id))
+
+        // Reappearance with a refreshed name, same id.
+        let refreshed = MIDIEndpointInfo(
+            id: endpoint.id, name: "PadController v2", isSource: true)
+        XCTAssertTrue(session.endpointAppeared(refreshed))
+        // The reconnect re-arms without re-discovery: the mapping never drops.
+        XCTAssertTrue(session.isMapped)
+
+        // The same strike that returned nil while dormant now routes — its
+        // stored note set is back in the gate, and the outcome is a trigger
+        // (not a nil discovery event): note 1 is the first ascending note.
+        clock.time = 1.0
+        let outcome = session.handle(PadEvent(note: 1, velocity: 100), from: refreshed)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 0)
+        XCTAssertTrue(session.isFlashing(pad: 0))
+    }
+
+    func testNeverRegisteredEndpointCannotTriggerGateOutsideNotes() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // An endpoint id never registered through the lifecycle strikes a
+        // note outside the gate's note set: it returns nil (unchanged
+        // unknown-endpoint behavior).
+        clock.time = 1.0
+        XCTAssertNil(session.handle(PadEvent(note: 99, velocity: 100), from: endpointB))
+
+        // While the mapped endpoint's strikes still route normally.
+        let outcome = session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 4)
     }
 
     // MARK: - Disconnect panic
