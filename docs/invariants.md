@@ -229,11 +229,16 @@ commit when a merge changes a guarantee.
   mirror is first set; `setMasterVolume` persists the clamped value once per call. With no
   stored value (or `NoVolumeStore`) the app comes up at `1.0`; a stored `0.0` (deliberate
   mute) restores as `0.0` — `load()` returns nil only when nothing was ever stored.
-  `launch` uses the real store.
+  `launch` uses the real store. `UserDefaultsVolumeStore.load` reads with `object(forKey:)` and an
+  `NSNumber` cast, never `double(forKey:)`: the latter answers `0.0` for a missing key (and for a
+  stored non-number), which would read as a deliberate mute — a fresh install or corrupt storage
+  would come up silent instead of degrading to the `1.0` default.
   Pinned by `testStoredVolumeRestoresAndScalesStrikeGain`, `testSetMasterVolumePersistsAndRelaunchRestores`,
-  `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`, and
-  `testNoVolumeStorePersistsNothing`, and
-  `testUserDefaultsBackendDistinguishesMissingFromZero` (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
+  `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`,
+  `testNoVolumeStorePersistsNothing`, `testUserDefaultsBackendDistinguishesMissingFromZero`,
+  `testRealStoreLoadsNilForMissingKey`, `testRealStoreRoundTripsValues`,
+  `testRealStoreLoadsNilForCorruptValue`, and `testAppStateWithRealEmptyStoreStartsAudible`
+  (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
 
 ## PadSession record integration
 

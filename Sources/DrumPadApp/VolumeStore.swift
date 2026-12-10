@@ -38,13 +38,17 @@ struct UserDefaultsVolumeStore: VolumeStore {
     }
 
     func load() -> Double? {
-        // `double(forKey:)` returns 0.0 for a missing key, which would read a
-        // never-set volume as a deliberate mute; `object(forKey:)` is nil
-        // until something was stored, preserving the protocol's nil contract.
-        guard let value = UserDefaults(suiteName: suite)?.object(forKey: key) else {
+        // `double(forKey:)` cannot be used here: it returns 0.0 for a missing
+        // key (and for a stored non-number), which would read as a deliberate
+        // mute — a fresh install would come up silent. `object(forKey:)` is
+        // nil for a missing key and for anything that is not a number, so
+        // "never stored" and "stored garbage" both degrade to the app's
+        // 1.0 default instead of muting it. The `NSNumber` cast also accepts
+        // whole numbers stored as `Int`.
+        guard let object = UserDefaults(suiteName: suite)?.object(forKey: key) else {
             return nil
         }
-        return value as? Double
+        return (object as? NSNumber)?.doubleValue
     }
 
     func save(_ value: Double) {
