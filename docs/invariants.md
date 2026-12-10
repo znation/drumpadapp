@@ -1044,10 +1044,16 @@ commit when a merge changes a guarantee.
   row persists nothing, but discarding the session's recordings is
   destructive too). `RootView`'s grid shape comes from
   `PadLayout.columns`, not a fresh literal. The Connection section's
-  read-only row names the connected controller endpoint
-  (`appState.connectedControllerName`, "No controller connected" when nil) —
+  read-only row is pure static wording through
+  `GrownUpsSheet.controllerRow(name:)` — "Connected controller: ..." naming
+  the endpoint the app sees, or "No controller connected" when nil
+  (`appState.connectedControllerName` is the mirror it reads) —
   tap-free text, a pure read-out of the AppState mirror, same harmlessness
-  class as reading About. No host-side SwiftUI test exists;
+  class as reading About. The Remap row's title is likewise pure static
+  wording through `GrownUpsSheet.remapRowTitle(learningPad:)`: "Start remap"
+  while no pad is armed, "Stop learning" while one is. Both wordings are
+  pinned by `GrownUpsSheetWordingTests.swift` (Tests/DrumPadAppTests/).
+  No host-side SwiftUI test exists;
   the underlying state contracts are pinned by the AppState sections above
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —

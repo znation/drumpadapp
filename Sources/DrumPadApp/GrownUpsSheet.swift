@@ -73,7 +73,7 @@ struct GrownUpsSheet: View {
                     // Long-press starts learning; while learning, a plain
                     // tap stops it (stopping never persists anything).
                     LongPressRow(
-                        title: appState.learningPad == nil ? "Start remap" : "Stop learning",
+                        title: Self.remapRowTitle(learningPad: appState.learningPad),
                         seconds: Self.remapLongPressSeconds,
                         onLongPress: {
                             if appState.learningPad == nil {
@@ -121,9 +121,9 @@ struct GrownUpsSheet: View {
                     // so a grown-up can confirm it is the SMC-PAD rather
                     // than a stale pairing.
                     if let name = appState.connectedControllerName {
-                        Text("Connected controller: \(name)")
+                        Text(Self.controllerRow(name: name))
                     } else {
-                        Text("No controller connected")
+                        Text(Self.controllerRow(name: nil))
                             .foregroundStyle(.secondary)
                     }
                     Button("How to connect") { showingHelp = true }
@@ -154,6 +154,23 @@ struct GrownUpsSheet: View {
         .sheet(isPresented: $showingHelp) {
             HowToConnectView()
         }
+    }
+
+    /// The Remap section's row title: "Start remap" while no pad is armed
+    /// for learning, "Stop learning" while one is — the sheet's only
+    /// persisted toggle, so the wording is pure static read-out (the
+    /// long-press gating lives in `LongPressRow`). Pinned by
+    /// `GrownUpsSheetWordingTests`.
+    static func remapRowTitle(learningPad: Int?) -> String {
+        learningPad == nil ? "Start remap" : "Stop learning"
+    }
+
+    /// The Connection section's read-only row: names the connected
+    /// controller endpoint the app sees, or "No controller connected" when
+    /// no endpoint is registered. Pinned by `GrownUpsSheetWordingTests`.
+    static func controllerRow(name: String?) -> String {
+        guard let name else { return "No controller connected" }
+        return "Connected controller: \(name)"
     }
 
     /// One monitor row: "Note 60 · vel 100 · pad 6" for a routed strike —
