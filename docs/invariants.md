@@ -1041,7 +1041,10 @@ commit when a merge changes a guarantee.
   relaunch). Recording changes no routing or playback outcome. Pinned by
   Tests/DrumPadAppTests/MIDIActivityLogTests.swift (recorded fields and pad,
   nil-pad discovery/unmapped/release/learn-consumed entries, cap eviction,
-  clear, and unchanged routing outcomes), including the updated
+  clear, unchanged routing outcomes, and the monitor row wording pinned by
+  `testActivityRowFormatsRoutedStrikeAndUnmappedEntry` — "Note 60 · vel 100
+  · pad 5" with the entry's pad verbatim, "Note 24 · vel 127 · unmapped" for
+  a nil pad), including the updated
   `testSyncOnlyPublishesWhenMirroredStateChanges` in AppStateTests.swift,
   which now expects exactly one notification per event — the activity-log
   mirror.

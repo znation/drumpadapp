@@ -125,6 +125,22 @@ final class MIDIActivityLogTests: XCTestCase {
         XCTAssertEqual(entry.pad, nil, "a learn-mode bind consumes the strike; no pad routed")
     }
 
+    // MARK: - Monitor row formatting
+
+    /// The monitor's row wording, from `activityRow`'s documented contract:
+    /// a routed strike reads "Note 60 · vel 100 · pad 5" (the entry's pad
+    /// verbatim — no 1-based conversion), an event that mapped to no pad
+    /// reads "Note 24 · vel 127 · unmapped".
+    func testActivityRowFormatsRoutedStrikeAndUnmappedEntry() {
+        let routed = MIDIActivityEntry(endpointName: "SMC-PAD", note: 60,
+                                       velocity: 100, pad: 5)
+        XCTAssertEqual(GrownUpsSheet.activityRow(routed), "Note 60 · vel 100 · pad 5")
+
+        let unmapped = MIDIActivityEntry(endpointName: "SMC-PAD", note: 24,
+                                         velocity: 127, pad: nil)
+        XCTAssertEqual(GrownUpsSheet.activityRow(unmapped), "Note 24 · vel 127 · unmapped")
+    }
+
     /// Acceptance 5: recording changes no routing behavior — the activity
     /// log has no effect on outcomes, which the discovery/assertion above
     /// already exercise; this pins a full mapped strike end to end with a
