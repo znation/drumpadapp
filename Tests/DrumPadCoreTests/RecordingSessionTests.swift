@@ -4,69 +4,69 @@ import XCTest
 @testable import DrumPadCore
 
 final class RecordingSessionTests: XCTestCase {
-    
+
     // MARK: - Helper
-    
+
     /// Creates a VoicePool with a default kit assignment for testing.
     private func makePool() throws -> VoicePool {
         // Use the default kit (pads 0–15 map to KitSound cases in order).
         let kit = KitAssignment.defaultKit
         return try VoicePool(sampleRate: 48000.0, kitAssignment: kit.mapping)
     }
-    
+
     // MARK: - Acceptance Criteria Tests
-    
+
     func testFreshSessionIsIdle() {
         let session = RecordingSession()
         XCTAssertEqual(session.state, .idle)
     }
-    
+
     func testShortTapNeverStartsRecording() {
         let session = RecordingSession()
-        
+
         // Press pad 3 at time 0.
         let action1 = session.padDown(pad: 3, at: 0.0)
         XCTAssertEqual(action1, .pendingLongPress(pad: 3))
-        
+
         // Release at 0.3 s (before the 0.6 s threshold).
         let action2 = session.padUp()
         XCTAssertEqual(action2, .cancelled)
-        
+
         // State stays idle.
         XCTAssertEqual(session.state, .idle)
     }
-    
+
     func testPadUpWithNoCandidateReturnsNil() {
         let session = RecordingSession()
         let action = session.padUp()
         XCTAssertNil(action)
     }
-    
+
     func testLongPressThresholdBoundary() {
         let session = RecordingSession()
-        
+
         // Press pad 3 at time 0.
         _ = session.padDown(pad: 3, at: 0.0)
-        
+
         // Tick at 0.59 s (before the threshold): no transition.
         let action1 = session.tick(now: 0.59)
         XCTAssertNil(action1)
         XCTAssertEqual(session.state, .idle)
-        
+
         // Tick at 0.6 s (exactly at the threshold): recording starts.
         let action2 = session.tick(now: 0.6)
         XCTAssertEqual(action2, .recordingStarted(pad: 3))
         XCTAssertEqual(session.state, .recording(pad: 3))
     }
-    
+
     func testFurtherTicksBeforeCapReturnNil() {
         let session = RecordingSession()
-        
+
         // Press and reach the threshold to start recording.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
         XCTAssertEqual(session.state, .recording(pad: 3))
-        
+
         // Further ticks before the cap (8 s) return nil.
         let action1 = session.tick(now: 1.0)
         XCTAssertNil(action1)
@@ -76,20 +76,20 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertNil(action3)
         XCTAssertEqual(session.state, .recording(pad: 3))
     }
-    
+
     func testAutoCapStopsRecording() {
         let session = RecordingSession()
-        
+
         // Press at 0, start recording at 0.6.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
         XCTAssertEqual(session.state, .recording(pad: 3))
-        
+
         // Tick just before the 8 s auto-cap.
         let action1 = session.tick(now: 8.5)  // 8.5 - 0.6 = 7.9 s of recording.
         XCTAssertNil(action1)
         XCTAssertEqual(session.state, .recording(pad: 3))
-        
+
         // Tick at exactly 8 s of recording (8.6 s total).
         let action2 = session.tick(now: 8.6)  // 8.6 - 0.6 = 8.0 s.
         XCTAssertEqual(action2, .stopped(pad: 3, reason: .autoCap))
@@ -104,7 +104,7 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(start, .recordingStarted(pad: 7))
         XCTAssertEqual(session.state, .recording(pad: 7))
     }
-    
+
     // MARK: - Recording countdown read-out
 
     func testRecordingRemainingNilWhenIdleAndWhenCandidatePending() {
@@ -149,57 +149,57 @@ final class RecordingSessionTests: XCTestCase {
 
     func testAnyPressDuringRecordingStopsItManually() {
         let session = RecordingSession()
-        
+
         // Press pad 3, start recording.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
         XCTAssertEqual(session.state, .recording(pad: 3))
-        
+
         // Press pad 7 during recording: stops the current recording manually.
         let action = session.padDown(pad: 7, at: 1.0)
         XCTAssertEqual(action, .stopped(pad: 3, reason: .manual))
         XCTAssertEqual(session.state, .idle)
-        
+
         // It does not start a new candidate.
         let tickAction = session.tick(now: 1.1)
         XCTAssertNil(tickAction)
         XCTAssertEqual(session.state, .idle)
     }
-    
+
     func testCandidateOnDifferentPadAfterCancelledStartsCleanly() {
         let session = RecordingSession()
-        
+
         // First candidate on pad 5, cancelled by a short tap.
         _ = session.padDown(pad: 5, at: 0.0)
         let cancelAction = session.padUp()
         XCTAssertEqual(cancelAction, .cancelled)
         XCTAssertEqual(session.state, .idle)
-        
+
         // Second candidate on pad 5, reaches threshold.
         _ = session.padDown(pad: 5, at: 1.0)
         let startAction = session.tick(now: 1.6)
         XCTAssertEqual(startAction, .recordingStarted(pad: 5))
         XCTAssertEqual(session.state, .recording(pad: 5))
     }
-    
+
     func testCommitWhileRecordingEndsAndOverrides() throws {
         let session = RecordingSession()
         let pool = try makePool()
-        
+
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
         XCTAssertEqual(session.state, .recording(pad: 3))
-        
+
         // Prepare a test buffer (1 second of audio at 48 kHz).
         let buffer = Array(repeating: Float(0.5), count: 48000)
-        
+
         // Commit the buffer.
         try session.commit(buffer, forPad: 3, to: pool)
-        
+
         // State returns to idle.
         XCTAssertEqual(session.state, .idle)
-        
+
         // The pool's voice for pad 3 is now the override (peak-normalized).
         let voice = pool.voice(forPad: 3)
         XCTAssertNotNil(voice)
@@ -209,16 +209,16 @@ final class RecordingSessionTests: XCTestCase {
         let maxSample = voice!.buffer.map { abs($0) }.max()!
         XCTAssertEqual(maxSample, 1.0, accuracy: 1e-6)
     }
-    
+
     func testCommitWithEmptyBufferThrowsButEndsRecording() throws {
         let session = RecordingSession()
         let pool = try makePool()
-        
+
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
         XCTAssertEqual(session.state, .recording(pad: 3))
-        
+
         // Commit an empty buffer: should throw but end the recording.
         do {
             try session.commit([], forPad: 3, to: pool)
@@ -226,19 +226,19 @@ final class RecordingSessionTests: XCTestCase {
         } catch let error as VoicePoolError {
             XCTAssertEqual(error, .emptyBuffer)
         }
-        
+
         // State is idle even though the commit threw.
         XCTAssertEqual(session.state, .idle)
     }
-    
+
     func testCommitPropagatesOutOfRangeError() throws {
         let session = RecordingSession()
         let pool = try makePool()
-        
+
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
-        
+
         // Commit for pad 16 (out of range): should throw.
         let buffer = Array(repeating: Float(0.5), count: 48000)
         do {
@@ -247,7 +247,7 @@ final class RecordingSessionTests: XCTestCase {
         } catch let error as VoicePoolError {
             XCTAssertEqual(error, .padOutOfRange(16))
         }
-        
+
         // State is idle.
         XCTAssertEqual(session.state, .idle)
 
@@ -282,15 +282,15 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertFalse(pool.hasOverride(pad: 3))
         XCTAssertFalse(pool.hasOverride(pad: 15))
     }
-    
+
     func testCommitPropagatesBufferTooLongError() throws {
         let session = RecordingSession()
         let pool = try makePool()
-        
+
         // Start recording pad 3.
         _ = session.padDown(pad: 3, at: 0.0)
         _ = session.tick(now: 0.6)
-        
+
         // Commit a buffer that's 8 s + 1 sample: should throw.
         let buffer = Array(repeating: Float(0.5), count: 48000 * 8 + 1)
         do {
@@ -299,11 +299,11 @@ final class RecordingSessionTests: XCTestCase {
         } catch let error as VoicePoolError {
             XCTAssertEqual(error, .bufferTooLong(samples: 48000 * 8 + 1, cap: 48000 * 8))
         }
-        
+
         // State is idle.
         XCTAssertEqual(session.state, .idle)
     }
-    
+
     func testReleaseAfterThresholdCancelsCandidate() {
         let session = RecordingSession()
 
@@ -339,7 +339,7 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertNil(session.tick(now: 8.7))
         XCTAssertEqual(session.state, .idle)
     }
-    
+
     func testPadDownWithOutOfRangePadIsIgnored() {
         let session = RecordingSession()
 
@@ -404,7 +404,7 @@ final class RecordingSessionTests: XCTestCase {
     }
 
     // MARK: - Constants
-    
+
     func testConstantsMatchPlan() {
         XCTAssertEqual(RecordingSession.longPressThreshold, 0.6)
         XCTAssertEqual(RecordingSession.autoCapSeconds, 8.0)
