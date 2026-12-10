@@ -701,3 +701,238 @@ commit when a merge changes a guarantee.
 - The remaining CoreMIDI wiring (client/port creation, source enumeration,
   notification callbacks) is verified only on a device (no host-side test
   exists for it).
+
+## Synthesis (Sources/DrumPadCore/SynthKit.swift, SynthKitDrums.swift, SynthKitFun.swift, SynthPrimitives.swift, SynthSampleRate.swift)
+
+- `SynthKit.render(_:sampleRate:)` is deterministic and validating: the same
+  sound at the same rate renders byte-identical buffers (noise layers are seeded
+  SplitMix64 streams), every buffer is finite and within -1...1, and the buffer
+  length matches the sound's documented duration at that rate. A sample rate
+  that is not finite or lies outside `VoicePool.minSampleRate`…`maxSampleRate`
+  throws `SynthRenderError.sampleRateOutOfRange` before any `Int(duration *
+  rate)` conversion (which would trap), at both the `SynthKit.render` entry and
+  every direct render function. Pinned by `testRenderDeterminism`,
+  `testRenderAllFinite`, `testRenderWithinRange`, `testRenderSampleCount`,
+  `testKitSoundDurations` (Tests/DrumPadCoreTests/SynthKitTests.swift) and
+  `testRenderThrowsForNonFiniteSampleRate`,
+  `testRenderThrowsForOutOfRangeSampleRate`,
+  `testDirectRenderFunctionsThrowForHostileRate`,
+  `testRenderAcceptsRangeEndpoints` (Tests/DrumPadCoreTests/SynthSampleRateTests.swift).
+
+- Every rendered buffer ends with a fade-out whose final sample is exactly 0
+  (the last ~5 ms ramp linearly to silence, so renders do not click). Pinned by
+  `testRenderFadeOutEndsAtExactlyZero` (SynthKitTests.swift) and the
+  `applyFadeOut`/`finish` tests in Tests/DrumPadCoreTests/SynthPrimitivesTests.swift.
+
+- The shared primitives are the documented shapes: `renderNoise` is a seeded
+  exponentially-decaying noise burst (same seed, same output; different seeds
+  diverge), `renderTone` a decaying sine, `renderSweep` linear frequency
+  interpolation from start to end over `sweepDuration` then holding end
+  frequency, each with its exact sample count. Pinned by
+  `testRenderNoiseProducesDeterministicOutput`, `testRenderNoiseDifferentSeedsDiverge`,
+  `testRenderToneSampleCount`, `testRenderToneDecays`,
+  `testRenderSweepInterpolatesThenHoldsAtEndFreq`,
+  `testRenderSweepNeverReachesEndFreqWhenSweepCoversWholeDuration`,
+  `testRenderSweepSampleCount` (SynthPrimitivesTests.swift).
+
+- Per-sound character (kick's 120→50 Hz sweep with click transient, snare's
+  180 Hz tone plus noise, clap's three bursts separated by silence, tom/laser/
+  bubble-pop/animal-blip sweep directions, tone-dominant freqs for xylophone,
+  rim, toy piano, marimba, hat/shaker/thunder noise envelopes) is pinned
+  per sound in SynthKitTests.swift (e.g. `testKickDominantFrequency`,
+  `testSnareHas180HzToneAndNoise`, `testClapHasThreeBurstsSeparatedBySilence`,
+  `testXylophoneDominantFrequency`, `testThunderIsLongLowRumblingNoise`) and by
+  `testKitSoundCount` / `testKitSoundNamesDistinct` over `KitSound.allCases`
+  (KitSound.swift).
+
+## SplitMix64 (Sources/DrumPadCore/SplitMix64.swift)
+
+- The seeded PRNG is deterministic: the same seed always yields the same
+  stream, matching the reference SplitMix64 sequence for seeds 0 and 1;
+  different seeds diverge. `nextDouble` lies in [0, 1) and `nextSigned` in
+  [-1, 1), matching reference values. Pinned by
+  `testNextMatchesReferenceSequenceForSeedZero`,
+  `testNextMatchesReferenceSequenceForSeedOne`, `testDifferentSeedsDiverge`,
+  `testNextDoubleInRange`, `testNextDoubleMatchesReferenceValues`,
+  `testNextSignedInRange`, `testNextSignedMatchesReferenceValues`,
+  `testSameSeedReproducesSameSequence`
+  (Tests/DrumPadCoreTests/SplitMix64Tests.swift).
+
+## PadLayout (Sources/DrumPadCore/PadLayout.swift)
+
+- `PadLayout.padRange` (0..<16) is the single definition every pad-index guard
+  derives from; `isValid` is the shared predicate. `slot(forPad:)` returns the
+  reading-order row/column (index / columns, index % columns) and throws
+  `PadGridError.indexOutOfRange` outside 0–15; `padIndex(row:column:)` is its
+  inverse and returns nil outside the grid; `readingOrder` lists 0–15 in
+  reading order. Pinned by `testSlotForPad0`, `testSlotForPad5`,
+  `testSlotForPad15`, `testSlotForPad16Throws`, `testSlotForPadMinus1Throws`,
+  `testIsValidAcceptsBoundaryPadIndices`, `testIsValidRejectsOutOfRangeIndices`,
+  `testPadRangeMatchesReadingOrderCount`, `testPadIndexRow2Column3`,
+  `testPadIndexRow4Column0ReturnsNil`, `testPadIndexRow0Column4ReturnsNil`,
+  `testReadingOrder`, `testPadIndexNegativeRowReturnsNil`
+  (Tests/DrumPadCoreTests/PadLayoutTests.swift).
+
+## ConnectionTracker + MIDIService (Sources/DrumPadCore/ConnectionTracker.swift, MIDIService.swift)
+
+- `ConnectionTracker` derives the connection dot's status: `connected` exactly
+  when at least one endpoint is registered; only the first endpoint
+  (disconnected→connected) and the last removal (connected→disconnected)
+  report a status change (`true`), an unknown-id removal or a non-last removal
+  reports `false`. Reconnecting after a full disconnect works. Pinned by
+  `freshTrackerIsDisconnected`, `firstEndpointConnectsAndSecondDoesNotChangeStatus`,
+  `statusChangesOnlyWhenTheLastEndpointLeaves`,
+  `removingAnUnknownIdNeverChangesStatus`, `reconnectAfterDisconnectWorks`,
+  `reappearingEndpointUpdatesInPlaceWithoutStatusChange`
+  (Tests/DrumPadCoreTests/ConnectionTrackerTests.swift).
+
+- `EndpointRegistry` (MIDIService.swift) keeps endpoints in first-seen order:
+  a new id appends, a reappearance updates the info in place without
+  reordering, and removing an unknown id is a no-op. `MIDIEndpointInfo`
+  renders the CoreMIDI object id as a String so the type is CoreMIDI-free and
+  unit-testable anywhere. Pinned by `testEndpointAppearedAppendsInFirstSeenOrder`,
+  `testRemovingMiddleEndpointKeepsOrderOfOthers`,
+  `testRemovingUnknownIdIsNoOp`, `testReappearanceUpdatesInPlaceWithoutReordering`
+  (Tests/DrumPadCoreTests/PortSelectionTests.swift).
+
+## DiscoveryState + PortSelection (Sources/DrumPadCore/DiscoveryState.swift, PortSelection.swift)
+
+- `NoteCollector` records distinct struck notes ascending, deduplicated, with
+  no cap (qualification at 16 is PortSelector's rule, not the collector's):
+  velocity-0 releases and notes outside MIDI range 0–127 are ignored, so they
+  never occupy a distinct-note slot. Pinned by
+  `collectorSortsNotesAscendingNotArrivalOrder`, `collectorDeduplicatesRepeatedNotes`,
+  `collectorIgnoresVelocityZeroReleases`, `collectorIgnoresNotesOutsideMIDIRange`,
+  `collectorIsUnboundedBeyondPadCount`,
+  `storeIgnoresReleasesTowardQualificationCount`,
+  `storeIgnoresOutOfRangeNotesTowardQualification`
+  (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift). The store-level
+  endpoint-lifecycle guarantees (first-seen order, reappearance in place,
+  dormancy, boundedness) are pinned by the same file; see the PadSession
+  endpoint lifecycle section above.
+
+- `PortSelector.padNoteRange(from:)` anchors the pad-note range at the FIRST
+  connection (first-seen order) holding ≥16 distinct notes with a fully
+  populated 16-consecutive-note window, returning nil when no connection holds
+  such a window; `select(from:)` keeps the connections with ≥16 distinct
+  in-range notes in first-seen order, falls back to ALL connections when none
+  qualify, and returns empty for empty input; it counts distinct notes, not
+  duplicates. `MIDIFilter.isPadNote` accepts only a velocity > 0, in-range
+  (0–127), mapped note. Pinned by `testPadNoteRangeAnchorsAtFirstConnectionWith16DistinctNotes`,
+  `testPadNoteRangeSkipsShorterConnectionAndUsesFirstQualifier`,
+  `testPadNoteRangeIsNilWhenNoConnectionHolds16DistinctNotes`,
+  `testPadNoteRangeCountsDistinctNotesNotDuplicates`,
+  `testPadNoteRangeIgnoresStrayNoteBelowThePadSet`,
+  `testSelectPrefersPadRangePortOverOutOfRangeJunkPort`,
+  `testMixedPadPlusExtraSetStillQualifiesAndJunkPortIsExcluded`,
+  `testStrayLowNoteDoesNotCostThePadPortItsPreference`,
+  `testScatteredAnchorThatDoesNotFillRangeFallsBackToAll`,
+  `testSelectPrefersQualifyingConnectionsInFirstSeenOrder`,
+  `testSelectFallsBackToAllWhenNoneQualify`, `testSelectWithEmptyInputReturnsEmpty`,
+  `testSelectQualifiesOnDistinctNotesNotDuplicates`, `testIsPadNoteRejectsVelocityZero`,
+  `testIsPadNoteRejectsUnmappedNote`, `testIsPadNoteAcceptsMappedNoteWithVelocity`,
+  `testIsPadNoteAcceptsMappedNoteWithLowVelocity`, `testIsPadNoteRejectsNotesOutsideMIDIRange`
+  (Tests/DrumPadCoreTests/PortSelectionTests.swift).
+
+## KitAssignment + KitPalette (Sources/DrumPadCore/KitAssignment.swift, KitPalette.swift)
+
+- `KitAssignment.defaultKit` maps pads 0–15 in `KitSound.allCases` order
+  (pad 0 kick, pad 15 animal blip) and carries the name "DrumPad Kit"; init
+  validates the mapping (rejects empty, 15-entry, negative, or ≥16 keys)
+  regardless of name. `sound(forPad:)` returns nil outside `PadLayout.padRange`.
+  `remapped(note:toPad:)` overrides a single pad without mutating the original
+  and returns nil for out-of-range keys. Pinned by `testDefaultKitPad0IsKick`,
+  `testDefaultKitPad15IsAnimalBlip`, `testDefaultKitAllPadsMatchAllCases`,
+  `testDefaultKitNameIsDrumPadKit`, `testInitRejectsMappingWith15Entries`,
+  `testInitRejectsMappingWithKey16`, `testInitRejectsMappingWithNegativeKey`,
+  `testSoundForPadReturnsNilForNegativeIndex`, `testSoundForPadReturnsNilForIndex16`,
+  `testRemappedOverridesSinglePad`, `testRemappedDoesNotMutateOriginal`,
+  `testRemappedReturnsNilForOutOfRangeKey` (Tests/DrumPadCoreTests/KitAssignmentTests.swift).
+
+- `KitPalette.hue(for:)` maps each `KitSound` to a distinct hue inside
+  0..<1, successive sounds advancing by an even 1/16 step modulo one, stable
+  across calls. Pinned by `testHueIsInsideUnitIntervalForAllSounds`,
+  `testHuesArePairwiseDistinct`, `testSuccessiveSoundsAdvanceByEvenStepModuloOne`,
+  `testHueIsStableAcrossCalls` (Tests/DrumPadCoreTests/KitPaletteTests.swift).
+
+## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
+
+- `RemapPersistence.encode`/`decode` round-trip the bindings dictionary, and
+  `decodeBindingData` is the load gate: malformed data, a wrong JSON shape,
+  out-of-pad-range values, negative note keys, and notes above the MIDI range
+  are rejected (nil or throw) rather than loaded as a corrupt mapping. Pinned
+  by `testEncodeDecodeRoundTrip`, `testDecodeMalformedDataReturnsNil`,
+  `testEncodeDecodeEmptyBindingsRoundTrip`, `testDecodeWrongJSONShapeReturnsNil`,
+  `testDecodeBindingDataRoundTripValid`,
+  `testDecodeBindingDataCorruptedFileThrowsInsteadOfSilentlyResetting`,
+  `testDecodeBindingDataRejectsOutOfPadRangeValues`,
+  `testDecodeBindingDataRejectsNegativeNoteKeys`,
+  `testDecodeBindingDataRejectsNotesAboveMIDIRange`
+  (Tests/DrumPadCoreTests/RemapPersistenceTests.swift).
+
+## RecordingGesture (Sources/DrumPadApp/RecordingGesture.swift)
+
+- The app-layer gesture owns the mic-capture and permission seams and routes
+  the `RecordAction` stream from `RecordingSession`: a fresh press is a
+  pending long-press, the 0.6 s threshold (`RecordingSession.longPressThreshold`)
+  arms the recording, a release before the threshold cancels without capture,
+  the 8 s auto-cap (`RecordingSession.autoCapSeconds`) stops and commits
+  without release, and a committed buffer swaps in as the pad's audio override
+  through the `onOverrideCommit` callback while `onRecordingPadChange`
+  republishes the mirror. A failed `mic.start()` ends the gesture with no
+  commit (the pad keeps its kit sound). Pinned by
+  `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
+  `testReleaseBeforeThresholdCancelsWithoutCapture`,
+  `testAutoCapStopsAndCommitsWithoutRelease`,
+  `testCaptureStartFailureEndsGestureWithoutCommit`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the session by
+  `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
+  (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
+
+## RootView + GrownUpsSheet + DrumPadApp (Sources/DrumPadApp/RootView.swift, GrownUpsSheet.swift, DrumPadApp.swift)
+
+- The brief's child-safety contract — "a child mashing pads cannot break or
+  permanently change anything" — is structural: all chrome (remap, master
+  volume, connection help, about) lives behind the ⚙️ `GrownUpsSheet`, and the
+  sheet's two persisted changes (start/stop remap, reset remap) each require a
+  ~0.6 s long-press (`remapLongPressSeconds`); a plain tap never starts,
+  alters, or erases a binding. `RootView`'s grid shape comes from
+  `PadLayout.columns`, not a fresh literal. No host-side SwiftUI test exists;
+  the underlying state contracts are pinned by the AppState sections above
+  (learn-mode consumption, `clearRemap` persistence, volume clamping) —
+  the gate itself is verified on a device.
+- `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once,
+  captures a construction failure as a renderable error value (never traps),
+  and on success attaches audio, MIDILink, ScreenAwake, and a 0.1 s ticker
+  that drives `tickFlashExpiry()`/`tickRecordGesture()`. The failure capture
+  is pinned by `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
+  `testLaunchCapturesInvalidKitAsFailure` (Tests/DrumPadAppTests/AppStateLaunchTests.swift);
+  the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
+
+## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
+
+- `RemapStore.swift` and `VolumeStore.swift` are protocol seams like
+  `PadAudio`/`MicCapture`: `UserDefaultsRemapStore` (suite `"drumpadapp"`,
+  key `"remapBindings"`) and `UserDefaultsVolumeStore` (suite `"drumpadapp"`,
+  key `"masterVolume"`) are the real backends; `NoRemapStore`/`NoVolumeStore`
+  are the tests/previews defaults (nil load, no-op save). Their round-trip,
+  missing-vs-zero, and clamping contracts are pinned under the AppState
+  remap-persistence and master-volume bullets above
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift, AppStateVolumeTests.swift).
+
+## Coverage index (every source file, 2026-12-09 sweep)
+
+Every file under `Sources/DrumPadCore/` and `Sources/DrumPadApp/` is named
+somewhere above: Error descriptions (PadErrors.swift), RecordingSession
+(RecordingSession.swift), VoicePool (VoicePool.swift), GridSessionState
+(GridSessionState.swift), PadSession (PadSession.swift), PadMapper
+(PadMapper.swift), AppState (AppState.swift — including the AudioPlayback.swift
+audio seam, the AudioSessionConfig.swift session seam, the MicCapture.swift
+permission/capture seam, the PadHaptics.swift haptics seam, and the
+VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
+(MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
+(ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/
+SynthSampleRate, SplitMix64, PadLayout, ConnectionTracker, MIDIService,
+DiscoveryState, PortSelection, KitAssignment, KitPalette, RemapPersistence,
+RecordingGesture, RootView, GrownUpsSheet, DrumPadApp (their own sections
+above).
