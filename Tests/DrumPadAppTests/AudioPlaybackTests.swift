@@ -5,6 +5,12 @@
 // builder force-unwraps a nonzero frame count, so a dropped guard is a
 // crash, not a wrong value). The happy-path smoke test lives in
 // AppStateTests (testAudioPlaybackPreloadsAndPlaysWithoutHardware).
+//
+// The restart seam (`isRunning` / `restartIfStopped`, pinned in
+// docs/invariants.md's interruption-recovery section) is tested against the
+// REAL engine here — the AudioInterruptionRecoveryTests pin the same contract
+// only through a fake playback, so a broken real conformance (e.g. a restart
+// that never starts, the exact bug recovery exists for) would go unnoticed.
 
 import XCTest
 @testable import DrumPadApp
@@ -40,6 +46,36 @@ final class AudioPlaybackTests: XCTestCase {
         let playback = AudioPlayback(sampleRate: 48_000, buffers: [3: [0.5, -0.5, 0.25]])
         playback.replace(pad: 3, samples: [0.9, -0.9, 0.4, 0.1, -0.2, 0.3])
         playback.play(pad: 3, gain: 0.7)
+    }
+
+    /// "`isRunning` (read-through to `engine.isRunning`)": a freshly built
+    /// playback has not started its engine, so it must report false. A
+    /// hardcoded-true read-through would silently break the restart guard's
+    /// premise ("restart only when stopped").
+    func testIsRunningIsFalseBeforeStart() {
+        let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5]])
+        XCTAssertFalse(playback.isRunning,
+                       "a playback whose start() was never called must report not-running")
+    }
+
+    /// "Restarts the engine only when it is stopped (after an interruption or
+    /// a route change); a no-op while it is running": `restartIfStopped()` on
+    /// the stopped engine brings it up (`isRunning` flips to true), and a
+    /// redundant second call leaves it running. This is the real-backend half
+    /// of the interruption-recovery guarantee — without it the pads stay
+    /// silent for the rest of the session after an iOS interruption.
+    /// Requires a host whose audio hardware accepts `engine.start()` (the
+    /// project's test host does; a start failure leaves the engine stopped,
+    /// the documented degrade-to-silence path).
+    func testRestartIfStoppedStartsTheStoppedEngineAndIsNoOpWhileRunning() {
+        let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5]])
+        XCTAssertFalse(playback.isRunning)
+        playback.restartIfStopped()
+        XCTAssertTrue(playback.isRunning,
+                      "restartIfStopped must start the stopped engine")
+        // A second call is the documented no-op: still running, no trap.
+        playback.restartIfStopped()
+        XCTAssertTrue(playback.isRunning)
     }
 
     /// "Pads with no node (unassigned or empty buffer) are a no-op" for

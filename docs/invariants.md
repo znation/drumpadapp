@@ -703,7 +703,11 @@ commit when a merge changes a guarantee.
   `NoAudioInterruptionRecovery` elsewhere) to the started playback exactly
   once, after `playback.start()` succeeds. Pinned by the tests in
   Tests/DrumPadAppTests/AudioInterruptionRecoveryTests.swift (restart
-  contract, observer parsing, macOS no-op factory, launch wiring).
+  contract, observer parsing, macOS no-op factory, launch wiring) and, for
+  the REAL `AudioPlayback` conformance (`isRunning` false before start;
+  `restartIfStopped()` starts the stopped engine and is a no-op while
+  running), by Tests/DrumPadAppTests/AudioPlaybackTests.swift.
+  (added by the coverage role 2026-12-09)
 
 ### Audio session seam (Sources/DrumPadApp/AudioSessionConfig.swift)
 
