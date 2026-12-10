@@ -477,9 +477,10 @@ commit when a merge changes a guarantee.
   (now `public private(set)`), refreshed by `init` and every `sync()`;
   `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`
   (NaN to 0.0) before forwarding to the throwing core setter, so the UI can
-  never hand the session a rejected value. `RootView` shows the volume slider
-  only after a long-press on the status text — the grown-ups gate — and pads
-  carry their reading-order number (1–16, top-left first) as an overlay.
+  never hand the session a rejected value. `GrownUpsSheet`, opened from
+  `RootView`'s ⚙️ button, shows the volume slider behind the grown-ups gate,
+  and pads carry their reading-order number (1–16, top-left first) as an
+  overlay.
   Pinned by `testMasterVolumeStartsAtDefault`,
   `testSetMasterVolumeHalvesStrikeGainExactly`,
   `testSetMasterVolumeClampsOutOfRangeWithoutThrowing`, and
