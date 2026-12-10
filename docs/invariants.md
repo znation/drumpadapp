@@ -534,7 +534,12 @@ commit when a merge changes a guarantee.
   (`AVAudioApplication` on iOS 17 / macOS 14, granted on older hosts);
   `AppState.requestMicPermission(completion:)` forwards the pre-prompt's system
   request, and `RootView` shows the explanation alert only on the first
-  `.notDetermined` press. `MicCapture.samples(from:)` reads a recorded file
+  `.notDetermined` press. The pre-prompt's deferred press is routed through
+  `RecordPromptGate` (Sources/DrumPadApp/RecordPromptGate.swift): a press
+  whose originating drag ends before the alert is answered is discarded, so
+  answering the alert can never arm a recording on a pad the child is no
+  longer touching (the orphaned-press fix; a granted press with a still-live
+  drag presses for real as before). `MicCapture.samples(from:)` reads a recorded file
   back to mono `[Float]`, deletes the file, and returns nil for a missing or
   empty capture. Pinned by
   `testDeniedPermissionBlocksRecordPressEntirely`,
@@ -543,6 +548,10 @@ commit when a merge changes a guarantee.
   `testGrantedProviderRunsThePartOneLifecycleUnchanged`,
   `testAVMicCaptureStopWithoutStartReturnsNil`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift),
+  `testDragEndingBeforeTheAnswerDiscardsTheDeferredPress`,
+  `testAnswerWithLiveDragPressesThePendingPad`, and
+  `testPromptShowsOnlyOnce`
+  (Tests/DrumPadAppTests/RecordPromptGateTests.swift),
   `testSamplesRoundTripMatchesWrittenSequenceAndDeletesFile`,
   `testSamplesReturnsNilForMissingFile`,
   `testSamplesReturnsNilForEmptyCapture`, and

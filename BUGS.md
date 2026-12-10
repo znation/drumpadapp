@@ -8,29 +8,6 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
-### First-launch record prompt orphans its press: the deferred `recordPress` fires with the finger long gone, so an unattended recording captures ambient audio up to the 8 s auto-cap (found by the bugfix role 2026-12-09)
-
-  Symptom: on a first long-press while mic permission is `.notDetermined`, `RootView.beginRecord`
-  shows the "Record from the microphone?" alert instead of pressing. The user's finger leaves the pad
-  before the alert can be answered, so the drag's `onEnded` fires first (no gesture is armed yet —
-  `recordRelease` no-ops). Tapping "Allow" then runs the deferred `Task { await appState.recordPress(pad:) }`
-  with the finger long gone. `RecordingSession.padDown` arms a candidate; the app ticker's
-  `tickRecordGesture` crosses the 0.6 s threshold and starts a recording on a pad nobody is holding.
-  `MicCapture` records ambient room audio for up to the 8 s auto-cap and commits it as that pad's
-  sound override — the pad's kit sound is silently replaced by room noise until relaunch. This
-  violates the record-gesture contract in `RecordingSession.padUp`'s docs ("the recording must not
-  continue on a pad the child is no longer touching") and the brief's "long-press a pad to record".
-
-  Reproduce (device): fresh install (permission `.notDetermined`), long-press any pad, answer the
-  alert, do not touch anything for 8 s — the pad turns red and records; its sound is then replaced.
-  Offline reproduction is not available: the defect lives in the SwiftUI view's prompt flow
-  (`RootView.beginRecord` + the alert's Allow button), which the test suite does not exercise.
-
-  Candidate fix (not yet designed): make the deferred press safe — e.g. discard the prompt-pad press
-  when the originating drag has already ended (the child must press again after granting), or track
-  finger-down state across the prompt. The UX choice (consume-the-first-press vs. re-press) may be
-  the director's/user's call; the defect itself is that an unattended recording can arm and commit.
-
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
   **Needs review 2026-12-09 by director: the diff rule is harness-side — verified no diff-rule logic,
   gate config, or repo knob exists in this repo, and both cited commits (8ac01ab1: BUGS-FIXED.md +8 /

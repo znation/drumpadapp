@@ -19,12 +19,10 @@ struct RootView: View {
     /// Recording pre-prompt (§8): shown on the first long-press while access
     /// is `.notDetermined`; its confirm button triggers the system request.
     @State private var showingMicPrompt = false
-    /// The pad whose long-press triggered the pre-prompt, pressed for real
-    /// once access is granted.
-    @State private var promptPad: Int? = nil
-    /// True once the pre-prompt has shown: after the first decision it never
-    /// shows again (§8's "on first long-press only").
-    @State private var micPromptShown = false
+    /// The pre-prompt's press bookkeeping (which pad is pending, whether the
+    /// prompt has shown). Extracted so the orphaned-press fix is testable:
+    /// a press whose drag ends before the alert is answered is discarded.
+    @State private var promptGate = RecordPromptGate()
     /// True once the pad's drag gesture has pressed for this touch — repeated
     /// `.onChanged` calls must not re-press.
     @State private var pressing = false
@@ -87,6 +85,12 @@ struct RootView: View {
                                 .onEnded { _ in
                                     guard pressing else { return }
                                     pressing = false
+                                    // If this drag triggered the pre-prompt,
+                                    // its deferred press is now orphaned (the
+                                    // finger is gone) and the gate discards
+                                    // it, so answering the alert can never
+                                    // arm an unattended recording.
+                                    promptGate.dragEnded(pad: index)
                                     // Async: the release awaits the mic's
                                     // finalization, which suspends instead
                                     // of blocking the main thread.
@@ -115,13 +119,17 @@ struct RootView: View {
         .alert("Record from the microphone?", isPresented: $showingMicPrompt) {
             Button("Allow") {
                 appState.requestMicPermission { granted in
-                    if granted, let pad = promptPad {
+                    // The gate returns the pad to press for real only if the
+                    // originating drag is still live; an orphaned press (the
+                    // drag ended before the answer) presses nothing.
+                    if let pad = promptGate.answer(granted: granted) {
                         Task { await appState.recordPress(pad: pad) }
                     }
-                    promptPad = nil
                 }
             }
-            Button("Don't Allow", role: .cancel) { promptPad = nil }
+            Button("Don't Allow", role: .cancel) {
+                promptGate.answer(granted: false)
+            }
         } message: {
             Text("DrumPad records from the microphone only to let you replace a pad's sound. Nothing is saved or shared.")
         }
@@ -132,14 +140,12 @@ struct RootView: View {
     /// requests access and presses for real); a denied press no-ops (the
     /// gesture's guard also blocks it). Granted presses go straight through.
     private func beginRecord(onPad index: Int) {
-        switch appState.permissionStatus {
-        case .granted:
-            Task { await appState.recordPress(pad: index) }
-        case .notDetermined where !micPromptShown:
-            micPromptShown = true
-            promptPad = index
+        switch promptGate.beginPress(pad: index, permission: appState.permissionStatus) {
+        case .pressNow(let pad):
+            Task { await appState.recordPress(pad: pad) }
+        case .showPrompt:
             showingMicPrompt = true
-        case .notDetermined, .denied:
+        case .ignore:
             break
         }
     }

@@ -5,6 +5,47 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### First-launch record prompt orphans its press: the deferred `recordPress` fires with the finger long gone, so an unattended recording captures ambient audio up to the 8 s auto-cap (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: on a first long-press while mic permission is `.notDetermined`, `RootView.beginRecord`
+  shows the "Record from the microphone?" alert instead of pressing. The user's finger leaves the pad
+  before the alert can be answered, so the drag's `onEnded` fires first (no gesture is armed yet —
+  `recordRelease` no-ops). Tapping "Allow" then runs the deferred `Task { await appState.recordPress(pad:) }`
+  with the finger long gone. `RecordingSession.padDown` arms a candidate; the app ticker's
+  `tickRecordGesture` crosses the 0.6 s threshold and starts a recording on a pad nobody is holding.
+  `MicCapture` records ambient room audio for up to the 8 s auto-cap and commits it as that pad's
+  sound override — the pad's kit sound is silently replaced by room noise until relaunch. This
+  violates the record-gesture contract in `RecordingSession.padUp`'s docs ("the recording must not
+  continue on a pad the child is no longer touching") and the brief's "long-press a pad to record".
+
+  Reproduce (device): fresh install (permission `.notDetermined`), long-press any pad, answer the
+  alert, do not touch anything for 8 s — the pad turns red and records; its sound is then replaced.
+  Offline reproduction is not available: the defect lives in the SwiftUI view's prompt flow
+  (`RootView.beginRecord` + the alert's Allow button), which the test suite does not exercise.
+
+  Candidate fix (not yet designed): make the deferred press safe — e.g. discard the prompt-pad press
+  when the originating drag has already ended (the child must press again after granting), or track
+  finger-down state across the prompt. The UX choice (consume-the-first-press vs. re-press) may be
+  the director's/user's call; the defect itself is that an unattended recording can arm and commit.
+
+  Fix: extracted the pre-prompt's press routing out of `RootView`'s `@State` into `RecordPromptGate`
+  (Sources/DrumPadApp/RecordPromptGate.swift). The two candidate fixes converge — both must avoid
+  arming a recording with no finger down — so no product fork remained: the gate discards the pending
+  press when the drag that triggered the prompt ends (`dragEnded(pad:)`), so the Allow button
+  (`answer(granted:)`) presses nothing for an orphaned press and the child presses again after
+  granting; a granted press whose drag is still live presses for real exactly as before, and the
+  pre-prompt still shows only on the first `.notDetermined` press. `RootView` now routes the pad
+  drag's begin/end and the alert's answer through the gate. The red→green regression test
+  `testDragEndingBeforeTheAnswerDiscardsTheDeferredPress`
+  (Tests/DrumPadAppTests/RecordPromptGateTests.swift) fails with the discard removed and passes
+  with it.
+
+  **Validation gap:** no-repro — the orphaned press lived in `RootView`'s SwiftUI view-state prompt
+  flow, which the suite does not exercise and which had no offline reproduction (the entry records
+  "offline reproduction is not available"); confirming the fix required extracting the press routing
+  into a testable `RecordPromptGate` seam whose red-then-green test reproduces the orphaned press
+  deterministically.
+
 ### A fresh launch comes up muted: `UserDefaultsVolumeStore.load()` reads a never-stored key as 0.0, not nil (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: on a first launch (or any relaunch before the grown-ups slider was ever moved),
