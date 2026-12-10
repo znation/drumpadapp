@@ -103,6 +103,7 @@ DrumPad/
     MicCapture.swift         — mic capture + permission seams
     PadHaptics.swift         — CoreHaptics seam for strike feedback
     RemapStore.swift         — remap-binding persistence seam
+    VolumeStore.swift        — master-volume persistence seam
     GrownUpsSheet.swift      — gated grown-ups ⚙️ sheet
   Tests/                     DrumPadCoreTests/, DrumPadAppTests/ — mirror Sources
 ```
