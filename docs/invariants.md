@@ -619,10 +619,6 @@ commit when a merge changes a guarantee.
   so `samples(from:)`'s defer — the only deletion path — never executed), and
   recorded mic audio must never survive a relaunch (the brief's "nothing the
   user records is ever persisted"). Pinned by
-  `testSweepDeletesOrphanedCaptureFilesAndKeepsForeignFiles`,
-  `testSweepToleratesMissingDirectory`
-  (Tests/DrumPadAppTests/MicCaptureTests.swift).
-  Also pinned by
   `testDeniedPermissionBlocksRecordPressEntirely`,
   `testNotDeterminedPressStartsNothingUntilPrePromptGrant`,
   `testNotDeterminedWithDeniedRequestStaysBlocked`,
@@ -641,7 +637,9 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadAppTests/PadPressTrackerTests.swift),
   `testSamplesRoundTripMatchesWrittenSequenceAndDeletesFile`,
   `testSamplesReturnsNilForMissingFile`,
-  `testSamplesReturnsNilForEmptyCapture`, and
+  `testSamplesReturnsNilForEmptyCapture`,
+  `testSweepDeletesOrphanedCaptureFilesAndKeepsForeignFiles`,
+  `testSweepToleratesMissingDirectory`, and
   `testTruncationCapMatchesVoicePoolConstant`
   (Tests/DrumPadAppTests/MicCaptureTests.swift).
 - Remap "learn" mode (`startLearning(pad:)`, `stopLearning()`,
