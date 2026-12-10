@@ -92,10 +92,10 @@ matching the brief's "Data Not Collected" label.
 No app-code change; `Package.swift` and `Sources/` untouched.
 
 **Files touched.** `DrumPad/PrivacyInfo.xcprivacy` (new), `DrumPad.xcodeproj/project.pbxproj`
-(edit), `docs/ios-app.md` (one line). Same change also registered
-`Sources/DrumPadApp/VolumeStore.swift` in the pbxproj — it merged in 0fb598fd without a project
-entry, so the app target did not compile and the xcodebuild acceptance criterion could not pass
-without that one-file fix.
+(edit), `docs/ios-app.md` (one line). Note: `Sources/DrumPadApp/VolumeStore.swift` merged in
+0fb598fd without a project entry (leaving the app target uncompilable), but that registration
+landed separately in 7d3560b (the AppIcon change) before this one; this change's xcodebuild
+acceptance criterion passed on top of it, not because of it.
 
 **Acceptance criteria.**
 

@@ -85,7 +85,6 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000F0B ,
-				AA0000000000000000000F0D ,
 				AA0000000000000000000F0F ,
 			);
 			name = "DrumPad support";
