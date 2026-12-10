@@ -493,6 +493,14 @@ commit when a merge changes a guarantee.
   `testMidiDataPlaysMappedStrikesThroughAudio`,
   `testInterleavedEndpointsKeepSeparateParserState`, and
   `testEndpointDisappearanceDropsItsParserState` (AppStateTests.swift).
+- Direct pad strike (`PadSession.strike(pad:velocity:)`, exposed as
+  `AppState.strike(pad:velocity:)`): the on-screen tap seam. Bypasses the
+  hardware pipeline — no note observed, no mapper gate, nothing in the note
+  store or activity log — so GUI taps sound and flash with or without a
+  controller, including before auto-map completes. Suppressed for the pad
+  being recorded, like `handle`. Pinned by
+  `testStrikePlaysWithoutMappingAndSuppressesRecordingPad`
+  (PadSessionTests.swift).
 - Haptics seam: a mapped strike fires the injected `PadHaptics.trigger()`
   exactly when audio plays, on both `feed` and `midiData`; discovery feeds,
   unmapped notes, and note-offs never fire it. `init`'s `haptics:` parameter

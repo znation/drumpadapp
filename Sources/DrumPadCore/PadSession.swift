@@ -180,6 +180,32 @@ public final class PadSession {
         )
     }
 
+    /// Strikes a pad directly, bypassing the hardware event pipeline: no note
+    /// is observed, no mapper gate applies, and nothing enters the note store
+    /// or the controller-activity log. The on-screen tap seam uses this so the
+    /// GUI makes sound with or without a controller — including before
+    /// auto-map completes, which discovery feeds never do.
+    ///
+    /// Returns nil for an out-of-range pad, a release (velocity 0), or a
+    /// strike of the pad currently being recorded (the record gesture is the
+    /// strike itself — the same suppression `handle` applies). The outcome's
+    /// `note` is the pad's currently bound hardware note, or -1 when none is
+    /// bound: a direct strike implies no note.
+    public func strike(pad: Int, velocity: Int) -> PadSessionOutcome? {
+        guard PadLayout.isValid(pad), velocity > 0 else { return nil }
+        if case .recording(pad: let recordingPad) = recording.state,
+           recordingPad == pad {
+            return nil
+        }
+        grid.flash(pad: pad, at: now())
+        return PadSessionOutcome(
+            pad: pad,
+            gain: mapper.gain(for: velocity) * masterVolume,
+            note: mapper.noteForPad[pad] ?? -1,
+            voiceIsOverride: pool.hasOverride(pad: pad)
+        )
+    }
+
     /// Advances the grid's flash expiry to the given time.
     public func advance(now: Double) {
         grid.advance(to: now)

@@ -290,6 +290,18 @@ final class AppState: ObservableObject {
         return outcome
     }
 
+    /// Direct pad strike for on-screen taps: plays and flashes the pad
+    /// without routing through the hardware pipeline, so the GUI makes sound
+    /// with or without a controller. Not a controller event: nothing lands in
+    /// the activity log and discovery is untouched.
+    @discardableResult
+    func strike(pad: Int, velocity: Int) -> PadSessionOutcome? {
+        let outcome = session.strike(pad: pad, velocity: velocity)
+        playStrike(outcome)
+        sync()
+        return outcome
+    }
+
     // MARK: - Learn mode
 
     /// Arms learn mode on a pad: the next valid note-on binds to it instead

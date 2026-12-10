@@ -38,7 +38,7 @@ final class PadMapper {
     private var observedNotes: [Int] = []
 
     /// Pad index → note number bound to it (includes manual overrides).
-    private var noteForPad: [Int: Int] = [:]
+    private(set) var noteForPad: [Int: Int] = [:]
 
     /// Notes that were manually remapped before auto-map completed.
     /// These bindings survive auto-map.

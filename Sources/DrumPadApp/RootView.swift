@@ -84,7 +84,7 @@ struct RootView: View {
                             if appState.learningPad != nil {
                                 appState.startLearning(pad: index)
                             } else {
-                                appState.feed(note: index + 1, velocity: 100)
+                                appState.strike(pad: index, velocity: 100)
                             }
                         }
                         // Zero-distance drag: the first change presses the

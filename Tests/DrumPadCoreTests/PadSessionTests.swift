@@ -414,6 +414,33 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(after!.voiceIsOverride)
     }
 
+    // MARK: - Direct pad strike (on-screen taps)
+
+    func testStrikePlaysWithoutMappingAndSuppressesRecordingPad() throws {
+        // The GUI tap seam: no hardware event ever completes auto-map, yet a
+        // direct strike must play and flash immediately.
+        let session = try PadSession(
+            sampleRate: 48000,
+            kitAssignment: KitAssignment.defaultKit.mapping,
+            now: { 0 }
+        )
+        XCTAssertFalse(session.isMapped)
+        let outcome = session.strike(pad: 4, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 4)
+        XCTAssertGreaterThan(outcome?.gain ?? 0, 0.3)
+        XCTAssertTrue(session.flashingPads.contains(4))
+        // Releases and out-of-range pads are no-ops.
+        XCTAssertNil(session.strike(pad: 4, velocity: 0))
+        XCTAssertNil(session.strike(pad: 16, velocity: 100))
+        // The pad being recorded is the gesture itself: suppressed, like handle.
+        XCTAssertNotNil(session.record(pad: 4, at: 0))
+        // The gesture arms at the 0.6 s threshold via the ticker; only then
+        // is the pad "recording" and a strike of it suppressed.
+        XCTAssertNotNil(session.recordTick(now: 0.7))
+        XCTAssertNil(session.strike(pad: 4, velocity: 100))
+        XCTAssertNotNil(session.strike(pad: 5, velocity: 100))
+    }
+
     // MARK: - VoicePool.hasOverride
 
     func testHasOverrideAccessor() throws {
