@@ -5,6 +5,38 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### EndpointNoteStoreTests do not compile: tests pin `EndpointNoteStore.isLive(id:)`, which a reviewer revision removed (found by the clean role 2026-12-09) — fixed 2026-12-09 by the review role
+
+  Symptom: on main's tip, `swift build` passes but `swift build --build-tests` fails with 7
+  `value of type 'EndpointNoteStore' has no member 'isLive'` errors, all in
+  Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift (lines 203, 204, 228, 242, 250, 274,
+  287; the failing file is reported per compile unit). The whole test target is red, so no
+  test can run at all.
+  Reproduce: `swift build --build-tests` in a clean worktree of main; grep the log for
+  `no member 'isLive'`.
+  Cause: commit 1eecee2 (feature) added `EndpointNoteStore.isLive(id:)` in
+  Sources/DrumPadCore/DiscoveryState.swift and the coverage run 765bed6 wrote tests against
+  it. Reviewer revision e23ca0c then removed `isLive` as "unclaimed dead code" (zero
+  Sources callers at that moment) without checking the test target — a merge-order collision:
+  coverage branched from a tree where the method existed. The tests pin the dormant/live
+  contract documented on `EndpointNoteStore` (ids never observed are live; `markDisappeared`
+  marks dormant; `remove` clears the mark).
+  Fix options: restore the two-line `func isLive(id: String) -> Bool { !dormantIds.contains(id) }`
+  with its doc comment (git show 1eecee2:Sources/DrumPadCore/DiscoveryState.swift has the
+  original), or rewrite the 7 assertions against the surviving surface
+  (`liveConnections()`/`connections()`/`collectorCount`) — restoring the method is the smaller
+  change and matches the tests' stated contract; note the reviewer's dead-code rationale no
+  longer holds once the tests claim it.
+
+  Fix: took the first fix option — `EndpointNoteStore.isLive(id:)` is restored in
+  Sources/DrumPadCore/DiscoveryState.swift as `dormantIds.contains(id) == false` with a doc
+  comment pinning the contract (never-seen ids are live; liveness says nothing about having a
+  collector). All 7 assertions in EndpointNoteStoreTests.swift now resolve against a real
+  member, so the test target compiles; the method's semantics match every pinned expectation
+  (dormant after `markDisappeared`, live after `markLive`/`remove`, live for never-seen ids).
+
+  **Validation gap:** none — a plain `swift build --build-tests` reproduces it directly.
+
 ### A second touch's release ends the held pad's record gesture: RootView tracked "pressing" with one flag shared by all 16 pads (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: while a pad is held (its long-press candidate pending or its
