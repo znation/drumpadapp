@@ -409,6 +409,37 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.mic.startCalls, 1)
     }
 
+    /// `AppState.permissionStatus` is the seam RootView's pre-prompt ordering
+    /// reads (`beginPress(pad:permission:)`), so it must mirror the injected
+    /// provider's status exactly — including the flip a granted system request
+    /// produces. A misrouted or frozen mirror would make RootView show the
+    /// explanation alert on the wrong presses (or never suppress it).
+    func testPermissionStatusMirrorsTheInjectedProvider() throws {
+        // Granted: presses proceed, no prompt.
+        let grantedKit = try makeKit(permission: FakePermission(status: .granted))
+        XCTAssertEqual(grantedKit.state.permissionStatus, .granted)
+
+        // Denied: RootView must not re-prompt.
+        let deniedKit = try makeKit(permission: FakePermission(status: .denied))
+        XCTAssertEqual(deniedKit.state.permissionStatus, .denied)
+
+        // Not determined: RootView shows the pre-prompt on the first press.
+        let undeterminedKit = try makeKit(permission: FakePermission(status: .notDetermined))
+        XCTAssertEqual(undeterminedKit.state.permissionStatus, .notDetermined)
+
+        // The mirror tracks the provider live: the pre-prompt's confirm runs
+        // requestMicPermission, and a granted result flips the status so the
+        // next press proceeds instead of prompting again.
+        var granted: Bool? = nil
+        undeterminedKit.state.requestMicPermission { granted = $0 }
+        XCTAssertEqual(granted, true)
+        XCTAssertEqual(undeterminedKit.state.permissionStatus, .granted)
+
+        // The default provider grants without any permission machinery.
+        let defaultKit = try makeKit()
+        XCTAssertEqual(defaultKit.state.permissionStatus, .granted)
+    }
+
     // MARK: - Invalid capture buffer never commits
 
     /// A mic capture whose samples fail the pool's validation (here: more
