@@ -35,5 +35,9 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   via a local package reference. No duplicated sources, no second `@main` — the entry
   point is the existing `@main struct DrumPadApp` in `Sources/DrumPadApp/DrumPadApp.swift`.
 - `DrumPad/Info.plist` — bundle id, microphone usage string, landscape-only iPad
-  orientations, empty launch screen. No app icon yet (Xcode default).
+  orientations, empty launch screen. The icon name (`CFBundleIconName`) is injected
+  by the asset catalog compiler, not stored here.
+- `DrumPad/Assets.xcassets/AppIcon.appiconset` — the app icon: a 4×4 grid of pads in
+  the per-sound `KitPalette` colors. Regenerate with `swift Tools/make_app_icon.swift`
+  after any `KitPalette` change and commit the PNGs; generation is deterministic.
 - `xcuserdata/` is git-ignored; only the shared scheme is checked in.
