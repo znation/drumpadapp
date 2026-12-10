@@ -55,5 +55,4 @@ No new dependencies; no visibility changes needed (all app-layer).
   wiring).
 - `swift build` and `swift test` pass with the new tests green.
 
-
 ## Done
