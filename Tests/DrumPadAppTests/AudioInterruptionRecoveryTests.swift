@@ -1,0 +1,177 @@
+// AudioInterruptionRecoveryTests.swift — Tests for the interruption-recovery
+// seam: the playback restart contract (`restartIfStopped` is a no-op while
+// running, restarts only when stopped), the iOS observer's parsing of
+// interruption userInfo (restart only on an ended interruption carrying
+// `.shouldResume`), the macOS no-op factory, and `AppState.launch` wiring the
+// recovery observer to the started playback exactly once. The observer's
+// handlers are platform-free, so the macOS test host pins the same logic the
+// iOS build runs.
+
+import XCTest
+@testable import DrumPadApp
+
+// MARK: - Test doubles
+
+/// AVAudioEngine-free test double of the playback seam: records every start
+/// and every scheduled play so tests can pin the restart contract.
+@MainActor
+private final class FakePlayback: PadAudio, AudioPlaybackRestarting {
+    private(set) var isRunning = true
+    private(set) var startCount = 0
+    private(set) var playCalls: [(pad: Int, gain: Double)] = []
+
+    func play(pad: Int, gain: Double) { playCalls.append((pad, gain)) }
+
+    /// The engine's stop after an interruption or route change: only the
+    /// running flag is lost, the graph survives.
+    func simulateInterruption() { isRunning = false }
+
+    func restartIfStopped() {
+        guard !isRunning else { return }
+        startCount += 1
+        isRunning = true
+    }
+}
+
+/// Records the playbacks a launch wires recovery to.
+private final class FakeRecoveryObserver: AudioInterruptionRecovering {
+    private(set) var observedPlaybacks: [AudioPlaybackRestarting] = []
+
+    func startObserving(on playback: AudioPlaybackRestarting) {
+        observedPlaybacks.append(playback)
+    }
+}
+
+// MARK: - Tests
+
+@MainActor
+final class AudioInterruptionRecoveryTests: XCTestCase {
+
+    // MARK: Criterion 1 — restart flips the flag back and plays resume
+
+    func testRestartAfterSimulatedInterruptionFlipsFlagAndPlaysResume() {
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        XCTAssertFalse(playback.isRunning)
+        playback.restartIfStopped()
+        XCTAssertTrue(playback.isRunning)
+        XCTAssertEqual(playback.startCount, 1)
+        playback.play(pad: 3, gain: 0.5)
+        XCTAssertEqual(playback.playCalls.count, 1)
+        XCTAssertEqual(playback.playCalls.first?.pad, 3)
+        XCTAssertEqual(playback.playCalls.first?.gain, 0.5)
+    }
+
+    /// A strike after recovery is heard: the outcome path
+    /// (`AppState.feed` → `audio.play`) runs the recovered playback. The
+    /// state is built with the fake as its audio backend; after a simulated
+    /// interruption and recovery, a mapped strike still schedules its pad.
+    func testStrikeAfterRecoveryRunsTheRecoveredPlayback() throws {
+        let playback = FakePlayback()
+        let state = try AppState(audio: playback)
+        discover(with: state)
+        playback.simulateInterruption()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        recovery.handleInterruption(userInfo: [
+            "AVAudioSessionInterruptionType": 0,  // ended
+            "AVAudioSessionInterruptionOption": 1, // .shouldResume
+        ])
+        XCTAssertTrue(playback.isRunning)
+        let outcome = state.feed(note: 5, velocity: 100)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(playback.playCalls.count, 1, "the recovered strike must play")
+        XCTAssertEqual(playback.playCalls.first?.pad, outcome?.pad)
+    }
+
+    // MARK: Criterion 2 — restart while running is a no-op
+
+    func testRestartIfStoppedWhileRunningIsNoOp() {
+        let playback = FakePlayback()
+        XCTAssertTrue(playback.isRunning)
+        playback.restartIfStopped()
+        XCTAssertEqual(playback.startCount, 0, "a redundant restart must not start again")
+        XCTAssertTrue(playback.isRunning)
+    }
+
+    // MARK: Criterion 3 — the observer's interruption parsing
+
+    func testInterruptionEndWithShouldResumeRestartsExactlyOnce() {
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        recovery.handleInterruption(userInfo: [
+            "AVAudioSessionInterruptionType": 0,  // ended
+            "AVAudioSessionInterruptionOption": 1, // .shouldResume
+        ])
+        XCTAssertEqual(playback.startCount, 1)
+        XCTAssertTrue(playback.isRunning)
+    }
+
+    func testInterruptionEndWithoutShouldResumeDoesNotRestart() {
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        // Ended, but no resume recommendation: leave the engine stopped.
+        recovery.handleInterruption(userInfo: [
+            "AVAudioSessionInterruptionType": 0,
+            "AVAudioSessionInterruptionOption": 0,
+        ])
+        // A began interruption must never restart either.
+        recovery.handleInterruption(userInfo: [
+            "AVAudioSessionInterruptionType": 1,
+            "AVAudioSessionInterruptionOption": 1,
+        ])
+        // A missing payload must not restart.
+        recovery.handleInterruption(userInfo: nil)
+        XCTAssertEqual(playback.startCount, 0)
+        XCTAssertFalse(playback.isRunning)
+    }
+
+    /// A route change restarts only when the engine actually stopped.
+    func testConfigurationChangeRestartsOnlyWhenStopped() {
+        let playback = FakePlayback()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        recovery.handleConfigurationChange() // still running: no-op
+        XCTAssertEqual(playback.startCount, 0)
+        playback.simulateInterruption()
+        recovery.handleConfigurationChange()
+        XCTAssertEqual(playback.startCount, 1)
+        XCTAssertTrue(playback.isRunning)
+    }
+
+    // MARK: Criterion 4 — the macOS factory is the no-op
+
+    func testLaunchDefaultRecoveryIsNoOpOnNoniOSHosts() {
+        #if os(iOS)
+        XCTAssertTrue(launchDefaultAudioInterruptionRecovery() is SystemAudioInterruptionRecovery)
+        #else
+        let recovery = launchDefaultAudioInterruptionRecovery()
+        XCTAssertTrue(recovery is NoAudioInterruptionRecovery)
+        // A "launch" that simulates an interruption through the no-op changes
+        // nothing: no crash, no restart call.
+        let playback = FakePlayback()
+        recovery.startObserving(on: playback)
+        XCTAssertTrue(playback.isRunning)
+        XCTAssertEqual(playback.startCount, 0)
+        #endif
+    }
+
+    // MARK: Criterion 5 — launch wires the observer to the playback once
+
+    func testLaunchWiresRecoveryObserverToPlaybackExactlyOnce() throws {
+        // `launch` constructs the real `AudioPlayback` internally (there is no
+        // playback injection seam); the fake observer records what it receives.
+        let observer = FakeRecoveryObserver()
+        let state = try AppState.launch(audioInterruptionRecovery: observer)
+        XCTAssertEqual(observer.observedPlaybacks.count, 1,
+                       "the recovery observer must be wired to the playback exactly once")
+        XCTAssertTrue(observer.observedPlaybacks.first is AudioPlayback)
+        // The wired state is still usable: discovery then a mapped strike.
+        discover(with: state)
+        XCTAssertNotNil(state.feed(note: 5, velocity: 100))
+    }
+}

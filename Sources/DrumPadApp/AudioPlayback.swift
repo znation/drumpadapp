@@ -42,7 +42,7 @@ struct SilentAudio: PadAudio {
 /// `PadSession.voiceBuffer(forPad:)` (pads with no buffer get no node and
 /// play nothing). Call `start()` once at launch; on failure (no audio
 /// hardware) the caller degrades to `SilentAudio`.
-final class AudioPlayback: PadAudio {
+final class AudioPlayback: PadAudio, AudioPlaybackRestarting {
     private let engine = AVAudioEngine()
     private let format: AVAudioFormat
     private var nodes: [Int: AVAudioPlayerNode] = [:]
@@ -87,6 +87,20 @@ final class AudioPlayback: PadAudio {
     /// example with no audio hardware); the caller falls back to silence.
     func start() throws {
         try engine.start()
+    }
+
+    /// Whether the engine is currently running. An iOS audio interruption
+    /// (or a route change) stops the engine and clears this flag; the
+    /// preloaded graph survives, so `restartIfStopped()` can bring it back.
+    var isRunning: Bool { engine.isRunning }
+
+    /// Restarts the engine only when it is stopped (after an interruption or
+    /// a route change); a no-op while it is running, so a redundant call can
+    /// never double-start. A start failure leaves the engine stopped — the
+    /// app degrades to silence on the next strike, the launch contract.
+    func restartIfStopped() {
+        guard !engine.isRunning else { return }
+        try? engine.start()
     }
 
     /// Plays the pad's preloaded buffer at the given linear gain: sets the

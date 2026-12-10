@@ -690,6 +690,20 @@ commit when a merge changes a guarantee.
   by the four tests in
   Tests/DrumPadAppTests/AudioPlaybackTests.swift.
   (added by the coverage role 2026-12-09)
+- Interruption/route-change recovery: `AudioPlayback` exposes `isRunning`
+  (read-through to `engine.isRunning`) and `restartIfStopped()` (restarts
+  only when stopped — a no-op while running; the preloaded graph survives an
+  interruption). `SystemAudioInterruptionRecovery` (iOS) observes
+  `AVAudioSession.interruptionNotification` — restarting only when the
+  interruption ended with `.shouldResume` — and
+  `AVAudioEngineConfigurationChangeNotification`; its parsing handlers are
+  platform-free so any host pins them. `AppState.launch` wires the recovery
+  (`audioInterruptionRecovery:`, defaulted to
+  `launchDefaultAudioInterruptionRecovery()`: the system observer on iOS,
+  `NoAudioInterruptionRecovery` elsewhere) to the started playback exactly
+  once, after `playback.start()` succeeds. Pinned by the tests in
+  Tests/DrumPadAppTests/AudioInterruptionRecoveryTests.swift (restart
+  contract, observer parsing, macOS no-op factory, launch wiring).
 
 ### Audio session seam (Sources/DrumPadApp/AudioSessionConfig.swift)
 
@@ -1074,7 +1088,8 @@ somewhere above: Error descriptions (PadErrors.swift), RecordingSession
 (RecordingSession.swift), VoicePool (VoicePool.swift), GridSessionState
 (GridSessionState.swift), PadSession (PadSession.swift), PadMapper
 (PadMapper.swift), AppState (AppState.swift — including the AudioPlayback.swift
-audio seam, the AudioSessionConfig.swift session seam, the MicCapture.swift
+audio seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
+the AudioSessionConfig.swift session seam, the MicCapture.swift
 permission/capture seam, the PadHaptics.swift haptics seam, and the
 VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
 (MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake

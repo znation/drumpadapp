@@ -212,7 +212,8 @@ final class AppState: ObservableObject {
                        kitName: String = KitAssignment.defaultKit.name,
                        appVersion: String = AppVersion.summary(),
                        now: @escaping () -> Double = AppState.defaultClock,
-                       audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig()) throws -> AppState {
+                       audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig(),
+                       audioInterruptionRecovery: AudioInterruptionRecovering = launchDefaultAudioInterruptionRecovery()) throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, appVersion: appVersion, now: now,
                                  permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore(),
@@ -232,6 +233,11 @@ final class AppState: ObservableObject {
             let playback = AudioPlayback(sampleRate: sampleRate, buffers: buffers)
             try playback.start()
             state.audio = playback
+            // Wire interruption/route-change recovery to the started engine:
+            // after an iOS interruption the pads would otherwise stay silent
+            // for the rest of the session. The no-op default keeps tests and
+            // non-iOS hosts unchanged.
+            audioInterruptionRecovery.startObserving(on: playback)
         } catch {
             // No audio hardware (or the engine refused to start): stay silent.
         }
