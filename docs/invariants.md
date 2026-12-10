@@ -951,7 +951,7 @@ commit when a merge changes a guarantee.
 
 - The brief's child-safety contract — "a child mashing pads cannot break or
   permanently change anything" — is structural: all chrome (remap, master
-  volume, restore pad sounds, connection help, about) lives behind the ⚙️
+  volume, restore pad sounds, connection help, controller activity, about) lives behind the ⚙️
   `GrownUpsSheet`, and the
   sheet's three gated rows — start/stop remap, reset remap, and restore pad
   sounds — each require a ~0.6 s long-press (`remapLongPressSeconds`); a plain
@@ -963,6 +963,21 @@ commit when a merge changes a guarantee.
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —
   the gate itself is verified on a device.
+- The "Controller activity" section is a read-only, grown-ups-only monitor of
+  every decoded MIDI event: `AppState.routeStrike` appends one
+  `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event
+  routed to — nil for discovery feeds, unmapped notes, velocity-0 releases,
+  and learn-mode-consumed strikes) to an in-memory `MIDIActivityLog` capped
+  at `capacity = 32`, newest-first, evicting the oldest; `sync()` mirrors it
+  into `@Published midiActivity`, and `clearMIDIActivity()` empties it (its
+  "Clear" row is a plain tap — the log persists nothing and vanishes on
+  relaunch). Recording changes no routing or playback outcome. Pinned by
+  Tests/DrumPadAppTests/MIDIActivityLogTests.swift (recorded fields and pad,
+  nil-pad discovery/unmapped/release/learn-consumed entries, cap eviction,
+  clear, and unchanged routing outcomes), including the updated
+  `testSyncOnlyPublishesWhenMirroredStateChanges` in AppStateTests.swift,
+  which now expects exactly one notification per event — the activity-log
+  mirror.
 - `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once,
   captures a construction failure as a renderable error value (never traps),
   and on success attaches audio, MIDILink, ScreenAwake, and a 0.1 s ticker
@@ -996,5 +1011,6 @@ VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/
 SynthSampleRate, SplitMix64, PadLayout, ConnectionTracker, MIDIService,
 DiscoveryState, PortSelection, KitAssignment, KitPalette, RemapPersistence,
-RecordingGesture, RootView, GrownUpsSheet, DrumPadApp (their own sections
+RecordingGesture, RootView, GrownUpsSheet, MIDIActivityLog
+(MIDIActivityLog.swift), DrumPadApp (their own sections
 above).

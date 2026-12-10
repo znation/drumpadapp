@@ -56,6 +56,12 @@ final class AppState: ObservableObject {
     /// The app version string shown in the grown-ups sheet's About section
     /// (see `AppVersion.summary`). Immutable for a state's life.
     @Published private(set) var appVersion: String
+    /// The grown-ups controller-activity monitor's record, newest-first and
+    /// capped at `MIDIActivityLog.capacity`. Mirrored in `sync()` from
+    /// `midiLog`; every decoded event routed through `routeStrike` appends an
+    /// entry. In-memory only — nothing is persisted, and a fresh state starts
+    /// with an empty log.
+    @Published private(set) var midiActivity: [MIDIActivityEntry] = []
 
     private let session: PadSession
     /// The pad→sound mapping the session was built with, kept for the grid's
@@ -97,6 +103,9 @@ final class AppState: ObservableObject {
     /// like the note store: one entry per endpoint id ever seen, and
     /// `midiEndpointDisappeared` drops the entry.
     private var parsers: [String: MIDIPacketParser] = [:]
+    /// The controller-activity log backing `midiActivity`: every event
+    /// routed through `routeStrike` is appended; `sync()` mirrors it.
+    private var midiLog = MIDIActivityLog()
 
     /// Creates the app state.
     ///
@@ -252,13 +261,33 @@ final class AppState: ObservableObject {
         sync()
     }
 
-    /// Routes one strike event: while learning, a note-on with velocity > 0
-    /// and a valid note binds to `learningPad` (persisting the bindings, and
-    /// consuming the strike — nil outcome, no playback, no flash) instead of
-    /// triggering; a velocity-0 release, an out-of-range note, or a remap
-    /// throw leaves learn mode armed and plays nothing. Otherwise the event
-    /// goes through the session normally.
+    /// Empties the controller-activity log (the grown-ups "Clear" row) and
+    /// refreshes the published mirrors. The log is in-memory only, so this
+    /// persists nothing and changes no routing state.
+    func clearMIDIActivity() {
+        midiLog.clear()
+        sync()
+    }
+
+    /// Routes one strike event and records it in the controller-activity
+    /// log: while learning, a note-on with velocity > 0 and a valid note
+    /// binds to `learningPad` (persisting the bindings, and consuming the
+    /// strike — nil outcome, no playback, no flash) instead of triggering; a
+    /// velocity-0 release, an out-of-range note, or a remap throw leaves learn
+    /// mode armed and plays nothing. Otherwise the event goes through the
+    /// session normally. Either way the event is appended to `midiLog` with
+    /// the pad its outcome routed to (nil when it mapped to no pad), and the
+    /// recording changes no routing or playback behavior.
     private func routeStrike(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
+        let outcome = routedOutcome(event, from: endpoint)
+        midiLog.append(MIDIActivityEntry(endpointName: endpoint.name, note: event.note,
+                                          velocity: event.velocity, pad: outcome?.pad))
+        return outcome
+    }
+
+    /// The routing half of `routeStrike`, unchanged: session handling, or a
+    /// learn-mode bind that consumes the strike.
+    private func routedOutcome(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
         guard let pad = learningPad else {
             return session.handle(event, from: endpoint)
         }
@@ -411,6 +440,10 @@ final class AppState: ObservableObject {
         let volume = session.masterVolume
         if volume != masterVolume {
             masterVolume = volume
+        }
+        let activity = midiLog.entries
+        if activity != midiActivity {
+            midiActivity = activity
         }
     }
 }

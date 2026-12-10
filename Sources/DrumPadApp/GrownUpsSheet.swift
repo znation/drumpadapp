@@ -7,15 +7,16 @@ import SwiftUI
 import DrumPadCore
 
 /// The grown-ups sheet: Remap, Master volume, Recordings, How to connect,
-/// and About.
+/// Controller activity, and About.
 ///
 /// The only persisted changes the app makes are a remap binding and the
 /// remap reset, so both need a long-press (~0.6 s, matching the record
 /// gesture's idiom) — a plain tap never starts, alters, or erases them.
 /// "Restore pad sounds" persists nothing, but discarding this session's
 /// recordings is destructive too, so it carries the same long-press gate.
-/// Stopping learning, moving volume, opening help, and reading about are
-/// plain taps: harmless.
+/// Stopping learning, moving volume, opening help, reading about, and the
+/// read-only Controller activity monitor (its Clear button empties an
+/// in-memory log that vanishes on relaunch anyway) are plain taps: harmless.
 struct GrownUpsSheet: View {
     @ObservedObject var appState: AppState
     @State private var showingHelp = false
@@ -73,6 +74,21 @@ struct GrownUpsSheet: View {
                 Section("Connection") {
                     Button("How to connect") { showingHelp = true }
                 }
+                Section("Controller activity") {
+                    // Read-only diagnostic: every decoded MIDI event, newest
+                    // first. The log is in-memory and vanishes on relaunch, so
+                    // Clear is a plain tap — same harmlessness class as
+                    // reading About.
+                    if appState.midiActivity.isEmpty {
+                        Text("No MIDI events yet.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(appState.midiActivity.enumerated()), id: \.offset) { _, entry in
+                            Text(Self.activityRow(entry))
+                        }
+                        Button("Clear") { appState.clearMIDIActivity() }
+                    }
+                }
                 Section("About") {
                     Text(appState.kitName)
                     Text(appState.appVersion)
@@ -84,5 +100,12 @@ struct GrownUpsSheet: View {
         .sheet(isPresented: $showingHelp) {
             HowToConnectView()
         }
+    }
+
+    /// One monitor row: "Note 60 · vel 100 · pad 5" for a routed strike,
+    /// "Note 24 · vel 127 · unmapped" when the event mapped to no pad.
+    static func activityRow(_ entry: MIDIActivityEntry) -> String {
+        let pad = entry.pad.map { "pad \($0)" } ?? "unmapped"
+        return "Note \(entry.note) · vel \(entry.velocity) · \(pad)"
     }
 }

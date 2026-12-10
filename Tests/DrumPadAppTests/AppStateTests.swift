@@ -125,9 +125,12 @@ final class AppStateTests: XCTestCase {
         let cancellable = state.objectWillChange.sink { _ in publishes += 1 }
         defer { cancellable.cancel() }
 
-        // A note-off release changes no published value: no notification.
+        // A note-off release changes no routing mirror: the only published
+        // value that changes is the controller-activity log, which records
+        // every decoded event (exactly one notification for it).
         XCTAssertNil(state.feed(note: 1, velocity: 0))
-        XCTAssertEqual(publishes, 0)
+        XCTAssertEqual(publishes, 1)
+        XCTAssertEqual(state.midiActivity.first?.velocity, 0)
 
         // A real change (the flashed pad expires) still notifies.
         clock.time = GridSessionState.defaultFlashDurationSeconds + 0.001
