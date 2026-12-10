@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### Audio session: configure `.playAndRecord` at launch so pads sound with the mute switch off and recording works (planned 2026-12-09 by the plan role)
 
 **Goal.** The app never configures `AVAudioSession` (grep: no `AVAudioSession` anywhere in
