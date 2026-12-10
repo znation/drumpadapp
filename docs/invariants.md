@@ -539,7 +539,12 @@ commit when a merge changes a guarantee.
   whose originating drag ends before the alert is answered is discarded, so
   answering the alert can never arm a recording on a pad the child is no
   longer touching (the orphaned-press fix; a granted press with a still-live
-  drag presses for real as before). `MicCapture.samples(from:)` reads a recorded file
+  drag presses for real as before). Pad-grid drag presses are tracked per pad
+  by `PadPressTracker` (Sources/DrumPadApp/PadPressTracker.swift): only the
+  pad that actually pressed may end the gesture, so a second touch lifting
+  off a different pad never fires `recordRelease()` for the held pad (the
+  cross-pad fix; a shared "pressing" flag let any pad's release end another
+  pad's recording). `MicCapture.samples(from:)` reads a recorded file
   back to mono `[Float]`, deletes the file, and returns nil for a missing or
   empty capture. Pinned by
   `testDeniedPermissionBlocksRecordPressEntirely`,
@@ -552,6 +557,11 @@ commit when a merge changes a guarantee.
   `testAnswerWithLiveDragPressesThePendingPad`, and
   `testPromptShowsOnlyOnce`
   (Tests/DrumPadAppTests/RecordPromptGateTests.swift),
+  `testSecondTouchesReleaseDoesNotEndTheHeldPadsPress`,
+  `testRepeatedChangesOnTheHeldPadAreNotFreshPresses`,
+  `testFreshPressAfterReleaseIsAccepted`, and
+  `testEndWithoutAnActivePressIsNoOp`
+  (Tests/DrumPadAppTests/PadPressTrackerTests.swift),
   `testSamplesRoundTripMatchesWrittenSequenceAndDeletesFile`,
   `testSamplesReturnsNilForMissingFile`,
   `testSamplesReturnsNilForEmptyCapture`, and

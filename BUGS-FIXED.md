@@ -5,6 +5,38 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A second touch's release ends the held pad's record gesture: RootView tracked "pressing" with one flag shared by all 16 pads (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: while a pad is held (its long-press candidate pending or its
+  recording armed), a second touch pressing and lifting off ANY other pad
+  fires `recordRelease()`, ending the held pad's gesture — the recording is
+  stopped early (or the candidate cancelled, so the hold never arms) even
+  though the finger is still on the pad; the held pad's own later release is
+  then ignored, because the shared flag was already cleared by the stray
+  touch.
+  Cause: `RootView`'s `@State private var pressing = false` was one flag for
+  the whole grid; each pad's `DragGesture.onEnded` guard was `guard pressing`
+  (any-press), not "this pad pressed". `RecordingSession.padUp` then ends
+  whatever gesture the session holds — by contract, the wrong caller.
+  Reproduce: `PadPressTracker` with the old semantics (an `ended` that
+  releases whenever any press is active) fails
+  `testSecondTouchesReleaseDoesNotEndTheHeldPadsPress` with "a stray release
+  on another pad must not fire recordRelease()" and the held pad's press
+  cleared (`pressedPad` nil, expected 3).
+  Fix: extracted the flag into `PadPressTracker`
+  (Sources/DrumPadApp/PadPressTracker.swift) — `began(pad:)` accepts only the
+  first press while none is active, `ended(pad:)` releases only the pad that
+  actually pressed; `RootView`'s drag gestures route through it, preserving
+  the one-press-at-a-time behavior while killing the cross-pad release. The
+  one-press block and per-pad identity are pinned by four tests in
+  Tests/DrumPadAppTests/PadPressTrackerTests.swift; docs/invariants.md's
+  record-gesture section now names the seam.
+
+  **Validation gap:** no-fake — RootView's inline drag guards had no test
+  harness, so confirming the cross-pad release needed extracting the flag
+  logic into a seam (`PadPressTracker`) that did not exist; the session-side
+  contract was already pinned and correct.
+
 ### First-launch record prompt orphans its press: the deferred `recordPress` fires with the finger long gone, so an unattended recording captures ambient audio up to the 8 s auto-cap (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: on a first long-press while mic permission is `.notDetermined`, `RootView.beginRecord`
