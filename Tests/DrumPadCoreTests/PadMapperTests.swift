@@ -20,6 +20,18 @@ final class PadMapperTests: XCTestCase {
         }
     }
 
+    /// Asserts the number-agnostic auto-map contract over 16 consecutive
+    /// notes: note `base + k` maps to pad `k` (the lowest note of the
+    /// populated window takes pad 0).
+    private func assertAutoMappedAscending(
+        _ mapper: PadMapper, base: Int, message: String = ""
+    ) {
+        for n in base...(base + 15) {
+            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - base,
+                           "note \(n) should map to pad \(n - base)\(message)")
+        }
+    }
+
     func testAutoMapNotes1To16InAnyOrder() {
         let mapper = PadMapper()
         // A shuffled arrival order, not ascending.
@@ -27,10 +39,7 @@ final class PadMapperTests: XCTestCase {
         for n in arrival {
             mapper.observe(PadEvent(note: n, velocity: 127))
         }
-        for n in 1...16 {
-            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - 1,
-                           "note \(n) should map to pad \(n - 1)")
-        }
+        assertAutoMappedAscending(mapper, base: 1)
         XCTAssertTrue(mapper.isMapped)
     }
 
@@ -39,9 +48,7 @@ final class PadMapperTests: XCTestCase {
         observeNotesDescending(mapper, from: 116, to: 101)
         XCTAssertEqual(mapper.note(PadEvent(note: 101, velocity: 127)), 0)
         XCTAssertEqual(mapper.note(PadEvent(note: 116, velocity: 127)), 15)
-        for n in 101...116 {
-            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - 101)
-        }
+        assertAutoMappedAscending(mapper, base: 101)
     }
 
     func testReleaseEventReturnsNilEvenWhenMapped() {
@@ -309,10 +316,7 @@ final class PadMapperTests: XCTestCase {
         mapper.observe(PadEvent(note: 16, velocity: 127))
         XCTAssertTrue(mapper.isMapped)
         // The 16 mapped notes are the strikes 1...16, not 1...15 + 50.
-        for n in 1...16 {
-            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - 1,
-                           "note \(n) should map to pad \(n - 1)")
-        }
+        assertAutoMappedAscending(mapper, base: 1)
         XCTAssertNil(mapper.note(PadEvent(note: 50, velocity: 127)),
                      "note 50 was only ever released, never struck")
     }
@@ -344,10 +348,7 @@ final class PadMapperTests: XCTestCase {
         XCTAssertNil(mapper.note(PadEvent(note: 128, velocity: 127)))
         observeNotes(mapper, through: 16)
         XCTAssertTrue(mapper.isMapped)
-        for n in 1...16 {
-            XCTAssertEqual(mapper.note(PadEvent(note: n, velocity: 127)), n - 1,
-                           "note \(n) should map to pad \(n - 1) despite the junk strikes")
-        }
+        assertAutoMappedAscending(mapper, base: 1, message: " despite the junk strikes")
     }
 
     func testBoundaryNotesZeroAnd127AreValidStrikes() {
