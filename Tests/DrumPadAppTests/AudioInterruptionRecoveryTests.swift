@@ -162,11 +162,11 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
 
     // MARK: Criterion 5 — launch wires the observer to the playback once
 
-    func testLaunchWiresRecoveryObserverToPlaybackExactlyOnce() throws {
+    func testLaunchWiresRecoveryObserverToPlaybackExactlyOnce() async throws {
         // `launch` constructs the real `AudioPlayback` internally (there is no
         // playback injection seam); the fake observer records what it receives.
         let observer = FakeRecoveryObserver()
-        let state = try AppState.launch(audioInterruptionRecovery: observer)
+        let state = try await AppState.launch(audioInterruptionRecovery: observer)
         XCTAssertEqual(observer.observedPlaybacks.count, 1,
                        "the recovery observer must be wired to the playback exactly once")
         XCTAssertTrue(observer.observedPlaybacks.first is AudioPlayback)

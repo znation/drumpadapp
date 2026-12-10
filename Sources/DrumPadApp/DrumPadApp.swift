@@ -13,6 +13,10 @@ struct DrumPadApp: App {
     var body: some Scene {
         WindowGroup {
             switch launch.result {
+            case .none:
+                // The async launch is in flight (the audio-session activation
+                // awaits the system); brief by design.
+                ProgressView()
             case .success(let appState):
                 RootView(appState: appState)
             case .failure(let error):
@@ -33,9 +37,15 @@ struct DrumPadApp: App {
 /// and a low-rate ticker so struck pads dim when their flash expiry passes
 /// and the record gesture's 0.6 s arm threshold / 8 s auto-cap advance —
 /// without it nothing ever calls `tickFlashExpiry()` or `tickRecordGesture()`.
+///
+/// The launch is async (the audio-session activation awaits the system):
+/// `result` is nil until it settles; `settled()` suspends until then.
 @MainActor
 final class AppStateLaunch: ObservableObject {
-    let result: Result<AppState, Error>
+    /// The launch outcome; nil while the async launch is in flight.
+    @Published private(set) var result: Result<AppState, Error>?
+    /// Suspended `settled()` callers, resumed once the launch settles.
+    private var waiters: [CheckedContinuation<Void, Never>] = []
     private var midiLink: MIDILink?
     /// Drives flash expiry on the main run loop; kept so the schedule is
     /// owned by the launch (the closure self-invalidates if the state goes
@@ -51,32 +61,44 @@ final class AppStateLaunch: ObservableObject {
     init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
          screenAwake: ScreenAwake = launchDefaultScreenAwake()) {
-        do {
-            let state = try AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)
-            result = .success(state)
-            // Keep the display awake for pad-only play (Auto-Lock would
-            // otherwise dim and lock the screen minutes into a session);
-            // the failure branch below never touches the idle timer.
-            screenAwake.setKeptAwake(true)
-            let link = MIDILink(appState: state)
-            link.start()
-            midiLink = link
-            flashTimer = Timer.scheduledTimer(withTimeInterval: Self.flashTickInterval,
-                                              repeats: true) { [weak state] timer in
-                guard let state else {
-                    timer.invalidate()
-                    return
-                }
-                Task { @MainActor in
+        Task { @MainActor in
+            do {
+                let state = try await AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)
+                result = .success(state)
+                // Keep the display awake for pad-only play (Auto-Lock would
+                // otherwise dim and lock the screen minutes into a session);
+                // the failure branch below never touches the idle timer.
+                screenAwake.setKeptAwake(true)
+                let link = MIDILink(appState: state)
+                link.start()
+                midiLink = link
+                flashTimer = Timer.scheduledTimer(withTimeInterval: Self.flashTickInterval,
+                                                  repeats: true) { [weak state] timer in
+                    guard let state else {
+                        timer.invalidate()
+                        return
+                    }
+                    // The synchronous half runs inline: the timer callback is
+                    // already on the main thread. Only the capture finalization
+                    // hop is async — at the 8 s auto-cap the tick may await the
+                    // mic, which suspends instead of blocking the main thread.
                     state.tickFlashExpiry()
-                    // Async: the tick may await the mic's capture
-                    // finalization at the 8 s auto-cap, which suspends
-                    // instead of blocking the main thread.
-                    await state.tickRecordGesture()
+                    Task { @MainActor in
+                        await state.tickRecordGesture()
+                    }
                 }
+            } catch {
+                result = .failure(error)
             }
-        } catch {
-            result = .failure(error)
+            for waiter in waiters { waiter.resume() }
+            waiters.removeAll()
         }
+    }
+
+    /// Suspends until the launch settles (success or failure); returns at
+    /// once when it already has. The tests await this before reading `result`.
+    func settled() async {
+        guard result == nil else { return }
+        await withCheckedContinuation { waiters.append($0) }
     }
 }

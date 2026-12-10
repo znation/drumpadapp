@@ -14,7 +14,7 @@ private final class FakeAudioSessionConfig: AudioSessionConfiguring {
     var shouldThrow = false
     struct FakeError: Error {}
 
-    func configureForPlayRecord() throws {
+    func configureForPlayRecord() async throws {
         configureCalls += 1
         if shouldThrow { throw FakeError() }
     }
@@ -34,23 +34,25 @@ private final class FakeScreenAwake: ScreenAwake {
 @MainActor
 final class AppStateLaunchTests: XCTestCase {
 
-    func testLaunchCapturesOutOfRangeSampleRateAsFailure() {
+    func testLaunchCapturesOutOfRangeSampleRateAsFailure() async {
         // 0 is below VoicePool.minSampleRate. The default kit validates
         // first, so the surfaced error is the pool's — documented as
         // "throws before anything is constructed, never trapping".
         let launch = AppStateLaunch(sampleRate: 0)
+        await launch.settled()
         guard case .failure(let error) = launch.result else {
             return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
         }
         XCTAssertEqual(error as? VoicePoolError, .sampleRateOutOfRange(0))
     }
 
-    func testLaunchCapturesInvalidKitAsFailure() {
+    func testLaunchCapturesInvalidKitAsFailure() async {
         // The default kit plus one bad key: a full mapping with one
         // out-of-range key must throw .padOutOfRange(16), not .incomplete
         // (the key check runs before the completeness check).
         let badKit = KitAssignment.defaultKit.mapping.merging([16: .kick]) { _, new in new }
         let launch = AppStateLaunch(kitAssignment: badKit)
+        await launch.settled()
         guard case .failure(let error) = launch.result else {
             return XCTFail("expected .failure for a kit with pad key 16, got \(launch.result)")
         }
@@ -65,12 +67,13 @@ final class AppStateLaunchTests: XCTestCase {
     // the engine cannot start, and the behavior it pins (flash expiry driven
     // by the app) does not depend on audio.
 
-    func testLaunchDrivesFlashExpiryWithoutManualTick() {
+    func testLaunchDrivesFlashExpiryWithoutManualTick() async {
         // Regression (BUGS.md, fixed 2026-12-09): the shipped app must dim
         // struck pads on its own. The default wall clock lets the 0.2 s flash
         // expiry pass in real time while the launch flash ticker drives the
         // session — no manual `tickFlashExpiry()` call anywhere in the test.
         let launch = AppStateLaunch()
+        await launch.settled()
         guard case .success(let state) = launch.result else {
             return XCTFail("expected .success, got \(launch.result)")
         }
@@ -91,35 +94,37 @@ final class AppStateLaunchTests: XCTestCase {
                       "struck pad stayed flashed: the app never drives flash expiry")
     }
 
-    func testSuccessfulLaunchKeepsScreenAwakeExactlyOnce() {
+    func testSuccessfulLaunchKeepsScreenAwakeExactlyOnce() async {
         // The idle timer must be disabled exactly once per successful launch:
         // a pad-only session never touches the screen, so Auto-Lock would
         // otherwise dim and lock the display minutes in.
         let fake = FakeScreenAwake()
         let launch = AppStateLaunch(screenAwake: fake)
+        await launch.settled()
         guard case .success = launch.result else {
             return XCTFail("expected .success, got \(launch.result)")
         }
         XCTAssertEqual(fake.keptAwakeCalls, [true])
     }
 
-    func testFailedLaunchNeverTouchesScreenAwake() {
+    func testFailedLaunchNeverTouchesScreenAwake() async {
         // The error view changes nothing about the display: a launch that
         // failed before any state existed must leave the idle timer alone.
         let fake = FakeScreenAwake()
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
+        await launch.settled()
         guard case .failure = launch.result else {
             return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
         }
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
     }
 
-    func testLaunchConfiguresAudioSessionExactlyOnce() throws {
+    func testLaunchConfiguresAudioSessionExactlyOnce() async throws {
         // The session must be configured before the engine starts, exactly
         // once per launch: the plan-and-record category cannot be re-set
         // mid-flight, and a second configure would be redundant work.
         let fake = FakeAudioSessionConfig()
-        let state = try AppState.launch(audioSession: fake)
+        let state = try await AppState.launch(audioSession: fake)
         XCTAssertEqual(fake.configureCalls, 1)
         for note in 1...16 {
             state.feed(note: note, velocity: 100) // discovery
@@ -127,12 +132,12 @@ final class AppStateLaunchTests: XCTestCase {
         XCTAssertNotNil(state.feed(note: 5, velocity: 100)) // mapped strike plays
     }
 
-    func testLaunchWithFailingAudioSessionStillProducesUsableSilentState() throws {
+    func testLaunchWithFailingAudioSessionStillProducesUsableSilentState() async throws {
         // A session failure degrades to `SilentAudio` through the same catch
         // the engine failure uses: no trap, the grid still renders state.
         let fake = FakeAudioSessionConfig()
         fake.shouldThrow = true
-        let state = try AppState.launch(audioSession: fake)
+        let state = try await AppState.launch(audioSession: fake)
         XCTAssertEqual(fake.configureCalls, 1)
         for note in 1...16 {
             state.feed(note: note, velocity: 100) // discovery
@@ -141,7 +146,7 @@ final class AppStateLaunchTests: XCTestCase {
         XCTAssertTrue(state.flashingPads.contains(4))
     }
 
-    func testLaunchSweepsOrphanedCaptureFilesFromTempDirectory() throws {
+    func testLaunchSweepsOrphanedCaptureFilesFromTempDirectory() async throws {
         // The brief promises nothing the user records is ever persisted: a
         // crash mid-recording orphaned its `drumpad-capture-*.caf` in the
         // temp directory (its stop() never ran), so `launch` must sweep those
@@ -157,7 +162,7 @@ final class AppStateLaunchTests: XCTestCase {
         try Data("not a capture".utf8).write(to: foreign)
         defer { try? FileManager.default.removeItem(at: foreign) }
 
-        _ = try AppState.launch() // success path tolerates a silent host
+        _ = try await AppState.launch() // success path tolerates a silent host
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path),
                        "launch must sweep orphaned capture files from the temp directory")

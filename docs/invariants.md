@@ -722,16 +722,21 @@ commit when a merge changes a guarantee.
 
 ### Audio session seam (Sources/DrumPadApp/AudioSessionConfig.swift)
 
-- `AppState.launch` configures the audio session for play-and-record
+- `AppState.launch` (async) configures the audio session for play-and-record
   (`AudioSessionConfiguring.configureForPlayRecord()`, default
   `launchDefaultAudioSessionConfig()`) before starting the playback engine,
   inside the same `do` block: a session failure degrades to the default
   `SilentAudio` exactly like an engine failure. On iOS the backend sets
-  `.playAndRecord` + `.defaultToSpeaker` and activates the session; every
-  other host gets the `NoAudioSessionConfig` no-op. `AppState.init` never
-  touches the session (tests and previews stay silent). Manual iPad check:
-  with the hardware mute switch set, striking a pad still produces sound,
-  and a long-press recording plays back from its pad. Pinned by
+  `.playAndRecord` + `.defaultToSpeaker` and activates the session through the
+  system's asynchronous activate API on iOS 27+ (awaited with a continuation —
+  the synchronous `setActive` warns and can block the main thread while audio
+  hardware responds); below iOS 27 the synchronous call remains, where the
+  platform does not warn. The async seam is why `AppState.launch` is `async`
+  end to end; the session-before-engine order is unchanged. Every other host
+  gets the `NoAudioSessionConfig` no-op. `AppState.init` never touches the
+  session (tests and previews stay silent). Manual iPad check: with the
+  hardware mute switch set, striking a pad still produces sound, and a
+  long-press recording plays back from its pad. Pinned by
   `testLaunchConfiguresAudioSessionExactlyOnce` and
   `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
@@ -1098,11 +1103,15 @@ commit when a merge changes a guarantee.
   `testSyncOnlyPublishesWhenMirroredStateChanges` in AppStateTests.swift,
   which now expects exactly one notification per event — the activity-log
   mirror.
-- `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once,
-  captures a construction failure as a renderable error value (never traps),
-  and on success attaches audio, MIDILink, ScreenAwake, and a 0.1 s ticker
-  that drives `tickFlashExpiry()`/`tickRecordGesture()`. The failure capture
-  is pinned by `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
+- `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once
+  through the async `AppState.launch` (the audio-session activation awaits the
+  system), captures a construction failure as a renderable error value (never
+  traps) — `result` is nil while the launch is in flight, which the window
+  renders as a brief `ProgressView` — and on success attaches audio, MIDILink,
+  ScreenAwake, and a 0.1 s ticker that drives
+  `tickFlashExpiry()`/`tickRecordGesture()`. `settled()` suspends until the
+  launch settles so tests can await it. The failure capture is pinned by
+  `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure` (Tests/DrumPadAppTests/AppStateLaunchTests.swift);
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
 - The shipping manifests (`DrumPad/Info.plist`, `DrumPad/PrivacyInfo.xcprivacy`)

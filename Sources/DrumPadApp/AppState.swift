@@ -212,6 +212,10 @@ final class AppState: ObservableObject {
     /// is attached regardless: capture needs microphone access, not the
     /// audio engine.
     ///
+    /// Async end to end: the session activation awaits the system's
+    /// asynchronous activate API (iOS 27+), so launch never blocks the main
+    /// thread on audio hardware; the session-before-engine order is unchanged.
+    ///
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
@@ -219,7 +223,7 @@ final class AppState: ObservableObject {
                        appVersion: String = AppVersion.summary(),
                        now: @escaping () -> Double = AppState.defaultClock,
                        audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig(),
-                       audioInterruptionRecovery: AudioInterruptionRecovering = launchDefaultAudioInterruptionRecovery()) throws -> AppState {
+                       audioInterruptionRecovery: AudioInterruptionRecovering = launchDefaultAudioInterruptionRecovery()) async throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, appVersion: appVersion, now: now,
                                  permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore(),
@@ -229,7 +233,7 @@ final class AppState: ObservableObject {
             // Before the engine starts: a play-and-record session must be
             // live first, and a failure here degrades to silence through the
             // same catch the engine failure uses.
-            try audioSession.configureForPlayRecord()
+            try await audioSession.configureForPlayRecord()
             var buffers = [Int: [Float]]()
             for pad in PadLayout.padRange {
                 if let buffer = state.session.voiceBuffer(forPad: pad) {
