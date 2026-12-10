@@ -70,6 +70,11 @@ final class AppState: ObservableObject {
     /// mode bind saves to it. `NoRemapStore` is the default so tests and
     /// previews persist nothing; `launch` swaps in `UserDefaultsRemapStore`.
     private let remapStore: RemapStore
+    /// The master-volume persistence seam: a stored volume loads (and
+    /// clamps into range) at init, and every `setMasterVolume` commit saves.
+    /// `NoVolumeStore` is the default so tests and previews persist nothing;
+    /// `launch` swaps in `UserDefaultsVolumeStore`.
+    private let volumeStore: VolumeStore
     /// The haptics seam every non-nil strike outcome fires beside its audio
     /// playback. Injected so tests can count triggers and haptics-less hosts
     /// stay silent; `launch` swaps in whatever `launchDefaultHaptics()`
@@ -99,6 +104,7 @@ final class AppState: ObservableObject {
          mic: MicCapture = UnavailableMicCapture(),
          permission: MicPermissionProvider = GrantedMicPermissionProvider(),
          remapStore: RemapStore = NoRemapStore(),
+         volumeStore: VolumeStore = NoVolumeStore(),
          haptics: PadHaptics = SilentHaptics()) throws {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
@@ -107,12 +113,26 @@ final class AppState: ObservableObject {
         self.now = now
         self.audio = audio
         self.remapStore = remapStore
+        self.volumeStore = volumeStore
         self.haptics = haptics
         self.kitName = kitName
         learningPad = nil
         isMapped = session.isMapped
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
+        // Restore a stored volume before the published mirror is first set,
+        // so `masterVolume` comes up at the stored value. NaN restores the
+        // `1.0` default; other values clamp into 0.0...1.0. The session
+        // setter only accepts in-range values, so it cannot throw here.
+        if let stored = volumeStore.load() {
+            let restored: Double
+            if stored.isNaN {
+                restored = 1.0
+            } else {
+                restored = min(max(stored, 0.0), 1.0)
+            }
+            try! session.setMasterVolume(restored)
+        }
         masterVolume = session.masterVolume
         self.recording = RecordingGesture(session: session, now: now, mic: mic, permission: permission)
         self.recording.onRecordingPadChange = { [weak self] pad in
@@ -139,6 +159,7 @@ final class AppState: ObservableObject {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, now: now,
                                  permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore(),
+                                 volumeStore: UserDefaultsVolumeStore(),
                                  haptics: launchDefaultHaptics())
         do {
             var buffers = [Int: [Float]]()
@@ -324,6 +345,9 @@ final class AppState: ObservableObject {
         // Safe: `clamped` is within the core setter's accepted range by
         // construction, so the throw path is unreachable.
         try! session.setMasterVolume(clamped)
+        // Persist once per slider commit (the slider binds through this
+        // method), never per frame.
+        volumeStore.save(clamped)
         sync()
     }
 

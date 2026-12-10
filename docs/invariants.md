@@ -221,6 +221,18 @@ commit when a merge changes a guarantee.
   `testSetMasterVolumeOutOfRangeThrowsAndKeepsPreviousValue`,
   `testMasterVolumeSurvivesUnmappedNoteAndRelease`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
+- At the app level, master-volume persistence is an injectable seam like `RemapStore`:
+  `VolumeStore` (`load`/`save`), the real `UserDefaultsVolumeStore` (suite `"drumpadapp"`,
+  key `"masterVolume"`, storing the `Double` directly), and `NoVolumeStore` (nil load,
+  no-op save) as the tests/previews default. `AppState.init` loads a stored value, clamps it
+  into `0.0...1.0` (NaN restores the `1.0` default), and applies it before the published
+  mirror is first set; `setMasterVolume` persists the clamped value once per call. With no
+  stored value (or `NoVolumeStore`) the app comes up at `1.0`; a stored `0.0` (deliberate
+  mute) restores as `0.0` — `load()` returns nil only when nothing was ever stored.
+  `launch` uses the real store.
+  Pinned by `testStoredVolumeRestoresAndScalesStrikeGain`, `testSetMasterVolumePersistsAndRelaunchRestores`,
+  `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`, and
+  `testNoVolumeStorePersistsNothing` (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
 
 ## PadSession record integration
 

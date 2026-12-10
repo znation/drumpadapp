@@ -1,0 +1,137 @@
+// AppStateVolumeTests.swift — Acceptance tests for master-volume persistence
+// across relaunch: the VolumeStore seam, restore-at-init, save-on-commit,
+// clamping of corrupt values, and mute-survives-relaunch.
+
+import XCTest
+@testable import DrumPadApp
+@testable import DrumPadCore
+
+@MainActor
+final class AppStateVolumeTests: XCTestCase {
+    /// Controllable clock so flash expiry is deterministic.
+    private final class Clock {
+        var time: Double = 0
+    }
+
+    /// Records every `play(pad:gain:)` call so tests can pin the gain a
+    /// routed strike actually plays at.
+    private final class RecordingAudio: PadAudio {
+        private(set) var calls: [(pad: Int, gain: Double)] = []
+        func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
+    }
+
+    /// Fake `VolumeStore`: records saved values and serves a seeded `load()`.
+    private final class FakeVolumeStore: VolumeStore {
+        private(set) var saved: [Double] = []
+        private var stored: Double?
+
+        init(loadValue: Double? = nil) {
+            stored = loadValue
+        }
+
+        func load() -> Double? { stored }
+
+        func save(_ value: Double) {
+            saved.append(value)
+            stored = value
+        }
+    }
+
+    private func makeState(clock: Clock,
+                           audio: PadAudio = SilentAudio(),
+                           volumeStore: VolumeStore = NoVolumeStore()) throws -> AppState {
+        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, volumeStore: volumeStore)
+    }
+
+    /// Feeds notes 1…16 (velocity 100) to complete discovery.
+    private func discover(with state: AppState) {
+        for note in 1...16 {
+            XCTAssertNil(state.feed(note: note, velocity: 100),
+                         "note \(note) is a discovery feed and must return nil")
+        }
+    }
+
+    // MARK: - Criterion 1: stored volume restores and scales strikes
+
+    /// A store holding 0.25 restores the mirror at 0.25, and a routed
+    /// strike's outcome gain equals the mapper gain times 0.25 — the
+    /// persisted volume actually scales audio, not just the slider.
+    func testStoredVolumeRestoresAndScalesStrikeGain() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio,
+                                  volumeStore: FakeVolumeStore(loadValue: 0.25))
+        XCTAssertEqual(state.masterVolume, 0.25)
+        discover(with: state)
+
+        // Velocity 127 on a default kit maps to mapper gain 1.0; with
+        // master volume 0.25 the outcome gain is exactly 0.25.
+        let outcome = state.feed(note: 5, velocity: 127)
+        XCTAssertEqual(outcome?.gain ?? 0, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(audio.calls.last?.gain ?? 0, 0.25, accuracy: 1e-9)
+    }
+
+    // MARK: - Criterion 2: save-on-commit relaunch round trip
+
+    /// `setMasterVolume(0.7)` persists 0.7; a second AppState built with a
+    /// store holding 0.7 comes up at 0.7 — the relaunch round trip.
+    func testSetMasterVolumePersistsAndRelaunchRestores() throws {
+        let store = FakeVolumeStore()
+        let first = try makeState(clock: Clock(), volumeStore: store)
+        discover(with: first)
+        first.setMasterVolume(0.7)
+        XCTAssertEqual(store.saved, [0.7])
+
+        let second = try makeState(clock: Clock(), volumeStore: store)
+        XCTAssertEqual(second.masterVolume, 0.7)
+    }
+
+    // MARK: - Criterion 3: out-of-range and missing values
+
+    /// Out-of-range stored values clamp into 0.0...1.0, and with
+    /// `NoVolumeStore` the app comes up at the 1.0 default.
+    func testOutOfRangeStoredVolumeClampsAndDefaultApplies() throws {
+        let high = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: 5.0))
+        XCTAssertEqual(high.masterVolume, 1.0)
+        let low = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: -1.0))
+        XCTAssertEqual(low.masterVolume, 0.0)
+        // NaN restores the 1.0 default rather than clamping to silence.
+        let nan = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: .nan))
+        XCTAssertEqual(nan.masterVolume, 1.0)
+        let none = try makeState(clock: Clock())
+        XCTAssertEqual(none.masterVolume, 1.0)
+    }
+
+    // MARK: - Criterion 4: deliberate mute survives relaunch
+
+    /// Persisting 0.0 restores 0.0 at launch — no nil-vs-zero confusion:
+    /// `load()` returns nil only when nothing was ever stored.
+    func testStoredZeroMuteSurvivesRelaunch() throws {
+        let store = FakeVolumeStore()
+        let first = try makeState(clock: Clock(), volumeStore: store)
+        discover(with: first)
+        first.setMasterVolume(0)
+        XCTAssertEqual(store.saved, [0.0])
+
+        let second = try makeState(clock: Clock(), volumeStore: store)
+        XCTAssertEqual(second.masterVolume, 0.0)
+        discover(with: second)
+        // A strike at restored volume 0 returns a silent outcome.
+        let outcome = second.feed(note: 5, velocity: 127)
+        XCTAssertEqual(outcome?.gain ?? 0, 0.0)
+    }
+
+    // MARK: - Criterion 5: no store, no persistence
+
+    /// With `NoVolumeStore` (the default), setting the volume saves nothing
+    /// and every launch starts at 1.0 — existing AppStateTests behavior.
+    func testNoVolumeStorePersistsNothing() throws {
+        let store = NoVolumeStore()
+        let state = try makeState(clock: Clock(), volumeStore: store)
+        discover(with: state)
+        state.setMasterVolume(0.3)
+        XCTAssertEqual(state.masterVolume, 0.3)
+        // A second state with the same (no-op) store starts at 1.0 again.
+        let second = try makeState(clock: Clock(), volumeStore: store)
+        XCTAssertEqual(second.masterVolume, 1.0)
+    }
+}
