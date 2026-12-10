@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### Sound survives an audio interruption: restart the engine after interruptions and route changes (planned 2026-12-09 by the plan role)
 
 **Goal.** On iOS, an audio interruption (Siri, a call, an alarm, another app
