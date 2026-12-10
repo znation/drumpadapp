@@ -645,8 +645,9 @@ commit when a merge changes a guarantee.
 
 ## MIDILink (CoreMIDI glue, byte extraction pinned)
 
-- `MIDILink` (Sources/DrumPadApp/MIDILink.swift) is the only file in the repo
-  that imports CoreMIDI. It connects every MIDI source to one input port and
+- `MIDILink` (Sources/DrumPadApp/MIDILink.swift) is the only app source file
+  that imports CoreMIDI (its test, `MIDILinkTests.swift`, imports CoreMIDI too,
+  building real packet lists against the actual struct layout). It connects every MIDI source to one input port and
   forwards raw packet bytes to `AppState.midiData`; the client notification
   callback rescans on topology changes, reporting endpoint
   appearance/removal through `AppState`.

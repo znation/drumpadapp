@@ -1,5 +1,6 @@
-// MIDILink.swift — The only file in the repo that imports CoreMIDI: a thin
-// glue layer that receives packets from every MIDI source and forwards the
+// MIDILink.swift — The only app source file that imports CoreMIDI (its test,
+// `MIDILinkTests.swift`, imports CoreMIDI too): a thin glue layer that
+// receives packets from every MIDI source and forwards the
 // raw bytes to AppState's tested seams (`midiData`, `midiEndpointAppeared`,
 // `midiEndpointDisappeared`). All decoding and routing happens behind those
 // seams; `deliver`'s MIDIPacketList byte extraction is pinned by
