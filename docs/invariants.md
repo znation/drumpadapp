@@ -232,12 +232,14 @@ commit when a merge changes a guarantee.
   `launch` uses the real store. `UserDefaultsVolumeStore.load` reads with `object(forKey:)` and an
   `NSNumber` cast, never `double(forKey:)`: the latter answers `0.0` for a missing key (and for a
   stored non-number), which would read as a deliberate mute — a fresh install or corrupt storage
-  would come up silent instead of degrading to the `1.0` default.
+  would come up silent instead of degrading to the `1.0` default. The `NSNumber` cast also
+  accepts a whole number stored as `Int`.
   Pinned by `testStoredVolumeRestoresAndScalesStrikeGain`, `testSetMasterVolumePersistsAndRelaunchRestores`,
   `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`,
   `testNoVolumeStorePersistsNothing`, `testUserDefaultsBackendDistinguishesMissingFromZero`,
   `testRealStoreLoadsNilForMissingKey`, `testRealStoreRoundTripsValues`,
-  `testRealStoreLoadsNilForCorruptValue`, and `testAppStateWithRealEmptyStoreStartsAudible`
+  `testRealStoreLoadsNilForCorruptValue`, `testRealStoreLoadsWholeNumberStoredAsInt`, and
+  `testAppStateWithRealEmptyStoreStartsAudible`
   (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
 
 ## PadSession record integration

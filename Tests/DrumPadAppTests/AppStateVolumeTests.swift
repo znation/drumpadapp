@@ -165,6 +165,20 @@ final class AppStateVolumeTests: XCTestCase {
         }
     }
 
+    /// The real backend's `NSNumber` cast accepts whole numbers stored as
+    /// `Int`, as VolumeStore's load() doc comment promises: a stored `Int 5`
+    /// loads as 5.0, not nil. A `as? Double`-only cast would answer nil here
+    /// and silently discard the stored volume.
+    func testRealStoreLoadsWholeNumberStoredAsInt() {
+        let suite = "drumpadapp-tests-\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        UserDefaults(suiteName: suite)?.set(5, forKey: "masterVolume")
+        let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
+        let loaded = store.load()
+        XCTAssertNotNil(loaded, "a whole number stored as Int must load, not nil")
+        XCTAssertEqual(loaded ?? -1, 5.0, accuracy: 1e-9)
+    }
+
     /// A stored non-number (corrupt storage) loads nil — degrading to the app's
     /// 1.0 default — instead of being read as a silent 0.0 mute.
     func testRealStoreLoadsNilForCorruptValue() {
