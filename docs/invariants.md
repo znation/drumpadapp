@@ -641,7 +641,9 @@ commit when a merge changes a guarantee.
   `testSweepDeletesOrphanedCaptureFilesAndKeepsForeignFiles`,
   `testSweepToleratesMissingDirectory`, and
   `testTruncationCapMatchesVoicePoolConstant`
-  (Tests/DrumPadAppTests/MicCaptureTests.swift).
+  (Tests/DrumPadAppTests/MicCaptureTests.swift), plus
+  `testLaunchSweepsOrphanedCaptureFilesFromTempDirectory` for the launch-time
+  call itself (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 - Remap "learn" mode (`startLearning(pad:)`, `stopLearning()`,
   `learningPad`): while `learningPad` is set, a strike with velocity > 0 and
   a note in the MIDI range binds to that pad (`PadSession.remap`) instead of

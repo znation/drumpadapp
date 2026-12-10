@@ -140,4 +140,31 @@ final class AppStateLaunchTests: XCTestCase {
         XCTAssertNotNil(state.feed(note: 5, velocity: 100))
         XCTAssertTrue(state.flashingPads.contains(4))
     }
+
+    func testLaunchSweepsOrphanedCaptureFilesFromTempDirectory() throws {
+        // The brief promises nothing the user records is ever persisted: a
+        // crash mid-recording orphaned its `drumpad-capture-*.caf` in the
+        // temp directory (its stop() never ran), so `launch` must sweep those
+        // leftovers. The sweep function itself is pinned in MicCaptureTests;
+        // this pins that `launch` actually calls it (deleting the call, or
+        // moving it after the mic attach, would leave the orphan behind).
+        let temp = URL(fileURLWithPath: NSTemporaryDirectory())
+        let orphan = temp.appendingPathComponent(
+            "\(AVMicCapture.captureFilePrefix)launch-sweep-\(UUID().uuidString).caf")
+        let foreign = temp.appendingPathComponent(
+            "drumpad-launch-sweep-foreign-\(UUID().uuidString).txt")
+        try Data("orphaned mic audio".utf8).write(to: orphan)
+        try Data("not a capture".utf8).write(to: foreign)
+        defer { try? FileManager.default.removeItem(at: foreign) }
+
+        _ = try AppState.launch() // success path tolerates a silent host
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path),
+                       "launch must sweep orphaned capture files from the temp directory")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path),
+                      "launch's sweep must never touch files without the capture prefix")
+        // The orphan's removal (if any concurrent launch raced us to it) is
+        // still the promise; nothing else to clean up.
+        try? FileManager.default.removeItem(at: orphan)
+    }
 }
