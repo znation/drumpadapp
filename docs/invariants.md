@@ -451,13 +451,20 @@ commit when a merge changes a guarantee.
   `endpointAppeared` before routing the event, so discovery feeds return nil
   while a mapped strike returns the outcome; `tickFlashExpiry()` advances the
   grid to the injected clock. The `@Published` mirrors (`isMapped`,
-  `flashingPads`, `connectionStatus`) refresh on both seams, assigning only
+  `flashingPads`, `connectionStatus`, `connectedControllerName`) refresh on both seams, assigning only
   the mirrors whose value actually changed so unchanged events (note-offs)
   never notify the view. Pinned by
   `testFreshStateReportsDisconnectedAndNotMapped`,
   `testDiscoveryFeedsReturnNilThenMapAndConnect`,
   `testSyncOnlyPublishesWhenMirroredStateChanges`, and
   `testStrikeFlashesFifthPadAndExpiryClearsIt` (AppStateTests.swift).
+  `connectedControllerName` tracks endpoint appearance and disappearance —
+  `midiEndpointAppeared(id:name:)` sets it, the last
+  `midiEndpointDisappeared(id:)` clears it, and `feed`'s stand-in endpoint
+  registers as "Simulated SMC-PAD" on a fresh state; the grown-ups sheet's
+  Connection row is a pure read-out of it. Pinned by
+  `testConnectedControllerNameMirrorsEndpointEvents` and the extended
+  `testFreshStateReportsDisconnectedAndNotMapped` (AppStateTests.swift).
 - `midiData(endpointID:endpointName:bytes:)` registers the endpoint via
   `endpointAppeared`, decodes the raw bytes with the per-endpoint
   `MIDIPacketParser` the state owns (one parser per endpoint id: the byte
@@ -853,6 +860,18 @@ commit when a merge changes a guarantee.
   `reappearingEndpointUpdatesInPlaceWithoutStatusChange`
   (Tests/DrumPadCoreTests/ConnectionTrackerTests.swift).
 
+- `ConnectionTracker.connectedControllerName` names the controller for the
+  grown-ups sheet's Connection row: `nil` when no endpoint is registered,
+  otherwise the first-registered endpoint's `name` (first-seen order, so a
+  second endpoint never displaces it), and a reappearance updates it in place
+  with the registry's in-place info refresh, without a status change.
+  `PadSession.connectedControllerName` exposes the same value publicly.
+  Pinned by `freshTrackerReportsNoControllerName`,
+  `firstEndpointNameIsReportedUntilTheLastEndpointLeaves`,
+  `reappearingEndpointRefreshesControllerNameWithoutStatusChange`, and
+  `padSessionExposesConnectedControllerName`
+  (Tests/DrumPadCoreTests/ConnectionTrackerTests.swift).
+
 - `EndpointRegistry` (MIDIService.swift) keeps endpoints in first-seen order:
   a new id appends, a reappearance updates the info in place without
   reordering, and removing an unknown id is a no-op. `MIDIEndpointInfo`
@@ -976,7 +995,11 @@ commit when a merge changes a guarantee.
   tap never starts, alters, or erases a binding or a recording (the restore
   row persists nothing, but discarding the session's recordings is
   destructive too). `RootView`'s grid shape comes from
-  `PadLayout.columns`, not a fresh literal. No host-side SwiftUI test exists;
+  `PadLayout.columns`, not a fresh literal. The Connection section's
+  read-only row names the connected controller endpoint
+  (`appState.connectedControllerName`, "No controller connected" when nil) —
+  tap-free text, a pure read-out of the AppState mirror, same harmlessness
+  class as reading About. No host-side SwiftUI test exists;
   the underlying state contracts are pinned by the AppState sections above
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —

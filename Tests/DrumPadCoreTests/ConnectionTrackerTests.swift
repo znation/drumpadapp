@@ -55,3 +55,43 @@ private let infoB = MIDIEndpointInfo(id: "B", name: "Secondary Port", isSource: 
     #expect(tracker.endpointAppeared(renamed) == false)
     #expect(tracker.status == .connected)
 }
+
+@Test func freshTrackerReportsNoControllerName() {
+    #expect(ConnectionTracker().connectedControllerName == nil)
+}
+
+@Test func firstEndpointNameIsReportedUntilTheLastEndpointLeaves() {
+    let tracker = ConnectionTracker()
+    tracker.endpointAppeared(infoA)
+    #expect(tracker.connectedControllerName == "Pad Controller")
+    // A second endpoint never displaces the first-registered name.
+    tracker.endpointAppeared(infoB)
+    #expect(tracker.connectedControllerName == "Pad Controller")
+    // Removing the last endpoint clears the name.
+    tracker.endpointDisappeared(id: infoA.id)
+    tracker.endpointDisappeared(id: infoB.id)
+    #expect(tracker.connectedControllerName == nil)
+}
+
+@Test func reappearingEndpointRefreshesControllerNameWithoutStatusChange() {
+    let tracker = ConnectionTracker()
+    tracker.endpointAppeared(infoA)
+    let renamed = MIDIEndpointInfo(id: infoA.id, name: "Renamed", isSource: true)
+    #expect(tracker.endpointAppeared(renamed) == false)
+    #expect(tracker.connectedControllerName == "Renamed")
+    #expect(tracker.status == .connected)
+}
+
+// PadSession's public read-out of the same value (grown-ups sheet row).
+@Test func padSessionExposesConnectedControllerName() throws {
+    let session = try PadSession(
+        sampleRate: 48000,
+        kitAssignment: KitAssignment.defaultKit.mapping,
+        now: { 0 }
+    )
+    #expect(session.connectedControllerName == nil)
+    session.endpointAppeared(MIDIEndpointInfo(id: "a", name: "SMC-PAD", isSource: true))
+    #expect(session.connectedControllerName == "SMC-PAD")
+    session.endpointDisappeared(id: "a")
+    #expect(session.connectedControllerName == nil)
+}

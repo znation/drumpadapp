@@ -64,6 +64,28 @@ final class AppStateTests: XCTestCase {
         XCTAssertFalse(state.isMapped)
         XCTAssertEqual(state.connectionStatus, .disconnected)
         XCTAssertTrue(state.flashingPads.isEmpty)
+        XCTAssertNil(state.connectedControllerName)
+    }
+
+    /// The grown-ups sheet's Connection row reads the connected controller's
+    /// name from the `@Published` mirror: it tracks endpoint appearance and
+    /// disappearance through `sync()`, and `feed`'s stand-in endpoint
+    /// ("Simulated SMC-PAD") registers itself as the first-registered name
+    /// on a fresh state.
+    func testConnectedControllerNameMirrorsEndpointEvents() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertNil(state.connectedControllerName)
+
+        state.midiEndpointAppeared(id: "smc", name: "SMC-PAD")
+        XCTAssertEqual(state.connectedControllerName, "SMC-PAD")
+
+        state.midiEndpointDisappeared(id: "smc")
+        XCTAssertNil(state.connectedControllerName)
+
+        // A fresh state's feed registers the simulated stand-in endpoint.
+        let fed = try makeState(clock: Clock())
+        _ = fed.feed(note: 1, velocity: 100)
+        XCTAssertEqual(fed.connectedControllerName, "Simulated SMC-PAD")
     }
 
     func testKitNameDefaultsToDefaultKitNameAndForwardsArgument() throws {

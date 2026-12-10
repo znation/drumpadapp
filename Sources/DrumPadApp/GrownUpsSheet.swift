@@ -9,6 +9,11 @@ import DrumPadCore
 /// The grown-ups sheet: Remap, Master volume, Recordings, How to connect,
 /// Controller activity, and About.
 ///
+/// The Connection section's read-only row names the connected controller
+/// endpoint (`appState.connectedControllerName`, "No controller connected"
+/// when none is) — a plain read-out of connection state, same harmlessness
+/// class as reading About, so a tap-free text row.
+///
 /// The only persisted changes the app makes are a remap binding and the
 /// remap reset, so both need a long-press (~0.6 s, matching the record
 /// gesture's idiom) — a plain tap never starts, alters, or erases them.
@@ -80,6 +85,15 @@ struct GrownUpsSheet: View {
                         }
                 }
                 Section("Connection") {
+                    // Read-only read-out: names the endpoint the app sees,
+                    // so a grown-up can confirm it is the SMC-PAD rather
+                    // than a stale pairing.
+                    if let name = appState.connectedControllerName {
+                        Text("Connected controller: \(name)")
+                    } else {
+                        Text("No controller connected")
+                            .foregroundStyle(.secondary)
+                    }
                     Button("How to connect") { showingHelp = true }
                 }
                 Section("Controller activity") {

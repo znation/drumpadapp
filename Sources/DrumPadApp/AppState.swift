@@ -41,6 +41,9 @@ final class AppState: ObservableObject {
     @Published private(set) var isMapped: Bool
     @Published private(set) var flashingPads: [Int]
     @Published private(set) var connectionStatus: ConnectionStatus
+    /// The name of the connected controller endpoint (nil when disconnected):
+    /// the grown-ups sheet's Connection row reads it. Mirrored in `sync()`.
+    @Published private(set) var connectedControllerName: String?
     @Published private(set) var masterVolume: Double
     /// The pad whose recording gesture is armed (nil when idle). `RecordingGesture`
     /// reports it through the wiring callback `init` sets; the UI gates the
@@ -159,6 +162,7 @@ final class AppState: ObservableObject {
         isMapped = session.isMapped
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
+        connectedControllerName = session.connectedControllerName
         // Restore a stored volume before the published mirror is first set,
         // so `masterVolume` comes up at the stored value. NaN restores the
         // `1.0` default; other values clamp into 0.0...1.0. The session
@@ -461,6 +465,10 @@ final class AppState: ObservableObject {
         let status = session.connectionStatus
         if status != connectionStatus {
             connectionStatus = status
+        }
+        let controllerName = session.connectedControllerName
+        if controllerName != connectedControllerName {
+            connectedControllerName = controllerName
         }
         let volume = session.masterVolume
         if volume != masterVolume {

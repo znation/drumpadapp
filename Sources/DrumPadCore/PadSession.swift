@@ -344,6 +344,11 @@ public final class PadSession {
     /// one endpoint is registered, `disconnected` when none are.
     public var connectionStatus: ConnectionStatus { tracker.status }
 
+    /// The name of the first-registered controller endpoint (`nil` when no
+    /// endpoint is registered), the read-out behind the grown-ups sheet's
+    /// "Connected controller" row.
+    public var connectedControllerName: String? { tracker.connectedControllerName }
+
     // MARK: - Record gesture release
 
     /// Ends the in-flight record gesture held on a pad, delegating to the

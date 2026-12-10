@@ -21,6 +21,14 @@ final class ConnectionTracker {
         registry.currentEndpoints().isEmpty ? .disconnected : .connected
     }
 
+    /// The name of the first-registered endpoint — the controller the
+    /// grown-ups sheet's Connection row names — or `nil` when no endpoint is
+    /// registered. The registry updates an existing id's info in place, so a
+    /// reappearance that renames the endpoint refreshes the reported name too.
+    var connectedControllerName: String? {
+        registry.currentEndpoints().first?.name
+    }
+
     /// Registers an endpoint and reports whether the status changed as a
     /// result. Only the first endpoint flipping the tracker from
     /// disconnected to connected returns `true`; a second endpoint (or a
