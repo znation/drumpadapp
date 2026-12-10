@@ -638,6 +638,18 @@ commit when a merge changes a guarantee.
   `testFailedLaunchNeverTouchesScreenAwake`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 
+### Record-press tracker (Sources/DrumPadApp/PadPressTracker.swift)
+
+- `RootView` tracks the active record press per pad: only the first pad's
+  first drag change owns the gesture (`begin(pad:)` is false for every later
+  change, on the same or another pad), and only that pad's own release ends
+  it (`end(pad:)` is false for a release from any other pad, or while idle).
+  A shared Bool let a second finger's release call `recordRelease()` and end
+  the first finger's still-held recording early. Pinned by
+  `PadPressTrackerTests`
+  (Tests/DrumPadAppTests/PadPressTrackerTests.swift), including the
+  two-finger case: pad 7's release leaves pad 3's press intact.
+
 ## MIDIPacketParser (pure byte-stream decoding)
 
 - Running-status note-on (0x9n) messages decode to `PadEvent`s with their

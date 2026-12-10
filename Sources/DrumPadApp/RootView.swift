@@ -23,9 +23,11 @@ struct RootView: View {
     /// prompt has shown). Extracted so the orphaned-press fix is testable:
     /// a press whose drag ends before the alert is answered is discarded.
     @State private var promptGate = RecordPromptGate()
-    /// True once the pad's drag gesture has pressed for this touch — repeated
-    /// `.onChanged` calls must not re-press.
-    @State private var pressing = false
+    /// Tracks which pad holds the active record press — repeated `.onChanged`
+    /// calls must not re-press, and a release must only end the gesture of the
+    /// pad that started it (a shared Bool let any second finger's release end
+    /// the first finger's recording).
+    @State private var pressTracker = PadPressTracker()
 
     // The grid's shape comes from `PadLayout` — the single definition of the
     // 4×4 geometry — not a fresh literal here.
@@ -78,13 +80,11 @@ struct RootView: View {
                         .simultaneousGesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { _ in
-                                    guard !pressing else { return }
-                                    pressing = true
+                                    guard pressTracker.begin(pad: index) else { return }
                                     beginRecord(onPad: index)
                                 }
                                 .onEnded { _ in
-                                    guard pressing else { return }
-                                    pressing = false
+                                    guard pressTracker.end(pad: index) else { return }
                                     // If this drag triggered the pre-prompt,
                                     // its deferred press is now orphaned (the
                                     // finger is gone) and the gate discards
