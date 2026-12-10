@@ -110,6 +110,39 @@ final class AppStateRemapTests: XCTestCase {
         XCTAssertTrue(second.flashingPads.contains(4))
     }
 
+    /// Corrupt persisted bindings are rejected at launch and the garbage
+    /// bytes are cleared from the store: the session comes up on pure
+    /// auto-map (note 40 auto-maps to pad 3, its natural place among notes
+    /// 1–16), and the store serves clean bytes to the next relaunch.
+    func testCorruptSavedBindingsAreRejectedAndClearedAtLaunch() throws {
+        let clock = Clock()
+        // Bytes that decode as JSON but fail validation: pad 99 is outside
+        // the grid, so `decodeBindingData` rejects the whole dictionary.
+        let garbage = Data("{\"40\": 99}".utf8)
+        let store = FakeRemapStore(loadData: garbage)
+        let first = try makeState(clock: clock, remapStore: store)
+        XCTAssertTrue(first.remapBindingsRejectedAtLaunch,
+                      "the corrupt saved bindings were flagged")
+        XCTAssertEqual(store.saved.count, 1, "the garbage bytes were cleared")
+        XCTAssertEqual(try RemapPersistence.decodeBindingData(store.saved[0]), [:],
+                       "the cleared bytes hold no bindings")
+        discover(with: first)
+
+        // Note 5 triggers pad 4 — auto-map's assignment (fifth distinct
+        // ascending note, 1–5 → pads 0–4), proving the corrupt binding was
+        // not applied. (Note 40 is not among the observed notes and never
+        // triggers on a pure auto-map.)
+        let outcome = first.feed(note: 5, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 4)
+
+        // A second relaunch on the same store loads the cleared (empty)
+        // bytes: no rejection this time, same auto-map routing.
+        let second = try makeState(clock: clock, remapStore: store)
+        XCTAssertFalse(second.remapBindingsRejectedAtLaunch)
+        discover(with: second)
+        XCTAssertEqual(second.feed(note: 5, velocity: 100)?.pad, 4)
+    }
+
     // MARK: - Criterion 4: stopLearning
 
     /// `stopLearning()` clears the mode; a strike afterwards triggers

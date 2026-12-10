@@ -64,6 +64,11 @@ final class AppState: ObservableObject {
     @Published private(set) var midiActivity: [MIDIActivityEntry] = []
 
     private let session: PadSession
+    /// True when this session's launch found persisted remap bindings in the
+    /// store that were rejected (malformed or out-of-range): the session came
+    /// up on pure auto-map and the corrupt bytes were cleared. Set once at
+    /// init, never mutated.
+    let remapBindingsRejectedAtLaunch: Bool
     /// The pad→sound mapping the session was built with, kept for the grid's
     /// per-sound colors (`kitSound(forPad:)`). Same values `PadSession`
     /// validated at init; never mutated.
@@ -127,6 +132,14 @@ final class AppState: ObservableObject {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
                                       savedBindings: savedBindings)
+        if session.remapBindingsRejectedAtLaunch {
+            // The persisted remap was corrupt: clear the bytes (same empty-
+            // bindings save path as `clearRemap`, whose throw path is
+            // likewise unreachable — encoding an empty `[Int: Int]` cannot
+            // fail) so the relaunch does not keep re-reading garbage.
+            try! remapStore.save(session.savedBindings())
+        }
+        self.remapBindingsRejectedAtLaunch = session.remapBindingsRejectedAtLaunch
         self.kitSoundMap = kitAssignment
         self.now = now
         self.audio = audio

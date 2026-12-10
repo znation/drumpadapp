@@ -349,8 +349,12 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - A fresh session built with `savedBindings: Data` routes strikes according to the persisted
-  bindings after auto-map completes. Garbage data behaves like `nil` (no remap applied).
-  Pinned by: `testRelaunchRestoresRemapFromSavedBindings`,
+  bindings after auto-map completes. Garbage data behaves like `nil` (no remap applied) and is
+  flagged via `PadSession.remapBindingsRejectedAtLaunch`; the app layer clears the corrupt bytes
+  from the store at init (`AppState.remapBindingsRejectedAtLaunch` mirrors the flag). Pinned by:
+  `testCorruptSavedBindingsAreRejectedAndClearedAtLaunch`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift),
+  `testRelaunchRestoresRemapFromSavedBindings`,
   `testGarbageSavedBindingsBehavesLikeNil` (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - `clearRemap()` resets the mapper to its freshly-constructed state (no bindings, no observed

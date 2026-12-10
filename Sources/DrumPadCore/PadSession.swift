@@ -48,6 +48,13 @@ public final class PadSession {
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     public var isMapped: Bool { mapper.isMapped }
 
+    /// True when the session was built with `savedBindings` whose persisted
+    /// bindings were rejected (malformed or out-of-range), so the caller
+    /// learns the relaunch came up on pure auto-map because its stored
+    /// remap was corrupt — and can clear those bytes. False otherwise,
+    /// including the common case of no stored bindings at all.
+    public private(set) var remapBindingsRejectedAtLaunch: Bool = false
+
     /// Whether a recording is currently in progress (the recording session's
     /// state is `.recording`), for UI gating.
     public var isRecording: Bool {
@@ -88,7 +95,10 @@ public final class PadSession {
         self.pool = try VoicePool(sampleRate: sampleRate, kitAssignment: kitAssignment)
         self.mapper = PadMapper()
         if let savedBindings {
-            _ = mapper.restore(from: savedBindings)
+            // Keep the result: a rejected restore means the persisted remap
+            // was corrupt, and the app layer uses the flag to clear the
+            // garbage so the next relaunch does not re-decode it.
+            remapBindingsRejectedAtLaunch = !mapper.restore(from: savedBindings)
         }
         self.now = now
     }
