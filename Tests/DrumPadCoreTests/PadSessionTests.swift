@@ -584,6 +584,96 @@ final class PadSessionTests: XCTestCase {
         XCTAssertFalse(recorded!.voiceIsOverride)
     }
 
+    // MARK: - applyRecordingOverride / recordingPad (state-free late-commit path)
+
+    func testRecordingPadReportsTheArmedPadAndNilWhenIdle() throws {
+        let (session, _) = try makeMappedSession()
+
+        XCTAssertNil(session.recordingPad, "a fresh session records nothing")
+
+        _ = session.record(pad: 3, at: 0)
+        XCTAssertNil(session.recordingPad, "a pending long-press is not a recording")
+        _ = session.recordTick(now: 0.6)
+        XCTAssertEqual(session.recordingPad, 3, "the armed long-press is the recording pad")
+
+        _ = session.release()
+        XCTAssertNil(session.recordingPad, "the release ends the gesture")
+    }
+
+    func testApplyRecordingOverrideDuringRecordingInstallsOverrideWithoutEndingGesture() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Arm recording on pad 3 (note 4).
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: 0.6)
+        XCTAssertEqual(session.recordingPad, 3)
+
+        // A late commit for a DIFFERENT pad (5, note 6) must land the
+        // override without touching the record-gesture state: unlike
+        // `commitRecording`, the gesture survives the commit.
+        try session.applyRecordingOverride([0.5, -0.25, 0.125], forPad: 5)
+        XCTAssertEqual(session.recordingPad, 3, "the armed gesture is untouched by the commit")
+        XCTAssertTrue(session.isRecording)
+
+        // The named pad (5) now plays its override.
+        clock.time = 1.0
+        let named = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
+        XCTAssertNotNil(named)
+        XCTAssertEqual(named?.pad, 5)
+        XCTAssertTrue(named!.voiceIsOverride)
+
+        // The recording pad (3) is still recording: its strike stays
+        // suppressed (a killed gesture would let it play).
+        XCTAssertNil(session.handle(PadEvent(note: 4, velocity: 100), from: endpoint))
+    }
+
+    func testApplyRecordingOverrideWithInvalidBufferThrowsAndKeepsGestureAlive() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Arm recording on pad 3 (note 4).
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: 0.6)
+
+        // An empty buffer is rejected by the pool's validation.
+        XCTAssertThrowsError(try session.applyRecordingOverride([], forPad: 5)) { error in
+            guard case VoicePoolError.emptyBuffer = error else {
+                XCTFail("Expected emptyBuffer, got \(error)")
+                return
+            }
+        }
+
+        // The throw leaves the gesture exactly as it was (unlike a throwing
+        // `commitRecording`, which ends the gesture even when it throws).
+        XCTAssertEqual(session.recordingPad, 3)
+        XCTAssertTrue(session.isRecording)
+
+        // Pad 5 still plays its kit voice; pad 3's strike is still suppressed.
+        clock.time = 1.0
+        let named = session.handle(PadEvent(note: 6, velocity: 100), from: endpoint)
+        XCTAssertNotNil(named)
+        XCTAssertEqual(named?.pad, 5)
+        XCTAssertFalse(named!.voiceIsOverride)
+        XCTAssertNil(session.handle(PadEvent(note: 4, velocity: 100), from: endpoint))
+    }
+
+    func testApplyRecordingOverrideWithOutOfRangePadThrowsAndChangesNothing() throws {
+        let (session, clock) = try makeMappedSession()
+
+        XCTAssertThrowsError(try session.applyRecordingOverride([0.5], forPad: 16)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .padOutOfRange(16))
+        }
+        XCTAssertThrowsError(try session.applyRecordingOverride([0.5], forPad: -1)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .padOutOfRange(-1))
+        }
+
+        // Nothing installed: every pad still plays its kit voice.
+        clock.time = 1.0
+        let outcome = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNotNil(outcome)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertFalse(outcome!.voiceIsOverride)
+    }
+
     // MARK: - Remap persistence
 
     func testRemapRoutesStruckNoteToNewPad() throws {

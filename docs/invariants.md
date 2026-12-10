@@ -264,7 +264,12 @@ commit when a merge changes a guarantee.
   another pad — cannot end the newer recording, and the `recordingPad` mirror is republished after
   the await instead of being left stale. Pinned by:
   `testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the core by
+  `testRecordingPadReportsTheArmedPadAndNilWhenIdle`,
+  `testApplyRecordingOverrideDuringRecordingInstallsOverrideWithoutEndingGesture`,
+  `testApplyRecordingOverrideWithInvalidBufferThrowsAndKeepsGestureAlive`, and
+  `testApplyRecordingOverrideWithOutOfRangePadThrowsAndChangesNothing`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - `resetOverrides()` clears all voice-pool overrides, restoring every pad to its kit default.
   Recording state, mapping, master volume, and flash state are untouched. A reset on a session
