@@ -617,7 +617,13 @@ commit when a merge changes a guarantee.
   `testMappedStrikePlaysPadAtVelocityMappedGain`,
   `testUnmappedNoteAndReleaseRecordNoPlayback`, and
   `testAudioPlaybackPreloadsAndPlaysWithoutHardware`
-  (Tests/DrumPadAppTests/AppStateTests.swift).
+  (Tests/DrumPadAppTests/AppStateTests.swift). `AudioPlayback`'s own skip
+  and no-op rules — empty buffers (and an empty `buffers` dictionary) get
+  no player node, and `replace` on an unassigned pad or with empty samples
+  is a no-op that never reaches the frame-count force-unwrap — are pinned
+  by the four tests in
+  Tests/DrumPadAppTests/AudioPlaybackTests.swift.
+  (added by the coverage role 2026-12-09)
 
 ### Audio session seam (Sources/DrumPadApp/AudioSessionConfig.swift)
 
