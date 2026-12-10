@@ -146,8 +146,8 @@ final class AppStateLaunchTests: XCTestCase {
         // crash mid-recording orphaned its `drumpad-capture-*.caf` in the
         // temp directory (its stop() never ran), so `launch` must sweep those
         // leftovers. The sweep function itself is pinned in MicCaptureTests;
-        // this pins that `launch` actually calls it (deleting the call, or
-        // moving it after the mic attach, would leave the orphan behind).
+        // this pins that `launch` actually calls it (deleting the call would
+        // leave the orphan behind).
         let temp = URL(fileURLWithPath: NSTemporaryDirectory())
         let orphan = temp.appendingPathComponent(
             "\(AVMicCapture.captureFilePrefix)launch-sweep-\(UUID().uuidString).caf")
