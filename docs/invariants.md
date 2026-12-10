@@ -493,7 +493,9 @@ commit when a merge changes a guarantee.
   finalization wait suspends instead of blocking the caller, because in the
   app every call runs on the main actor (gesture release, the flash/record
   ticker) and a blocking wait would freeze the grid and the ticker for the
-  stall's duration. `AVMicCapture.stop()` polls for the finalized file with
+  stall's duration. `MicCapture` is `@MainActor` so conformances are
+  main-actor-isolated too (a fake's flags are race-free by isolation); its
+  pure file read `AVMicCapture.samples(from:)` stays `nonisolated`. `AVMicCapture.stop()` polls for the finalized file with
   `Task.sleep` under a monotonic (system-uptime) 2 s bound — never
   `Thread.sleep`, never the wall clock — and generates the capture file URL
   per `start()`, so an overlapping stop can never read a file a newer

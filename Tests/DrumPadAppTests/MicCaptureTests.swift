@@ -25,7 +25,7 @@ final class MicCaptureTests: XCTestCase {
                                               AVLinearPCMBitDepthKey: 32,
                                               AVLinearPCMIsFloatKey: true,
                                               AVLinearPCMIsNonInterleaved: true])
-        let buffer = try AVAudioPCMBuffer(pcmFormat: format,
+        let buffer = AVAudioPCMBuffer(pcmFormat: format,
                                           frameCapacity: AVAudioFrameCount(samples.count))!
         buffer.frameLength = AVAudioFrameCount(samples.count)
         let channel = buffer.floatChannelData![0]

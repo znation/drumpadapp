@@ -21,6 +21,12 @@ enum MicCaptureError: Error {
 ///
 /// `start()` begins capture; `stop()` ends it and returns the recorded mono
 /// samples at the session's sample rate, or nil when nothing was recorded.
+///
+/// `@MainActor`: every caller (the gesture release, the app's flash/record
+/// ticker) runs on the main actor, so conformances are main-actor-isolated
+/// too — a backend's mutable capture state (the in-flight file, a test fake's
+/// flags) is then race-free by isolation, not by locking.
+@MainActor
 protocol MicCapture {
     /// Begins capturing. Throws when capture cannot start.
     func start() throws
@@ -38,6 +44,10 @@ protocol MicCapture {
 /// Default `MicCapture` backend: recording is unavailable, so `start()`
 /// always throws `.unavailable` and the record gesture ends without
 /// committing — the same pattern as `SilentAudio` for playback.
+///
+/// Stays `nonisolated` (its methods touch no state) so it can be built in
+/// default-argument expressions, which evaluate off the main actor.
+nonisolated
 struct UnavailableMicCapture: MicCapture {
     func start() throws { throw MicCaptureError.unavailable }
     func stop() async throws -> [Float]? { nil }
@@ -93,8 +103,8 @@ final class AVMicCapture: MicCapture {
         // suspends instead of blocking (`Thread.sleep` would freeze the
         // main actor every caller runs on), and the deadline reads the
         // monotonic system uptime — the same source as
-        // `AppState.defaultClock`, read directly to stay valid from this
-        // nonisolated backend: a wall-clock step forward would otherwise
+        // `AppState.defaultClock`, read directly rather than through the
+        // injected clock: a wall-clock step forward would otherwise
         // cut the wait short and silently discard a good recording, a step
         // backward would stretch the freeze.
         let deadline = ProcessInfo.processInfo.systemUptime + 2.0
@@ -115,7 +125,9 @@ final class AVMicCapture: MicCapture {
     /// Reads a recorded file back to mono `[Float]` samples through
     /// `AVAudioFile` (any source format converts to float), deletes the file,
     /// and returns nil when the file is missing or holds no frames.
-    static func samples(from fileURL: URL) -> [Float]? {
+    /// `nonisolated`: a pure file read that touches no capture state, so
+    /// tests (off the main actor) can call it synchronously.
+    nonisolated static func samples(from fileURL: URL) -> [Float]? {
         defer { try? FileManager.default.removeItem(at: fileURL) }
         guard let file = try? AVAudioFile(forReading: fileURL), file.length > 0 else {
             return nil

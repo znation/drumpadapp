@@ -111,6 +111,11 @@ public final class PadSession {
     ///    still accumulating) until `endpointAppeared` re-arms it, so a pad
     ///    the controller no longer plays never makes sound.
     /// 3. Triggers the voice pool and flashes the grid.
+    ///
+    /// The result is deliberately optional and often discarded (discovery
+    /// strikes, releases, and out-of-gate notes all yield nil), so the method
+    /// is `@discardableResult`; bind it only when asserting the outcome.
+    @discardableResult
     public func handle(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
         // Step 1: Record in store, re-select ports, feed mapper until mapped.
         let wasMapped = mapper.isMapped
