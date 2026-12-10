@@ -8,6 +8,30 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
+### The documented headless Xcode build fails: four app sources are missing from project.pbxproj (found by the qa role 2026-12-09)
+
+  Symptom: the headless build that docs/ios-app.md documents ("The shared scheme `DrumPad` also
+  builds headlessly") fails on main's tip (2545d8f4) with compile errors `cannot find type
+  'AudioSessionConfiguring' in scope`, `cannot find type 'ScreenAwake' in scope`, `cannot find
+  'RecordPromptGate' in scope`, `cannot find 'PadPressTracker' in scope` (xcodebuild exit 65).
+  Reproduce: from a clean worktree of main, run the documented command
+  (`xcodebuild -project DrumPad.xcodeproj -scheme DrumPad -destination 'generic/platform=iOS
+  Simulator' build CODE_SIGNING_ALLOWED=NO`; a scratch `-derivedDataPath` is optional). Expected:
+  the build succeeds as the docs promise. Actual: it fails — `Sources/DrumPadApp/AudioSessionConfig.swift`,
+  `PadPressTracker.swift`, `RecordPromptGate.swift`, and `ScreenAwake.swift` exist on disk but have
+  zero references in `DrumPad.xcodeproj/project.pbxproj` (`grep -c` over the four file names returns
+  0). The target compiles an explicit file list, so files added after the project was created are
+  never picked up; docs/ios-app.md's claim that the target "compiles `Sources/DrumPadApp/*.swift`
+  directly" reads like a glob but is not one.
+  Contrast: `swift build` on the same tree passes ("Build complete!") because SwiftPM globs the
+  directory, so the omission is invisible to the project's declared check and surfaces only through
+  the documented xcodebuild flow.
+  Suspected cause: the four seam files landed in feature/bugfix commits (93fd598a audio-session,
+  80d2e0fe press-tracker, 51512e5c record-prompt-gate, 7e824ba9 screen-awake) without matching
+  project.pbxproj additions. Fix: add PBXBuildFile / PBXFileReference / PBXSourcesBuildPhase entries for
+  the four files mirroring an existing entry (e.g. VolumeStore.swift), and correct the glob wording
+  in docs/ios-app.md.
+
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
   **Needs review 2026-12-09 by director: the diff rule is harness-side — verified no diff-rule logic,
   gate config, or repo knob exists in this repo, and both cited commits (8ac01ab1: BUGS-FIXED.md +8 /
