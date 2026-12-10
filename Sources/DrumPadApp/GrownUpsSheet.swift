@@ -14,9 +14,10 @@ import DrumPadCore
 /// when none is) — a plain read-out of connection state, same harmlessness
 /// class as reading About, so a tap-free text row.
 ///
-/// The only persisted changes the app makes are a remap binding and the
-/// remap reset, so both need a long-press (~0.6 s, matching the record
-/// gesture's idiom) — a plain tap never starts, alters, or erases them.
+/// The app's persisted changes are a remap binding, the remap reset, and
+/// the master volume; the two remap ones need a long-press (~0.6 s,
+/// matching the record gesture's idiom) — a plain tap never starts,
+/// alters, or erases them.
 /// "Restore pad sounds" persists nothing, but discarding this session's
 /// recordings is destructive too, so it carries the same long-press gate.
 /// The Recordings section's read-only row lists the session's recorded
@@ -157,9 +158,9 @@ struct GrownUpsSheet: View {
     }
 
     /// The Remap section's row title: "Start remap" while no pad is armed
-    /// for learning, "Stop learning" while one is — the sheet's only
-    /// persisted toggle, so the wording is pure static read-out (the
-    /// long-press gating lives in `LongPressRow`). Pinned by
+    /// for learning, "Stop learning" while one is — the wording is pure
+    /// static read-out; learning mode itself is in-memory and the
+    /// long-press gating lives in `LongPressRow`. Pinned by
     /// `GrownUpsSheetWordingTests`.
     static func remapRowTitle(learningPad: Int?) -> String {
         learningPad == nil ? "Start remap" : "Stop learning"

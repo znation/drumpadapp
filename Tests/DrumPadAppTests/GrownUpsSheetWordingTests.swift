@@ -11,8 +11,9 @@ import XCTest
 final class GrownUpsSheetWordingTests: XCTestCase {
     /// The Remap row offers "Start remap" while no pad is armed and
     /// "Stop learning" while one waits for its binding note — a swapped
-    /// branch would show the wrong action on the sheet's only persisted
-    /// toggle (the title names what the row's long press will do).
+    /// branch would show the wrong action on the remap toggle (the title
+    /// names what the row's long press will do; learning mode itself is
+    /// in-memory — nothing about the toggle is persisted).
     func testRemapRowTitleTogglesWithLearningState() {
         XCTAssertEqual(GrownUpsSheet.remapRowTitle(learningPad: nil), "Start remap")
         XCTAssertEqual(GrownUpsSheet.remapRowTitle(learningPad: 0), "Stop learning")
