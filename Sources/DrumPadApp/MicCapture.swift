@@ -1,5 +1,5 @@
 // MicCapture.swift — App-layer seams for recording microphone audio. Keeps
-// AppState's record lifecycle hardware-free: the gesture is driven through
+// RecordingGesture's record lifecycle hardware-free: the gesture is driven through
 // this protocol, tests inject a fake, and `AVMicCapture` is the real
 // AVFoundation backend attached at launch (recording plan part 2/2). The
 // permission seam (`MicPermissionProvider`) gates the gesture on mic access.
@@ -147,7 +147,7 @@ enum MicPermission {
     case notDetermined
 }
 
-/// Seam for microphone permission: AppState gates the record gesture on
+/// Seam for microphone permission: RecordingGesture gates the record gesture on
 /// `status` and asks RootView's pre-prompt to `request()` when it is
 /// `.notDetermined`. Injectable so tests (and the default backend) never hit
 /// the system permission dialog.

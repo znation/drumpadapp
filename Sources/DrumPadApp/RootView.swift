@@ -130,7 +130,7 @@ struct RootView: View {
     /// Routes the start of a pad long-press: the pre-prompt shows on the
     /// first press while access is `.notDetermined` (its confirm button then
     /// requests access and presses for real); a denied press no-ops (the
-    /// AppState guard also blocks it). Granted presses go straight through.
+    /// gesture's guard also blocks it). Granted presses go straight through.
     private func beginRecord(onPad index: Int) {
         switch appState.permissionStatus {
         case .granted:

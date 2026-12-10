@@ -14,7 +14,7 @@ enum RecordState: Equatable {
 
 /// An action returned by RecordingSession methods.
 ///
-/// Public so the app target (AppState's record lifecycle) can branch on the
+/// Public so the app target (RecordingGesture's record lifecycle) can branch on the
 /// gesture's transitions; the session itself stays internal.
 public enum RecordAction: Equatable {
     case pendingLongPress(pad: Int)
