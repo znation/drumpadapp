@@ -56,6 +56,13 @@ struct RootView: View {
                 }
                 .accessibilityLabel("Grown-ups settings")
             }
+            // Recording is a grown-up gesture with no visible affordance
+            // until it happens; the hint keeps it discoverable without
+            // putting any control within a child's reach.
+            Text("Hold a pad to record a replacement sound")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(PadLayout.readingOrder(), id: \.self) { index in
                     RoundedRectangle(cornerRadius: 12)
@@ -154,7 +161,7 @@ struct RootView: View {
                 promptGate.answer(granted: false)
             }
         } message: {
-            Text("DrumPad records from the microphone only to let you replace a pad's sound. Nothing is saved or shared.")
+            Text("Hold a pad down for a moment to record its sound; release keeps the new sound. DrumPad records only to replace a pad's sound. Nothing is saved or shared.")
         }
     }
 
