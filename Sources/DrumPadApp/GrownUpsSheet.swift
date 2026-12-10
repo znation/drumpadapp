@@ -6,7 +6,7 @@
 import SwiftUI
 import DrumPadCore
 
-/// The grown-ups sheet: Remap, Master volume, Recordings, How to connect,
+/// The grown-ups sheet: Remap, Master volume, Recordings, Connection,
 /// Controller activity, and About.
 ///
 /// The Connection section's read-only row names the connected controller

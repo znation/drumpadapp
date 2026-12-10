@@ -419,8 +419,9 @@ commit when a merge changes a guarantee.
   name (validation never consults it), `AppState.init` takes a defaulted
   `kitName:` parameter, and `launch` forwards its own defaulted parameter to
   `init`. The top bar shows it, and the grown-ups sheet's About section reads
-  it; the app's chrome (remap, master volume, restore pad sounds, connection
-  help, about) lives behind the ⚙️ sheet in `GrownUpsSheet`, and starting a remap requires a
+  it; the app's chrome (remap, master volume, recorded pads, restore pad
+  sounds, connection help, controller activity, about) lives behind the ⚙️
+  sheet in `GrownUpsSheet`, and starting a remap requires a
   ~0.6 s long-press there — a plain tap never starts or alters one; the
   "Reset remap" row (`AppState.clearRemap()`) is gated by the same long-press,
   since erasing the persisted bindings is a destructive persisted change, and
@@ -988,8 +989,8 @@ commit when a merge changes a guarantee.
 
 - The brief's child-safety contract — "a child mashing pads cannot break or
   permanently change anything" — is structural: all chrome (remap, master
-  volume, restore pad sounds, connection help, controller activity, about) lives behind the ⚙️
-  `GrownUpsSheet`, and the
+  volume, recorded pads, restore pad sounds, connection help, controller
+  activity, about) lives behind the ⚙️ `GrownUpsSheet`, and the
   sheet's three gated rows — start/stop remap, reset remap, and restore pad
   sounds — each require a ~0.6 s long-press (`remapLongPressSeconds`); a plain
   tap never starts, alters, or erases a binding or a recording (the restore
