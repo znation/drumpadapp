@@ -141,4 +141,83 @@ a pure read of state the session already holds.
    remap, record, and volume test in `Tests/` passes unchanged.
 6. `swift build` and `swift test` pass with the new tests green.
 
+### Connected controller name: a grown-ups-sheet Connection row showing which MIDI endpoint the app sees (planned 2026-12-09 by the plan role)
+
+**Goal.** The brief's core connection risk is "pair inside the app, not iOS
+Settings — Settings-level pairing is known to break the app connection",
+but once the dot turns green a grown-up has no way to confirm *which*
+endpoint the app registered: a stale or wrong Bluetooth MIDI pairing can
+leave the app "Connected" to something that is not the SMC-PAD (or the dot
+reflects an endpoint whose notes never arrive). Grep confirms no endpoint
+name is surfaced anywhere in `Sources/DrumPadApp/` or `docs/` — the only
+name-bearing surface is the planned controller-activity log (per-event),
+not the connection state. `MIDIEndpointInfo.name` already reaches
+`PadSession` via `endpointAppeared(_:)`/`midiData(endpointID:endpointName:
+bytes:)`, and `EndpointRegistry.currentEndpoints()` keeps those names in
+first-seen order — the data exists, only the read-out does not.
+
+**Approach.** One read-out path, core to sheet:
+
+1. `Sources/DrumPadCore/ConnectionTracker.swift` — add
+   `var connectedControllerName: String?`: `nil` when the registry is
+   empty, otherwise the `name` of the first-registered endpoint
+   (`registry.currentEndpoints().first?.name`), so a reappearance that
+   updates an endpoint in place (registry already updates info in place
+   without reordering) refreshes the name too.
+2. `Sources/DrumPadCore/PadSession.swift` — expose it publicly next to
+   `connectionStatus`: `public var connectedControllerName: String?
+   { tracker.connectedControllerName }`. New public API on the existing
+   class, no internal-visibility change (L2 does not apply: nothing
+   internal is being widened, only a new public read-out).
+3. `Sources/DrumPadApp/AppState.swift` — `@Published private(set) var
+   connectedControllerName: String?`, initialized from the session in
+   `init` alongside `connectionStatus`, and mirrored in `sync()` with the
+   same assign-only-if-changed guard as the other mirrors (so every
+   existing call site — `midiData`, `midiEndpointAppeared`,
+   `midiEndpointDisappeared`, `feed` — refreshes it for free).
+4. `Sources/DrumPadApp/GrownUpsSheet.swift` — in the "Connection"
+   section, above the "How to connect" button, a plain row: when
+   `appState.connectedControllerName` is non-nil,
+   `Text("Connected controller: \(name)")`; when nil,
+   `Text("No controller connected")`. Plain tap-free text: it displays
+   state, changing nothing, same harmlessness class as reading About.
+   Update the section's doc comment to name the row.
+5. `docs/invariants.md` — extend the "ConnectionTracker + MIDIService"
+   section with the guarantee (first-registered endpoint's name, nil when
+   disconnected, updates in place on reappearance) and its pinning tests;
+   extend the app-layer section's mirror list with
+   `connectedControllerName`.
+
+**Files touched.** `Sources/DrumPadCore/ConnectionTracker.swift`,
+`Sources/DrumPadCore/PadSession.swift`, `Sources/DrumPadApp/AppState.swift`,
+`Sources/DrumPadApp/GrownUpsSheet.swift`,
+`Tests/DrumPadCoreTests/ConnectionTrackerTests.swift`,
+`Tests/DrumPadAppTests/AppStateTests.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+1. Core: a fresh `ConnectionTracker` reports `connectedControllerName ==
+   nil`; after `endpointAppeared(MIDIEndpointInfo(id: "a",
+   name: "SMC-PAD", ...))` it is `"SMC-PAD"`; a second endpoint with a
+   different name does not change it (first-seen order); removing the
+   last endpoint returns it to `nil`.
+2. Core: re-appearing the same id with a different name (registry's
+   in-place update) changes the reported name without a status change.
+3. `PadSession` exposes the same value through its public
+   `connectedControllerName`: after `endpointAppeared` with name
+   "SMC-PAD" the session reports "SMC-PAD"; after `endpointDisappeared`
+   of the last endpoint it reports `nil`.
+4. App mirror: after `state.midiEndpointAppeared(id: "smc",
+   name: "SMC-PAD")`, `state.connectedControllerName == "SMC-PAD"`; after
+   `state.midiEndpointDisappeared(id: "smc")` it is `nil`; a strike via
+   `feed(note:velocity:)` (which registers the simulated endpoint named
+   "Simulated SMC-PAD") reports "Simulated SMC-PAD". A freshly
+   constructed `AppState` reports `nil`.
+5. The GrownUpsSheet Connection section shows "Connected controller:
+   SMC-PAD" while connected and "No controller connected" while not —
+   pinned at the AppState level (criteria 4), the sheet row being a pure
+   read-out of that value.
+6. No behavior change: every existing connection, strike, remap, record,
+   and volume test in `Tests/` passes unchanged; `swift build` and
+   `swift test` pass with the new tests green.
+
 ## Done
