@@ -103,6 +103,7 @@ DrumPad/
     MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
     MIDIActivityLog.swift    — capped in-memory MIDI-event log (grown-ups monitor)
     AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
+    AudioInterruptionRecovery.swift — restart the engine after iOS interruptions and route changes
     AudioSessionConfig.swift — AVAudioSession seam (.playAndRecord at launch)
     ScreenAwake.swift        — idle-timer seam keeping the display awake
     MicCapture.swift         — mic capture + permission seams
