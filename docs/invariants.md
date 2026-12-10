@@ -623,10 +623,10 @@ commit when a merge changes a guarantee.
   `testAnswerWithLiveDragPressesThePendingPad`, and
   `testPromptShowsOnlyOnce`
   (Tests/DrumPadAppTests/RecordPromptGateTests.swift),
-  `testSecondTouchesReleaseDoesNotEndTheHeldPadsPress`,
-  `testRepeatedChangesOnTheHeldPadAreNotFreshPresses`,
-  `testFreshPressAfterReleaseIsAccepted`, and
-  `testEndWithoutAnActivePressIsNoOp`
+  `testFirstPressWinsLaterPressesAreIgnored`,
+  `testReleaseFromAnotherPadDoesNotEndTheGesture`,
+  `testReleaseWhileIdleIsIgnored`, and
+  `testAfterReleaseAnotherPadCanPress`
   (Tests/DrumPadAppTests/PadPressTrackerTests.swift),
   `testSamplesRoundTripMatchesWrittenSequenceAndDeletesFile`,
   `testSamplesReturnsNilForMissingFile`,
@@ -912,12 +912,8 @@ commit when a merge changes a guarantee.
   a new id appends, a reappearance updates the info in place without
   reordering, and removing an unknown id is a no-op. `MIDIEndpointInfo`
   renders the CoreMIDI object id as a String so the type is CoreMIDI-free and
-  unit-testable anywhere. Pinned by `testEndpointAppearedAppendsInFirstSeenOrder`,
-  `testRemovingMiddleEndpointKeepsOrderOfOthers`,
-  `testRemovingUnknownIdIsNoOp`, `testReappearanceUpdatesInPlaceWithoutReordering`
-  (Tests/DrumPadCoreTests/PortSelectionTests.swift).
-- The three `EndpointRegistry` guarantees are also pinned directly, isolated
-  from `PortSelector`'s qualification logic, by
+  unit-testable anywhere. Pinned directly — isolated from
+  `PortSelector`'s qualification logic — by
   `testEndpointAppearedAppendsInFirstSeenOrder`,
   `testEndpointAppearedUpdatesExistingInPlace`,
   `testEndpointDisappearedRemovesEndpoint`, and
