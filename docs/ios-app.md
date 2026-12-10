@@ -40,4 +40,8 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
 - `DrumPad/Assets.xcassets/AppIcon.appiconset` — the app icon: a 4×4 grid of pads in
   the per-sound `KitPalette` colors. Regenerate with `swift Tools/make_app_icon.swift`
   after any `KitPalette` change and commit the PNGs; generation is deterministic.
+- `DrumPad/PrivacyInfo.xcprivacy` — the app's App Store privacy manifest: no tracking,
+  no collected data, and the two required-reason API uses (UserDefaults / `CA92.1`,
+  system uptime / `35F9.1`). Any new required-reason API (e.g. file timestamps) must be
+  added here before submission.
 - `xcuserdata/` is git-ignored; only the shared scheme is checked in.

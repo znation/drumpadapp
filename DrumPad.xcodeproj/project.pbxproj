@@ -19,6 +19,7 @@
 		AA0000000000000000000B1D  = {isa = PBXBuildFile; fileRef = AA0000000000000000000F0E ; };
 		AA0000000000000000000B20  = {isa = PBXBuildFile; productRef = AA0000000000000000000E02 ; };
 		AA0000000000000000000B1C  = {isa = PBXBuildFile; fileRef = AA0000000000000000000F0D ; };
+		AA0000000000000000000B21  = {isa = PBXBuildFile; fileRef = AA0000000000000000000F0F ; };
 
 
 
@@ -36,6 +37,7 @@
 		AA0000000000000000000F0B  = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000F0C  = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DrumPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000F0D  = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = DrumPad/Assets.xcassets; sourceTree = "<group>"; };
+		AA0000000000000000000F0F  = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 
 
 
@@ -83,8 +85,10 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000F0B ,
+				AA0000000000000000000F0D ,
+				AA0000000000000000000F0F ,
 			);
-			name = Info.plist;
+			name = "DrumPad support";
 			path = DrumPad;
 			sourceTree = "<group>";
 		};
@@ -161,6 +165,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000000000000000000B1C ,
+				AA0000000000000000000B21 ,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
