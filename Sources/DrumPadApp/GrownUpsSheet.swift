@@ -1,7 +1,7 @@
 // GrownUpsSheet.swift — The grown-ups ⚙️ sheet: remap (long-press gated),
 // master volume, recorded-pads row, restore pad sounds (long-press gated),
-// connection help, and about — all the app's chrome behind one gate
-// (PLAN.md §10's "minimal chrome").
+// connection help, controller activity, and about — all the app's chrome
+// behind one gate (PLAN.md §10's "minimal chrome").
 
 import SwiftUI
 import DrumPadCore
