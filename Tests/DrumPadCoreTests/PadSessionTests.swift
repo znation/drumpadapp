@@ -42,6 +42,15 @@ final class PadSessionTests: XCTestCase {
         return (session, clock)
     }
 
+    /// Arms recording on pad 3 (long-press + threshold tick) and asserts
+    /// the session is recording. Use in tests that need an active recording
+    /// without caring about the arm transition's return value.
+    private func armRecordingOnPad3(_ session: PadSession) {
+        _ = session.record(pad: 3, at: 0)
+        _ = session.recordTick(now: RecordingSession.longPressThreshold)
+        XCTAssertTrue(session.isRecording)
+    }
+
     /// Asserts two strike outcomes are identical across every field — a
     /// nil-vs-nil comparison is not equality, so nil outcomes fail.
     private func assertOutcomesEqual(
@@ -467,10 +476,7 @@ final class PadSessionTests: XCTestCase {
     func testCommitRecordingMakesPadPlayOverride() throws {
         let (session, clock) = try makeMappedSession()
 
-        // Arm recording on pad 3.
-        _ = session.record(pad: 3, at: 0)
-        _ = session.recordTick(now: 0.7)
-        XCTAssertTrue(session.isRecording)
+        armRecordingOnPad3(session)
 
         // Commit a valid buffer.
         let buffer: [Float] = [0.5, -0.25, 0.125]
@@ -494,10 +500,7 @@ final class PadSessionTests: XCTestCase {
     func testAutoCapStopsRecordingAndPadPlaysKitVoice() throws {
         let (session, clock) = try makeMappedSession()
 
-        // Arm recording on pad 3 (press at 0, tick at 0.6 arms it).
-        _ = session.record(pad: 3, at: 0)
-        _ = session.recordTick(now: 0.6)
-        XCTAssertTrue(session.isRecording)
+        armRecordingOnPad3(session)
 
         // Tick at exactly 8 s of recording (8.6 total — same values as
         // RecordingSessionTests.testAutoCapStopsRecording to avoid the
@@ -517,10 +520,7 @@ final class PadSessionTests: XCTestCase {
     func testCommitRecordingWithInvalidBufferThrowsAndKeepsKitVoice() throws {
         let (session, clock) = try makeMappedSession()
 
-        // Arm recording on pad 3.
-        _ = session.record(pad: 3, at: 0)
-        _ = session.recordTick(now: 0.7)
-        XCTAssertTrue(session.isRecording)
+        armRecordingOnPad3(session)
 
         // An empty buffer is rejected by the pool.
         XCTAssertThrowsError(try session.commitRecording([], forPad: 3)) { error in
@@ -560,10 +560,7 @@ final class PadSessionTests: XCTestCase {
     func testCommitForDifferentPadEndsGestureAndOverridesNamedPad() throws {
         let (session, clock) = try makeMappedSession()
 
-        // Arm recording on pad 3 (note 4).
-        _ = session.record(pad: 3, at: 0)
-        _ = session.recordTick(now: 0.7)
-        XCTAssertTrue(session.isRecording)
+        armRecordingOnPad3(session)
 
         // Commit names a different pad than the one recording: the gesture
         // still ends, but the override lands on the pad the commit named.
@@ -603,9 +600,7 @@ final class PadSessionTests: XCTestCase {
     func testApplyRecordingOverrideDuringRecordingInstallsOverrideWithoutEndingGesture() throws {
         let (session, clock) = try makeMappedSession()
 
-        // Arm recording on pad 3 (note 4).
-        _ = session.record(pad: 3, at: 0)
-        _ = session.recordTick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.recordingPad, 3)
 
         // A late commit for a DIFFERENT pad (5, note 6) must land the
@@ -630,9 +625,7 @@ final class PadSessionTests: XCTestCase {
     func testApplyRecordingOverrideWithInvalidBufferThrowsAndKeepsGestureAlive() throws {
         let (session, clock) = try makeMappedSession()
 
-        // Arm recording on pad 3 (note 4).
-        _ = session.record(pad: 3, at: 0)
-        _ = session.recordTick(now: 0.6)
+        armRecordingOnPad3(session)
 
         // An empty buffer is rejected by the pool's validation.
         XCTAssertThrowsError(try session.applyRecordingOverride([], forPad: 5)) { error in
