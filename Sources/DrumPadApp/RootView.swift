@@ -8,13 +8,14 @@ import DrumPadCore
 
 /// Status line plus a 4×4 grid of pads in reading order (pad index 0–15,
 /// row-major). A pad is highlighted while `flashingPads` contains it. The
-/// top bar's ⚙️ button opens the grown-ups sheet — remap, volume, connection
-/// help, and about are all behind it, so a child mashing pads cannot reach a
-/// persisted change.
+/// top bar's ⚙️ button opens the grown-ups sheet — remap, master volume,
+/// restore pad sounds, connection help, and about are all behind it, so a
+/// child mashing pads cannot reach a persisted change.
 struct RootView: View {
     @ObservedObject var appState: AppState
     /// The grown-ups sheet (§10's single chrome gate): remap, master volume,
-    /// connection help, and about. Opens only from the ⚙️ button.
+    /// restore pad sounds, connection help, and about. Opens only from the ⚙️
+    /// button.
     @State private var showingGrownUps = false
     /// Recording pre-prompt (§8): shown on the first long-press while access
     /// is `.notDetermined`; its confirm button triggers the system request.
