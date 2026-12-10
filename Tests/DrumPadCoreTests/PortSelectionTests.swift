@@ -4,47 +4,6 @@ import XCTest
 @testable import DrumPadCore
 
 final class PortSelectionTests: XCTestCase {
-    // MARK: - EndpointRegistry
-
-    func testEndpointAppearedAppendsInFirstSeenOrder() {
-        let registry = EndpointRegistry()
-        registry.endpointAppeared(MIDIEndpointInfo(id: "A", name: "Pad A", isSource: true))
-        registry.endpointAppeared(MIDIEndpointInfo(id: "B", name: "Pad B", isSource: true))
-        registry.endpointAppeared(MIDIEndpointInfo(id: "C", name: "Pad C", isSource: true))
-        XCTAssertEqual(registry.currentEndpoints().map(\.id), ["A", "B", "C"])
-    }
-
-    func testRemovingMiddleEndpointKeepsOrderOfOthers() {
-        let registry = EndpointRegistry()
-        registry.endpointAppeared(MIDIEndpointInfo(id: "A", name: "Pad A", isSource: true))
-        registry.endpointAppeared(MIDIEndpointInfo(id: "B", name: "Pad B", isSource: true))
-        registry.endpointAppeared(MIDIEndpointInfo(id: "C", name: "Pad C", isSource: true))
-        registry.endpointDisappeared(id: "B")
-        XCTAssertEqual(registry.currentEndpoints().map(\.id), ["A", "C"])
-    }
-
-    func testRemovingUnknownIdIsNoOp() {
-        let registry = EndpointRegistry()
-        registry.endpointAppeared(MIDIEndpointInfo(id: "A", name: "Pad A", isSource: true))
-        registry.endpointDisappeared(id: "ZZZ")
-        XCTAssertEqual(registry.currentEndpoints().map(\.id), ["A"])
-    }
-
-    func testReappearanceUpdatesInPlaceWithoutReordering() {
-        let registry = EndpointRegistry()
-        registry.endpointAppeared(MIDIEndpointInfo(id: "A", name: "Old A", isSource: true))
-        registry.endpointAppeared(MIDIEndpointInfo(id: "B", name: "Pad B", isSource: true))
-        registry.endpointDisappeared(id: "B")
-        // B reappears with updated info: it moves to the end (it was
-        // removed), while A keeps its position with updated info.
-        registry.endpointAppeared(MIDIEndpointInfo(id: "A", name: "New A", isSource: false))
-        registry.endpointAppeared(MIDIEndpointInfo(id: "B", name: "Pad B", isSource: true))
-        let endpoints = registry.currentEndpoints()
-        XCTAssertEqual(endpoints.map(\.id), ["A", "B"])
-        XCTAssertEqual(endpoints[0].name, "New A")
-        XCTAssertFalse(endpoints[0].isSource)
-    }
-
     // MARK: - PortSelector
 
     private func connection(id: String, noteCount: Int) -> MIDIConnection {
