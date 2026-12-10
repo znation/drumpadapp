@@ -11,7 +11,7 @@ A cheap, kid-simple iPad app that turns an **M-VAVE SMC-PAD** into a 16-pad musi
 - Ships with a built-in sound kit — no setup, no account, works offline.
 - A record gesture captures a sound from the mic and **temporarily replaces any pad's sound for the session** (reverts on relaunch).
 
-Scope is Koala Sampler minus everything except pad triggering: no sequencer, no FX chains, no sample manager, no sharing, no persistence.
+Scope is Koala Sampler minus everything except pad triggering: no sequencer, no FX chains, no sample manager, no sharing, no persistence of recorded sounds (remap bindings and master volume do persist).
 
 ## 2. Requirements
 
