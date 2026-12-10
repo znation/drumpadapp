@@ -278,6 +278,17 @@ commit when a merge changes a guarantee.
   `testResetOverridesLeavesUnrelatedStateIntact`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- `recordedPads()` returns the pads holding a voice-pool override, ascending — the read-only
+  answer to "which pads did this session record?" (an override swaps the buffer, not the
+  `KitSound`, so colors never reveal it). Empty on a fresh session and after `resetOverrides()`;
+  nothing is persisted. `AppState` mirrors it into `@Published recordedPads` via `sync()`, whose
+  mirror the record gesture's `onOverrideCommit` callback refreshes so the grown-ups-sheet row
+  updates at commit time, not at the next strike. Pinned by:
+  `testRecordedPadsListsOverridePadsAscending`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift) and
+  `testRecordedPadsMirrorFollowsCommitsAndRestore`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+
 ## PadSession endpoint lifecycle
 
 - A fresh session reports `connectionStatus == .disconnected`; the first
@@ -968,6 +979,14 @@ commit when a merge changes a guarantee.
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —
   the gate itself is verified on a device.
+- The Recordings section's read-only row (above "Restore pad sounds") lists the session's
+  recorded pads via `GrownUpsSheet.recordedPadsRow(_:)`: 1-based numbers matching the grid's
+  1…16 labels joined with ", " — "Recorded this session: 3, 7" for pads [2, 6] — or "No
+  recordings yet — pads play their kit sounds." when none are recorded. Plain tap-free text,
+  in-memory only, same harmlessness class as reading About: no gate. Recording changes no
+  routing or playback behavior. Pinned by `testRecordedPadsRowWording` and
+  `testRecordedPadsMirrorFollowsCommitsAndRestore`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 - The "Controller activity" section is a read-only, grown-ups-only monitor of
   every decoded MIDI event: `AppState.routeStrike` appends one
   `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event

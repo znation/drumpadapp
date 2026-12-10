@@ -552,6 +552,48 @@ final class AppStateRecordTests: XCTestCase {
                        "the master volume must survive the restore")
     }
 
+    // MARK: - Recorded-pads mirror + Recordings-section wording
+
+    /// The override-commit callback refreshes `recordedPads` the moment a
+    /// recording lands — no further strike required — and `restorePadSounds()`
+    /// empties it again. A freshly constructed state starts empty (nothing is
+    /// persisted on this path).
+    func testRecordedPadsMirrorFollowsCommitsAndRestore() async throws {
+        let fresh = try makeState(clock: Clock())
+        XCTAssertEqual(fresh.recordedPads, [], "a fresh state starts with no recordings")
+
+        let kit = try makeKit()
+        XCTAssertEqual(kit.state.recordedPads, [])
+
+        await longPress(kit)
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.state.recordedPads, [3],
+                       "the commit callback must refresh the mirror without a strike")
+
+        // One more recording on another pad joins the list, still ascending.
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 0)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.state.recordedPads, [0, 3])
+
+        kit.state.restorePadSounds()
+        XCTAssertEqual(kit.state.recordedPads, [])
+    }
+
+    /// The Recordings section's row wording is pinned to its static helper:
+    /// recorded pads show as 1-based numbers matching the grid's 1…16 labels,
+    /// and an empty list shows the no-recordings wording.
+    func testRecordedPadsRowWording() {
+        XCTAssertEqual(GrownUpsSheet.recordedPadsRow([2, 6]),
+                       "Recorded this session: 3, 7")
+        XCTAssertEqual(GrownUpsSheet.recordedPadsRow([0]),
+                       "Recorded this session: 1")
+        XCTAssertEqual(GrownUpsSheet.recordedPadsRow([]),
+                       "No recordings yet — pads play their kit sounds.")
+    }
+
     // MARK: - Real capture backend shape
 
     func testAVMicCaptureStopWithoutStartReturnsNil() async throws {

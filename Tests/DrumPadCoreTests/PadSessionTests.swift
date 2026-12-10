@@ -1274,6 +1274,25 @@ final class PadSessionTests: XCTestCase {
         XCTAssertFalse(afterReset!.voiceIsOverride)
     }
 
+    // MARK: - recordedPads
+
+    func testRecordedPadsListsOverridePadsAscending() throws {
+        let (session, _) = try makeMappedSession()
+        XCTAssertEqual(session.recordedPads(), [], "a fresh session records nothing")
+
+        // Commits out of order: the result must still be ascending.
+        try session.pool.setOverride([0.5, 0.3, 0.1], forPad: 5)
+        try session.pool.setOverride([0.5, 0.3, 0.1], forPad: 2)
+        XCTAssertEqual(session.recordedPads(), [2, 5])
+
+        // A pad without an override never appears: pad 7 stays clean.
+        XCTAssertFalse(session.pool.hasOverride(pad: 7))
+        XCTAssertEqual(session.recordedPads(), [2, 5])
+
+        session.resetOverrides()
+        XCTAssertEqual(session.recordedPads(), [], "reset clears the list")
+    }
+
     func testResetOverridesOnCleanSessionIsNoOp() throws {
         let (session, clock) = try makeMappedSession()
         // Record the outcomes for all mapped notes (1–16); the re-strikes

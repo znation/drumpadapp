@@ -1,7 +1,7 @@
 // GrownUpsSheet.swift — The grown-ups ⚙️ sheet: remap (long-press gated),
-// master volume, restore pad sounds (long-press gated), connection help,
-// and about — all the app's chrome behind one gate (PLAN.md §10's
-// "minimal chrome").
+// master volume, recorded-pads row, restore pad sounds (long-press gated),
+// connection help, and about — all the app's chrome behind one gate
+// (PLAN.md §10's "minimal chrome").
 
 import SwiftUI
 import DrumPadCore
@@ -14,9 +14,12 @@ import DrumPadCore
 /// gesture's idiom) — a plain tap never starts, alters, or erases them.
 /// "Restore pad sounds" persists nothing, but discarding this session's
 /// recordings is destructive too, so it carries the same long-press gate.
-/// Stopping learning, moving volume, opening help, reading about, and the
-/// read-only Controller activity monitor (its Clear button empties an
-/// in-memory log that vanishes on relaunch anyway) are plain taps: harmless.
+/// The Recordings section's read-only row lists the session's recorded
+/// pads (`appState.recordedPads`) — an in-memory read, same harmlessness
+/// class as reading About, so a plain tap-free text row. Stopping learning,
+/// moving volume, opening help, reading about, and the read-only Controller
+/// activity monitor (its Clear button empties an in-memory log that vanishes
+/// on relaunch anyway) are plain taps: harmless.
 struct GrownUpsSheet: View {
     @ObservedObject var appState: AppState
     @State private var showingHelp = false
@@ -61,6 +64,11 @@ struct GrownUpsSheet: View {
                         .accessibilityLabel("Master volume")
                 }
                 Section("Recordings") {
+                    // Read-only answer to "did my recording actually take?":
+                    // the pads recorded this session, in-memory only. No
+                    // gesture — a plain tap-free text row, same harmlessness
+                    // class as reading About.
+                    Text(Self.recordedPadsRow(appState.recordedPads))
                     // Destructive (discards this session's recordings) even
                     // though nothing is persisted: same long-press gate as
                     // "Reset remap" — a plain tap never erases them.
@@ -107,5 +115,15 @@ struct GrownUpsSheet: View {
     static func activityRow(_ entry: MIDIActivityEntry) -> String {
         let pad = entry.pad.map { "pad \($0)" } ?? "unmapped"
         return "Note \(entry.note) · vel \(entry.velocity) · \(pad)"
+    }
+
+    /// The Recordings section's read-only row: the session's recorded pads
+    /// as 1-based numbers (matching the grid's 1…16 labels) joined with ", ",
+    /// or the empty-session wording when none are recorded.
+    static func recordedPadsRow(_ pads: [Int]) -> String {
+        guard !pads.isEmpty else {
+            return "No recordings yet — pads play their kit sounds."
+        }
+        return "Recorded this session: " + pads.map { String($0 + 1) }.joined(separator: ", ")
     }
 }

@@ -282,6 +282,17 @@ public final class PadSession {
         pool.clearOverrides()
     }
 
+    /// The pads that currently hold a recording override, ascending — the
+    /// read-only answer to "which pads did this session record?". An override
+    /// swaps the voice buffer without touching the `KitSound`, so nothing else
+    /// exposes this: the grid's colors never change when a pad is recorded.
+    /// Public so the app target's grown-ups sheet can list the session's
+    /// recorded pads in-memory; empty on a fresh session and after
+    /// `resetOverrides()`. Nothing is persisted.
+    public func recordedPads() -> [Int] {
+        PadLayout.padRange.filter { pool.hasOverride(pad: $0) }
+    }
+
     // MARK: - Endpoint lifecycle
 
     /// Registers a discovered endpoint with the connection tracker, and

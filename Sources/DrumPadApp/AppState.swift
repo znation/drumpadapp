@@ -62,6 +62,13 @@ final class AppState: ObservableObject {
     /// entry. In-memory only — nothing is persisted, and a fresh state starts
     /// with an empty log.
     @Published private(set) var midiActivity: [MIDIActivityEntry] = []
+    /// The pads holding this session's recording overrides, ascending —
+    /// mirrored from `session.recordedPads()` in `sync()`, refreshed by the
+    /// record gesture's override-commit callback so the grown-ups sheet's
+    /// "Recorded this session" row updates the moment a recording lands,
+    /// without waiting for a strike. In-memory only; a fresh state starts
+    /// empty and `restorePadSounds()` empties it again.
+    @Published private(set) var recordedPads: [Int] = []
 
     private let session: PadSession
     /// True when this session's launch found persisted remap bindings in the
@@ -172,6 +179,11 @@ final class AppState: ObservableObject {
         }
         self.recording.onOverrideCommit = { [weak self] pad, samples in
             self?.audio.replace(pad: pad, samples: samples)
+            // Refresh the recordedPads mirror the moment the commit lands:
+            // the pad holds an override now, so the grown-ups sheet's
+            // "Recorded this session" row must not stay stale until the
+            // next strike.
+            self?.sync()
         }
     }
 
@@ -457,6 +469,10 @@ final class AppState: ObservableObject {
         let activity = midiLog.entries
         if activity != midiActivity {
             midiActivity = activity
+        }
+        let recorded = session.recordedPads()
+        if recorded != recordedPads {
+            recordedPads = recorded
         }
     }
 }
