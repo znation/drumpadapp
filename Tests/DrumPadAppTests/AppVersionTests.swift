@@ -1,3 +1,7 @@
+// AppVersionTests.swift — Tests for `AppVersion.summary(from:)`: which
+// Info.plist version key wins (short version, build number, or the fixed
+// fallback), driven through an injected stub Bundle.
+
 import XCTest
 @testable import DrumPadApp
 

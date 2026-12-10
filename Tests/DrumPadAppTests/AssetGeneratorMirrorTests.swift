@@ -1,3 +1,7 @@
+// AssetGeneratorMirrorTests.swift — Pins the hand-copied `KitPalette`
+// constants in the `Tools/` asset-generator scripts against the real core
+// values, so drift fails `swift test` (see docs/invariants.md).
+
 import XCTest
 @testable import DrumPadCore
 

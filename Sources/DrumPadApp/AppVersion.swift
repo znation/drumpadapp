@@ -1,3 +1,6 @@
+// AppVersion.swift — Reads the app's version string for the grown-ups
+// sheet's About section (short version, build number, or fixed fallback).
+
 import Foundation
 
 /// Reads the app's version string for the grown-ups sheet's About section.
