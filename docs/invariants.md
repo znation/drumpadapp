@@ -406,7 +406,9 @@ commit when a merge changes a guarantee.
   behind the ⚙️ sheet in `GrownUpsSheet`, and starting a remap requires a
   ~0.6 s long-press there — a plain tap never starts or alters one; the
   "Reset remap" row (`AppState.clearRemap()`) is gated by the same long-press,
-  since erasing the persisted bindings is a destructive persisted change.
+  since erasing the persisted bindings is a destructive persisted change, and
+  the "Restore pad sounds" row (`AppState.restorePadSounds()`) carries the same
+  gate — it persists nothing but discards the session's recordings.
   Pinned by
   `testKitNameDefaultsToDefaultKitNameAndForwardsArgument`
   (AppStateTests.swift) and the `name` tests in KitAssignmentTests.swift.
@@ -534,6 +536,16 @@ commit when a merge changes a guarantee.
   lives in `Sources/DrumPadApp/RecordingGesture.swift`; `AppState`'s record
   methods forward to it, and the `recordingPad`/override-commit wiring
   callbacks keep the published mirror and audio swap on `AppState`.
+- `restorePadSounds()` is the grown-ups "restore pad sounds": it discards
+  this session's recorded overrides via `PadSession.resetOverrides()`
+  (nothing persisted — there is nothing to persist) and refreshes the mirrors.
+  Remap bindings, master volume, and flash state are untouched; the reset is
+  observable per strike through `PadSessionOutcome.voiceIsOverride`. Pinned by
+  `testRestorePadSoundsRevertsStrikeToKitDefaultPath` (the restored strike
+  renders at the pre-recording gain with `voiceIsOverride == false`),
+  `testRestorePadSoundsWithoutRecordingsChangesNothing`, and
+  `testRestorePadSoundsPreservesRemapVolumeAndFlash`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 - Mic permission seam: `AppState.recordPress(pad:)` no-ops unless the injected
   `MicPermissionProvider` reports `.granted`, so a denied or undetermined access
   state never arms the gesture or starts capture. `launch` attaches the real
@@ -929,12 +941,15 @@ commit when a merge changes a guarantee.
 - The brief's child-safety contract — "a child mashing pads cannot break or
   permanently change anything" — is structural: all chrome (remap, master
   volume, connection help, about) lives behind the ⚙️ `GrownUpsSheet`, and the
-  sheet's two persisted changes (start/stop remap, reset remap) each require a
-  ~0.6 s long-press (`remapLongPressSeconds`); a plain tap never starts,
-  alters, or erases a binding. `RootView`'s grid shape comes from
+  sheet's three gated rows — start/stop remap, reset remap, and restore pad
+  sounds — each require a ~0.6 s long-press (`remapLongPressSeconds`); a plain
+  tap never starts, alters, or erases a binding or a recording (the restore
+  row persists nothing, but discarding the session's recordings is
+  destructive too). `RootView`'s grid shape comes from
   `PadLayout.columns`, not a fresh literal. No host-side SwiftUI test exists;
   the underlying state contracts are pinned by the AppState sections above
-  (learn-mode consumption, `clearRemap` persistence, volume clamping) —
+  (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
+  volume clamping) —
   the gate itself is verified on a device.
 - `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once,
   captures a construction failure as a renderable error value (never traps),

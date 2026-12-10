@@ -1,15 +1,19 @@
 // GrownUpsSheet.swift — The grown-ups ⚙️ sheet: remap (long-press gated),
-// master volume, connection help, and about — all the app's chrome behind
-// one gate (PLAN.md §10's "minimal chrome").
+// master volume, restore pad sounds (long-press gated), connection help,
+// and about — all the app's chrome behind one gate (PLAN.md §10's
+// "minimal chrome").
 
 import SwiftUI
 import DrumPadCore
 
-/// The grown-ups sheet: Remap, Master volume, How to connect, and About.
+/// The grown-ups sheet: Remap, Master volume, Recordings, How to connect,
+/// and About.
 ///
 /// The only persisted changes the app makes are a remap binding and the
 /// remap reset, so both need a long-press (~0.6 s, matching the record
 /// gesture's idiom) — a plain tap never starts, alters, or erases them.
+/// "Restore pad sounds" persists nothing, but discarding this session's
+/// recordings is destructive too, so it carries the same long-press gate.
 /// Stopping learning, moving volume, opening help, and reading about are
 /// plain taps: harmless.
 struct GrownUpsSheet: View {
@@ -54,6 +58,17 @@ struct GrownUpsSheet: View {
                         set: { appState.setMasterVolume($0) }
                     ), in: 0...1)
                         .accessibilityLabel("Master volume")
+                }
+                Section("Recordings") {
+                    // Destructive (discards this session's recordings) even
+                    // though nothing is persisted: same long-press gate as
+                    // "Reset remap" — a plain tap never erases them.
+                    Text("Restore pad sounds")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
+                        .contentShape(Rectangle())
+                        .onLongPressGesture(minimumDuration: Self.remapLongPressSeconds) {
+                            appState.restorePadSounds()
+                        }
                 }
                 Section("Connection") {
                     Button("How to connect") { showingHelp = true }

@@ -315,6 +315,19 @@ final class AppState: ObservableObject {
     /// ordering; see `RecordingGesture.permissionStatus`.
     var permissionStatus: MicPermission { recording.permissionStatus }
 
+    /// Restores every pad to its kit sound for this session — the grown-ups
+    /// "restore pad sounds": discards this session's recorded overrides via
+    /// `PadSession.resetOverrides()`, the app-layer model of the brief's
+    /// "recordings vanish when the app restarts". Nothing is persisted (there
+    /// is nothing to persist) and no published state beyond the existing
+    /// mirrors changes; the reset is observable per strike through
+    /// `PadSessionOutcome.voiceIsOverride`. Remap bindings, master volume,
+    /// and flash state are untouched.
+    func restorePadSounds() {
+        session.resetOverrides()
+        sync()
+    }
+
     /// Forwards raw MIDI bytes from a CoreMIDI endpoint: decodes them with
     /// the owned `MIDIPacketParser` and routes each completed event through
     /// the session for that endpoint, then refreshes the published mirrors.

@@ -266,8 +266,9 @@ public final class PadSession {
 
     /// Restores every pad to its kit default — the session-level model of the
     /// brief's "vanish when the app restarts". Recording state, mapping, master
-    /// volume, and flash state are untouched.
-    func resetOverrides() {
+    /// volume, and flash state are untouched. Public so the app target's
+    /// grown-ups "restore pad sounds" control can call it.
+    public func resetOverrides() {
         pool.clearOverrides()
     }
 

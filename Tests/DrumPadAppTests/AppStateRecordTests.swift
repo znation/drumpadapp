@@ -452,6 +452,75 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
 
+    // MARK: - Restore pad sounds
+
+    /// Recording an override on pad 3, restoring, and striking pad 3's mapped
+    /// note again returns the kit-default voice path: the outcome stops
+    /// reporting the override and the strike's gain matches the gain the same
+    /// note produced before the recording existed.
+    func testRestorePadSoundsRevertsStrikeToKitDefaultPath() async throws {
+        let kit = try makeKit()
+        let before = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(before?.pad, 3)
+        XCTAssertEqual(before?.voiceIsOverride, false)
+
+        await longPress(kit)
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        let overridden = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(overridden?.voiceIsOverride, true)
+
+        kit.state.restorePadSounds()
+
+        let restored = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(restored?.pad, 3)
+        XCTAssertEqual(restored?.voiceIsOverride, false)
+        XCTAssertEqual(restored?.gain, before?.gain,
+                       "the restored strike must render at the kit-default gain path")
+    }
+
+    /// A restore on a session with no recordings changes nothing observable:
+    /// subsequent strikes behave identically to before the call.
+    func testRestorePadSoundsWithoutRecordingsChangesNothing() throws {
+        let kit = try makeKit()
+        let before = kit.state.feed(note: 4, velocity: 100)
+
+        kit.state.restorePadSounds()
+
+        let after = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(after?.pad, before?.pad)
+        XCTAssertEqual(after?.gain, before?.gain)
+        XCTAssertEqual(after?.note, before?.note)
+        XCTAssertEqual(after?.voiceIsOverride, before?.voiceIsOverride)
+        XCTAssertEqual(after?.voiceIsOverride, false)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+    }
+
+    /// A restore leaves remap bindings, master volume, and flash state
+    /// intact: a remapped pad still routes to its remapped pad, strikes still
+    /// render at the session's volume, and the struck pad is still flashing.
+    func testRestorePadSoundsPreservesRemapVolumeAndFlash() throws {
+        let kit = try makeKit()
+        kit.state.startLearning(pad: 1)
+        XCTAssertNil(kit.state.feed(note: 100, velocity: 100),
+                     "the learn strike binds and is consumed")
+        let unit = kit.state.feed(note: 100, velocity: 100)
+        XCTAssertEqual(unit?.pad, 1)
+        kit.state.setMasterVolume(0.5)
+        let halved = kit.state.feed(note: 100, velocity: 100)
+        XCTAssertEqual(halved?.gain, unit!.gain * 0.5)
+
+        kit.state.restorePadSounds()
+
+        XCTAssertTrue(kit.state.flashingPads.contains(1),
+                      "the strike's flash must survive the restore")
+        let after = kit.state.feed(note: 100, velocity: 100)
+        XCTAssertEqual(after?.pad, 1, "the remap binding must survive the restore")
+        XCTAssertEqual(after?.voiceIsOverride, false)
+        XCTAssertEqual(after?.gain, halved!.gain,
+                       "the master volume must survive the restore")
+    }
+
     // MARK: - Real capture backend shape
 
     func testAVMicCaptureStopWithoutStartReturnsNil() async throws {
