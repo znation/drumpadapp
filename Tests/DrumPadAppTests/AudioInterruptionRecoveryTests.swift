@@ -170,6 +170,10 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         XCTAssertEqual(observer.observedPlaybacks.count, 1,
                        "the recovery observer must be wired to the playback exactly once")
         XCTAssertTrue(observer.observedPlaybacks.first is AudioPlayback)
+        // The state must retain the observer for the life of the session:
+        // its system-notification blocks capture it weakly, so a state that
+        // let go would silently kill interruption recovery after launch.
+        XCTAssertTrue((state.audioInterruptionRecovery as AnyObject?) === (observer as AnyObject))
         // The wired state is still usable: discovery then a mapped strike.
         discover(with: state)
         XCTAssertNotNil(state.feed(note: 5, velocity: 100))

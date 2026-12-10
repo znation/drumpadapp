@@ -93,6 +93,12 @@ final class AppState: ObservableObject {
     /// Injected so tests (and previews) can record or silence playback;
     /// `launch` swaps in a started `AudioPlayback` when hardware allows.
     private var audio: PadAudio
+    /// The interruption/route-change recovery seam. `launch` retains it here
+    /// for the life of the state: the observer blocks capture the recovery
+    /// weakly, so nothing else may own it — if the state let go, the recovery
+    /// object would deallocate at the end of `launch` and every restart
+    /// handler would quietly become a no-op.
+    var audioInterruptionRecovery: AudioInterruptionRecovering?
     /// The record-gesture state machine: owns the mic-capture and permission
     /// seams (both injected, as documented on `RecordingGesture`) and drives
     /// `PadSession`'s `RecordingSession`. The record API below forwards to
@@ -238,6 +244,9 @@ final class AppState: ObservableObject {
             // for the rest of the session. The no-op default keeps tests and
             // non-iOS hosts unchanged.
             audioInterruptionRecovery.startObserving(on: playback)
+            // Retain the recovery for the life of the state (see the property
+            // doc): its observer blocks capture it weakly.
+            state.audioInterruptionRecovery = audioInterruptionRecovery
         } catch {
             // No audio hardware (or the engine refused to start): stay silent.
         }
