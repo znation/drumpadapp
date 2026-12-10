@@ -134,15 +134,27 @@ final class RecordingGesture {
             captureArmed = false
             // `try?` flattens the inner optional (SE-0230): nil covers both
             // a throw and "nothing recorded". The await suspends while the
-            // backend finalizes the capture — the caller is never held.
-            guard let buffer = try? await mic.stop() else { return }
-            // Commit through the pool's validation and peak normalization;
-            // a successful commit makes the session's buffer for the pad the
-            // override, which the audio seam swaps in for playback.
-            if (try? session.commitRecording(buffer, forPad: pad)) != nil,
+            // backend finalizes the capture — the caller is never held — and
+            // during that suspension the user may arm a NEW recording on
+            // another pad.
+            guard let buffer = try? await mic.stop() else {
+                // Republish in case a newer gesture armed while we waited.
+                onRecordingPadChange(session.recordingPad)
+                return
+            }
+            // Commit through the pool's validation and peak normalization via
+            // `applyRecordingOverride`, which never touches the gesture state:
+            // the gesture this buffer belongs to already ended when `.stopped`
+            // was reported, and `commitRecording` would end whatever recording
+            // is in progress now — possibly a newer one armed during the await.
+            if (try? session.applyRecordingOverride(buffer, forPad: pad)) != nil,
                let override = session.voiceBuffer(forPad: pad) {
                 onOverrideCommit(pad, override)
             }
+            // The gesture state may have moved on during the await (a newer
+            // recording armed on another pad); republish the pad actually
+            // recording so the UI mirror is never left stale.
+            onRecordingPadChange(session.recordingPad)
         case .pendingLongPress, .cancelled:
             break
         }

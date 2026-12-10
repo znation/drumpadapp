@@ -55,6 +55,15 @@ public final class PadSession {
         return false
     }
 
+    /// The pad currently being recorded, or nil when no recording is in
+    /// progress. Exposed so the app layer can republish its `recordingPad`
+    /// mirror after an asynchronous step (a late commit landing while a
+    /// newer recording is armed).
+    public var recordingPad: Int? {
+        if case .recording(let pad) = recording.state { return pad }
+        return nil
+    }
+
     /// Creates a PadSession with the given sample rate, kit assignment, and
     /// clock closure.
     ///
@@ -178,6 +187,20 @@ public final class PadSession {
     ///   or too-long buffer, non-finite sample).
     public func commitRecording(_ buffer: [Float], forPad pad: Int) throws {
         try recording.commit(buffer, forPad: pad, to: pool)
+    }
+
+    /// Installs a captured buffer as the pad's override through the pool's
+    /// validation and normalization WITHOUT touching the record-gesture
+    /// state. For commits that arrive after the gesture already ended (its
+    /// `.stopped` was handled and the mic's finalization was awaited):
+    /// `commitRecording` would end whatever recording is in progress, which
+    /// could be a NEWER gesture armed on another pad while this buffer was
+    /// settling — that late commit must not destroy it.
+    ///
+    /// - Throws: `VoicePoolError` from the pool's validation (pad range, empty
+    ///   or too-long buffer, non-finite sample).
+    public func applyRecordingOverride(_ buffer: [Float], forPad pad: Int) throws {
+        try pool.setOverride(buffer, forPad: pad)
     }
 
     /// Returns the grid's current flashing pads (ascending). Exposed for

@@ -265,6 +265,90 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(audio.replaceCalls.count, 1, "the commit lands once finalization completes")
     }
 
+    /// A mic whose FIRST `stop()` suspends on a gate the test opens: models a
+    /// backend finalization that outlives the release call while the user
+    /// starts another record gesture on a different pad. Later stops return
+    /// immediately.
+    @MainActor
+    private final class GatedFakeMic: MicCapture {
+        private(set) var startCalls = 0
+        private(set) var stopCalls = 0
+        private var suspendFirstStop = true
+        private var gate: CheckedContinuation<Void, Never>?
+        private(set) var stopInFlight = false
+        func start() throws {
+            startCalls += 1
+        }
+        func stop() async throws -> [Float]? {
+            stopCalls += 1
+            if suspendFirstStop {
+                suspendFirstStop = false
+                stopInFlight = true
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    gate = cont
+                }
+                stopInFlight = false
+            }
+            return [0.5, -0.25]
+        }
+        /// Opens the first stop's gate.
+        func openFirstStop() {
+            gate?.resume()
+            gate = nil
+        }
+    }
+
+    /// A late commit from a finished gesture (its release awaited the mic's
+    /// finalization) must not end a newer recording armed on another pad in
+    /// the meantime: the old buffer still lands as its pad's override, the
+    /// newer recording survives, and releasing it commits its own buffer.
+    func testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording() async throws {
+        let clock = Clock()
+        let mic = GatedFakeMic()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+
+        // Record pad 3 (note 4), then release: the release suspends inside
+        // the mic's gated finalization.
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+
+        let release = Task { @MainActor in await state.recordRelease() }
+        while !mic.stopInFlight {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        // While the first capture settles, the user arms a new recording on
+        // pad 5 (note 6).
+        await state.recordPress(pad: 5)
+        clock.time = 2.0
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 5)
+        XCTAssertEqual(mic.startCalls, 2)
+
+        // The old finalization completes: its buffer commits to pad 3.
+        mic.openFirstStop()
+        await release.value
+        XCTAssertEqual(audio.replaceCalls.count, 1)
+        XCTAssertEqual(audio.replaceCalls.first?.pad, 3)
+
+        // The pad-5 recording must still be running: its strike is still
+        // suppressed as the record gesture (a killed recording would let it
+        // play through), and releasing it stops the mic a second time and
+        // commits its buffer.
+        XCTAssertNil(state.feed(note: 6, velocity: 100),
+                     "pad 5 is still recording: its strike is suppressed")
+        await state.recordRelease()
+        XCTAssertEqual(mic.stopCalls, 2)
+        XCTAssertEqual(audio.replaceCalls.count, 2)
+        XCTAssertEqual(audio.replaceCalls.last?.pad, 5)
+        XCTAssertNil(state.recordingPad)
+    }
+
     // MARK: - Audio seam default
 
     func testSilentAudioNeedsNoReplaceImplementation() {

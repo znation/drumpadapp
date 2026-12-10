@@ -251,6 +251,15 @@ commit when a merge changes a guarantee.
   Pinned by: `testCommitForDifferentPadEndsGestureAndOverridesNamedPad`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- `applyRecordingOverride(_:forPad:)` installs the override through the pool's validation WITHOUT
+  touching gesture state, and `recordingPad` reports the pad currently recording (nil otherwise).
+  The app layer commits a finished gesture's buffer through `applyRecordingOverride`, so a late
+  commit — whose release awaited the mic's finalization while the user armed a NEW recording on
+  another pad — cannot end the newer recording, and the `recordingPad` mirror is republished after
+  the await instead of being left stale. Pinned by:
+  `testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+
 - `resetOverrides()` clears all voice-pool overrides, restoring every pad to its kit default.
   Recording state, mapping, master volume, and flash state are untouched. A reset on a session
   with no overrides is a no-op: subsequent strikes return identical outcomes.

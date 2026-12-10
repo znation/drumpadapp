@@ -5,6 +5,34 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A late record commit ends a newer recording armed on another pad while the old mic finalization is awaited (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: record pad A, release it (its capture's finalization awaits up to 2 s), then
+  long-press pad B before the await completes. The late commit for pad A went through
+  `PadSession.commitRecording`, whose `RecordingSession.commit` unconditionally calls
+  `endRecording()` — it killed pad B's in-progress recording: pad B's strike stopped being
+  suppressed and played its kit voice, pad B's buffer was never committed, its
+  `AVAudioRecorder` capture kept running (never stopped), and AppState's `recordingPad`
+  mirror was left nil (nulled before the await) while the session still recorded pad B.
+  The robustness run's RISK note (5b880df2) flagged exactly this ordering and relied on a
+  "RecordingSession guard" that did not exist.
+  Reproduce: `testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift) with a gated fake mic — failed 5
+  assertions before the fix, passes after.
+  Cause: `RecordingGesture.handle(.stopped)` suspended on `await mic.stop()` between the
+  gesture ending and the buffer committing, and committed via the state-ending path.
+  Fix: `PadSession` gains `recordingPad` (the pad currently recording, nil otherwise) and
+  `applyRecordingOverride(_:forPad:)` (pool override without touching gesture state); the
+  gesture commits through the latter — a no-op difference in the normal flow, where
+  `.stopped` already ended the gesture before the await — and republishes
+  `onRecordingPadChange(session.recordingPad)` after the await so the mirror is never
+  stale. `commitRecording` keeps its pinned core contract; docs/invariants.md gained the
+  new guarantee.
+
+  **Validation gap:** no-fake — confirming it needed a gated fake mic that suspends
+  `stop()` until the test opens it; the existing `SlowFakeMic` (fixed 0.3 s sleep) could
+  not interleave a new record gesture deterministically.
+
 ### the stage self-check finding "the change's own RISK or VERIFIED declares it "incomplete": make the failing tests pass, or revert the change, before i…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
 - **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
