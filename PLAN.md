@@ -99,7 +99,7 @@ DrumPad/
     RecordingGesture.swift   — record-gesture lifecycle (mic + permission seams)
     PadPressTracker.swift    — which pad owns the active record press
     RecordPromptGate.swift   — first-launch prompt's orphaned-press routing
-    RootView.swift           — numbered grid, master volume, connect help
+    RootView.swift           — numbered grid, top bar with kit name and ⚙️ button
     MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
     AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
     AudioSessionConfig.swift — AVAudioSession seam (.playAndRecord at launch)
