@@ -76,6 +76,16 @@ final class AppStateTests: XCTestCase {
         XCTAssertEqual(named.kitName, "Safari Kit")
     }
 
+    func testAppVersionDefaultsToBundleSummaryAndForwardsArgument() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertEqual(state.appVersion, AppVersion.summary())
+
+        let clock = Clock()
+        let versioned = try AppState(sampleRate: 48_000, appVersion: "1.2",
+                                     now: { clock.time })
+        XCTAssertEqual(versioned.appVersion, "1.2")
+    }
+
     func testDiscoveryFeedsReturnNilThenMapAndConnect() throws {
         let state = try makeState(clock: Clock())
         discover(with: state)

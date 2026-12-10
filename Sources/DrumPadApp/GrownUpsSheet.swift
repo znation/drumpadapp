@@ -60,6 +60,7 @@ struct GrownUpsSheet: View {
                 }
                 Section("About") {
                     Text(appState.kitName)
+                    Text(appState.appVersion)
                     Text("DrumPad — recordings stay in memory and vanish when the app restarts.")
                 }
             }

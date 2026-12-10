@@ -53,6 +53,9 @@ final class AppState: ObservableObject {
     /// The kit's display name (from `KitAssignment`), shown in the top bar
     /// and the grown-ups sheet's About section. Immutable for a state's life.
     @Published private(set) var kitName: String
+    /// The app version string shown in the grown-ups sheet's About section
+    /// (see `AppVersion.summary`). Immutable for a state's life.
+    @Published private(set) var appVersion: String
 
     private let session: PadSession
     /// The pad→sound mapping the session was built with, kept for the grid's
@@ -104,6 +107,7 @@ final class AppState: ObservableObject {
     init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
          kitName: String = KitAssignment.defaultKit.name,
+         appVersion: String = AppVersion.summary(),
          now: @escaping () -> Double = AppState.defaultClock,
          audio: PadAudio = SilentAudio(),
          mic: MicCapture = UnavailableMicCapture(),
@@ -121,6 +125,7 @@ final class AppState: ObservableObject {
         self.volumeStore = volumeStore
         self.haptics = haptics
         self.kitName = kitName
+        self.appVersion = appVersion
         learningPad = nil
         isMapped = session.isMapped
         flashingPads = session.flashingPads
@@ -162,9 +167,10 @@ final class AppState: ObservableObject {
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
                        kitName: String = KitAssignment.defaultKit.name,
+                       appVersion: String = AppVersion.summary(),
                        now: @escaping () -> Double = AppState.defaultClock,
                        audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig()) throws -> AppState {
-        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, now: now,
+        let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, appVersion: appVersion, now: now,
                                  permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore(),
                                  volumeStore: UserDefaultsVolumeStore(),

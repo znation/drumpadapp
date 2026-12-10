@@ -410,6 +410,16 @@ commit when a merge changes a guarantee.
   Pinned by
   `testKitNameDefaultsToDefaultKitNameAndForwardsArgument`
   (AppStateTests.swift) and the `name` tests in KitAssignmentTests.swift.
+- `appVersion` is fixed for a state's life and defaults to
+  `AppVersion.summary()`: the bundle's `CFBundleShortVersionString` when
+  non-empty, else `CFBundleVersion` when non-empty, else the fixed fallback
+  `"Version unavailable"`. `AppState.init` takes a defaulted `appVersion:`
+  parameter and `launch` forwards its own defaulted parameter to `init` —
+  the same shape as `kitName`. The grown-ups sheet's About section renders
+  `appState.appVersion`. Pinned by the `summary(from:)` stub-bundle tests in
+  `AppVersionTests.swift` and
+  `testAppVersionDefaultsToBundleSummaryAndForwardsArgument`
+  (AppStateTests.swift).
 - The default clock (`AppState.defaultClock`) is the monotonic system
   uptime, not the wall clock: every `now` consumer measures a duration
   (flash expiry at strike time + 0.2 s, record-gesture long-press/auto-cap),
