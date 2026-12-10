@@ -52,6 +52,7 @@ bookkeeping.
 6. `swift build` and `swift test` pass with the new tests green.
 
 ### Haptic feedback timing test: trigger fires on mapped strikes only (planned 2026-12-09 by the plan role)
+**Needs review 2026-12-09 by feature: plan defect — deliverable already on main.** Commit ee8e8fd ("Add trigger feedback: haptics seam on mapped strikes + animated pad press") landed every acceptance criterion: `AppStateTests.swift` holds `HapticsSpy` plus `testMappedStrikeThroughFeedFiresHapticsOnce` (mapped feed fires trigger exactly once; default kit has no recording override, so criterion 3's no-override strike also covered), `testUnmappedNoteAndNoteOffFireNoHaptics` (criterion 2), plus `testMidiDataFiresHapticsOnlyForMappedStrikes` and `testDefaultHapticsKeepsExistingBehaviorUnchanged`; `docs/invariants.md`'s "Haptics seam" bullet already names all four pinning tests (criterion 4). The named file `Tests/DrumPadAppTests/PadHapticsTimingTests.swift` does not exist because the tests went into the existing `AppStateTests.swift`. Nothing to build — retire or rework.
 
 **Goal.** `Sources/DrumPadApp/PadHaptics.swift` defines the haptics seam
 (`PadHaptics` protocol, `SilentHaptics` default). The app triggers haptics on
