@@ -35,11 +35,17 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   via a local package reference. No duplicated sources, no second `@main` — the entry
   point is the existing `@main struct DrumPadApp` in `Sources/DrumPadApp/DrumPadApp.swift`.
 - `DrumPad/Info.plist` — bundle id, microphone usage string, landscape-only iPad
-  orientations, empty launch screen. The icon name (`CFBundleIconName`) is injected
+  orientations, and the launch screen. The icon name (`CFBundleIconName`) is injected
   by the asset catalog compiler, not stored here.
 - `DrumPad/Assets.xcassets/AppIcon.appiconset` — the app icon: a 4×4 grid of pads in
   the per-sound `KitPalette` colors. Regenerate with `swift Tools/make_app_icon.swift`
   after any `KitPalette` change and commit the PNGs; generation is deterministic.
+- `DrumPad/Assets.xcassets/LaunchScreen.imageset` + `LaunchBackground.colorset` —
+  the launch screen: the icon's pad grid on the same dark background, wired through
+  `UILaunchScreen` in `Info.plist` (`UIImageName`/`UIColorName`, no launch storyboard).
+  Regenerate the image with `swift Tools/make_launch_screen.swift`; it is deterministic
+  like the icon. Manual iPad check: launch should show the dark pad-grid screen, not a
+  white flash, and hand off continuously into the app grid.
 - `DrumPad/PrivacyInfo.xcprivacy` — the app's App Store privacy manifest: no tracking,
   no collected data, and the two required-reason API uses (UserDefaults / `CA92.1`,
   system uptime / `35F9.1`). Any new required-reason API (e.g. file timestamps) must be
