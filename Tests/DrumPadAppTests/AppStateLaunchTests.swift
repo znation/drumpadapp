@@ -20,6 +20,17 @@ private final class FakeAudioSessionConfig: AudioSessionConfiguring {
     }
 }
 
+/// Test fake: records the screen-awake calls a launch makes, so the success
+/// path (keeps the display awake) and the failure path (touches nothing) can
+/// be told apart.
+private final class FakeScreenAwake: ScreenAwake {
+    private(set) var keptAwakeCalls: [Bool] = []
+
+    func setKeptAwake(_ keptAwake: Bool) {
+        keptAwakeCalls.append(keptAwake)
+    }
+}
+
 @MainActor
 final class AppStateLaunchTests: XCTestCase {
 
@@ -78,6 +89,29 @@ final class AppStateLaunchTests: XCTestCase {
         }
         XCTAssertTrue(state.flashingPads.isEmpty,
                       "struck pad stayed flashed: the app never drives flash expiry")
+    }
+
+    func testSuccessfulLaunchKeepsScreenAwakeExactlyOnce() {
+        // The idle timer must be disabled exactly once per successful launch:
+        // a pad-only session never touches the screen, so Auto-Lock would
+        // otherwise dim and lock the display minutes in.
+        let fake = FakeScreenAwake()
+        let launch = AppStateLaunch(screenAwake: fake)
+        guard case .success = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+        XCTAssertEqual(fake.keptAwakeCalls, [true])
+    }
+
+    func testFailedLaunchNeverTouchesScreenAwake() {
+        // The error view changes nothing about the display: a launch that
+        // failed before any state existed must leave the idle timer alone.
+        let fake = FakeScreenAwake()
+        let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
+        guard case .failure = launch.result else {
+            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+        }
+        XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
     }
 
     func testLaunchConfiguresAudioSessionExactlyOnce() throws {

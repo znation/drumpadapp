@@ -614,6 +614,19 @@ commit when a merge changes a guarantee.
   `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 
+### Screen-awake seam (Sources/DrumPadApp/ScreenAwake.swift)
+
+- A successful `AppStateLaunch` calls `ScreenAwake.setKeptAwake(true)` exactly
+  once (default `launchDefaultScreenAwake()`: `IOScreenAwake` sets
+  `UIApplication.shared.isIdleTimerDisabled` where UIKit is importable,
+  `NoScreenAwake` elsewhere), so a pad-only session never dims or locks;
+  the failure path (error view) changes nothing. Manual iPad check: with
+  Auto-Lock enabled, several minutes of pad-only play leave the display on and
+  struck pads still flashing. Pinned by
+  `testSuccessfulLaunchKeepsScreenAwakeExactlyOnce` and
+  `testFailedLaunchNeverTouchesScreenAwake`
+  (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
+
 ## MIDIPacketParser (pure byte-stream decoding)
 
 - Running-status note-on (0x9n) messages decode to `PadEvent`s with their

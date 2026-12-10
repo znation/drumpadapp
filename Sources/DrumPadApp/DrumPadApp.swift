@@ -27,7 +27,9 @@ struct DrumPadApp: App {
 /// (an out-of-range sample rate, an invalid kit) as a value the error view
 /// can render. Audio is attached via `AppState.launch`: a started
 /// `AudioPlayback` when the engine can start, silent otherwise. On success it
-/// also starts the `MIDILink` so live controller traffic reaches the session,
+/// also keeps the display awake via `ScreenAwake` (Auto-Lock would otherwise
+/// dim and lock the screen during pad-only play), starts the `MIDILink` so
+/// live controller traffic reaches the session,
 /// and a low-rate ticker so struck pads dim when their flash expiry passes
 /// and the record gesture's 0.6 s arm threshold / 8 s auto-cap advance —
 /// without it nothing ever calls `tickFlashExpiry()` or `tickRecordGesture()`.
@@ -47,10 +49,15 @@ final class AppStateLaunch: ObservableObject {
     private static let flashTickInterval: TimeInterval = 0.1
 
     init(sampleRate: Double = AppState.defaultSampleRate,
-         kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping) {
+         kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
+         screenAwake: ScreenAwake = launchDefaultScreenAwake()) {
         do {
             let state = try AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)
             result = .success(state)
+            // Keep the display awake for pad-only play (Auto-Lock would
+            // otherwise dim and lock the screen minutes into a session);
+            // the failure branch below never touches the idle timer.
+            screenAwake.setKeptAwake(true)
             let link = MIDILink(appState: state)
             link.start()
             midiLink = link
