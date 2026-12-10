@@ -33,33 +33,66 @@ struct GrownUpsSheet: View {
     /// gesture's arm delay (PLAN.md §8's 0.6 s idiom).
     private static let remapLongPressSeconds = 0.6
 
+    /// A full-width text row gated behind a ~0.6 s long press — the app's
+    /// gate for destructive actions — with an optional plain-tap action for
+    /// rows that also toggle. Every long-press row shares this frame, hit
+    /// shape, and threshold so a styling or timing change moves all of them.
+    private struct LongPressRow: View {
+        let title: String
+        let seconds: Double
+        let onLongPress: () -> Void
+        var onTap: (() -> Void)?
+
+        var body: some View {
+            Text(title)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
+                .contentShape(Rectangle())
+                .onLongPressGesture(minimumDuration: seconds) { onLongPress() }
+                .modifier(OptionalTap(onTap: onTap))
+        }
+    }
+
+    /// Attaches `onTap` only when a row actually wants a plain-tap action;
+    /// an empty `onTapGesture` would swallow taps on rows that don't.
+    private struct OptionalTap: ViewModifier {
+        let onTap: (() -> Void)?
+
+        func body(content: Content) -> some View {
+            if let onTap {
+                content.onTapGesture { onTap() }
+            } else {
+                content
+            }
+        }
+    }
+
     var body: some View {
         NavigationView {
             List {
                 Section("Remap") {
                     // Long-press starts learning; while learning, a plain
                     // tap stops it (stopping never persists anything).
-                    Text(appState.learningPad == nil ? "Start remap" : "Stop learning")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
-                        .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: Self.remapLongPressSeconds) {
+                    LongPressRow(
+                        title: appState.learningPad == nil ? "Start remap" : "Stop learning",
+                        seconds: Self.remapLongPressSeconds,
+                        onLongPress: {
                             if appState.learningPad == nil {
                                 appState.startLearning(pad: 0)
                             }
-                        }
-                        .onTapGesture {
+                        },
+                        onTap: {
                             if appState.learningPad != nil {
                                 appState.stopLearning()
                             }
                         }
+                    )
                     // Destructive and persisted: same long-press gate as
                     // "Start remap" — a plain tap never erases the bindings.
-                    Text("Reset remap")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
-                        .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: Self.remapLongPressSeconds) {
-                            appState.clearRemap()
-                        }
+                    LongPressRow(
+                        title: "Reset remap",
+                        seconds: Self.remapLongPressSeconds,
+                        onLongPress: { appState.clearRemap() }
+                    )
                 }
                 Section("Master volume") {
                     Slider(value: Binding(
@@ -77,12 +110,11 @@ struct GrownUpsSheet: View {
                     // Destructive (discards this session's recordings) even
                     // though nothing is persisted: same long-press gate as
                     // "Reset remap" — a plain tap never erases them.
-                    Text("Restore pad sounds")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .center)
-                        .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: Self.remapLongPressSeconds) {
-                            appState.restorePadSounds()
-                        }
+                    LongPressRow(
+                        title: "Restore pad sounds",
+                        seconds: Self.remapLongPressSeconds,
+                        onLongPress: { appState.restorePadSounds() }
+                    )
                 }
                 Section("Connection") {
                     // Read-only read-out: names the endpoint the app sees,
