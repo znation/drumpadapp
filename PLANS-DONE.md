@@ -5,6 +5,46 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Haptic feedback timing test: trigger fires on mapped strikes only (planned 2026-12-09 by the plan role) — retired 2026-12-09 by the plan role
+
+**Retired 2026-12-09 by the plan role: the deliverable already exists on main — `Tests/DrumPadAppTests/AppStateTests.swift` holds `HapticsSpy` plus `testMappedStrikeThroughFeedFiresHapticsOnce`, `testUnmappedNoteAndNoteOffFireNoHaptics`, `testMidiDataFiresHapticsOnlyForMappedStrikes`, and `testDefaultHapticsKeepsExistingBehaviorUnchanged`, covering acceptance criteria 1-3 (the tests went into the existing file rather than a new one, which the plan itself allowed); the Haptics-seam bullet in `docs/invariants.md` (criterion 4) already names all four pinning tests. Verified by git grep at main 2026-12-09.**
+
+**Goal.** `Sources/DrumPadApp/PadHaptics.swift` defines the haptics seam
+(`PadHaptics` protocol, `SilentHaptics` default). The app triggers haptics on
+mapped strikes, but there's no test pinning *when* `trigger()` fires — only the
+seam's existence is tested (implicitly through `AppState` tests). A test should
+pin the guarantee: haptics fire on a mapped pad strike (with audio), and do not
+fire on an unmapped strike (no audio, no haptic). This prevents regressions
+where haptics might fire on every MIDI event or never fire at all.
+
+**Approach.** Add a test in `Tests/DrumPadAppTests/AppStateTests.swift` (or a
+new `PadHapticsTimingTests.swift` if the existing file is too large) that:
+
+1. Constructs an `AppState` with a fake `PadHaptics` that records `trigger()`
+   calls.
+2. Feeds a mapped MIDI event (a note that maps to a pad) and asserts
+   `trigger()` was called once.
+3. Feeds an unmapped MIDI event (a note outside the mapped range) and asserts
+   `trigger()` was not called.
+
+The test uses the existing test infrastructure (`AppState` test support, fake
+seams) and follows the pattern of other `AppState` behavior tests.
+
+**Files touched.** `Tests/DrumPadAppTests/AppStateTests.swift` or
+`Tests/DrumPadAppTests/PadHapticsTimingTests.swift` (new),
+`docs/invariants.md`.
+
+**Acceptance criteria.**
+1. A mapped strike (note maps to pad 5, for example) calls `trigger()` exactly
+   once; the fake haptics seam records the call.
+2. An unmapped strike (note outside the mapped range) does not call `trigger()`.
+3. A strike on a pad with no audio override (no recording) still triggers
+   haptics — haptics are tied to the strike, not to the audio source.
+4. `docs/invariants.md` — extend the "RootView + GrownUpsSheet + DrumPadApp"
+   section (or add a new "Haptics" section) with a line pinning "haptics fire
+   on mapped strikes only" and naming the pinning test.
+5. `swift build` and `swift test` pass with the new tests green.
+
 ### Test coverage for MIDIService endpoint registry (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** `Sources/DrumPadCore/MIDIService.swift` contains `EndpointRegistry`,
