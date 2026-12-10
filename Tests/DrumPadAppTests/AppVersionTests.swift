@@ -3,7 +3,9 @@ import XCTest
 
 /// A `Bundle` stub whose Info dictionary comes from a fixed dictionary, so
 /// `AppVersion.summary(from:)` can be driven without the app bundle.
-final class InfoDictionaryBundle: Bundle {
+// `Bundle` is `@unchecked Sendable`; Swift 6 requires a subclass to restate
+// the conformance it inherits.
+final class InfoDictionaryBundle: Bundle, @unchecked Sendable {
     private let info: [String: Any]
 
     init(info: [String: Any]) {

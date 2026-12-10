@@ -65,6 +65,11 @@ struct RecordPromptGate {
     /// The alert's answer arrived: returns the pad to press for real when
     /// access was granted and the press was not orphaned, nil otherwise.
     /// Consumes the pending press either way.
+    ///
+    /// `@discardableResult`: the "Don't Allow" path discards the result by
+    /// design — the call's purpose there is consuming the pending press, not
+    /// reading the pad (the answer is `nil` whenever nothing should press).
+    @discardableResult
     mutating func answer(granted: Bool) -> Int? {
         defer { pendingPad = nil }
         return granted ? pendingPad : nil
