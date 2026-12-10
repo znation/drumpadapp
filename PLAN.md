@@ -97,9 +97,13 @@ DrumPad/
     DrumPadApp.swift         — app entry
     AppState.swift           — session-backed observable state
     RecordingGesture.swift   — record-gesture lifecycle (mic + permission seams)
+    PadPressTracker.swift    — which pad owns the active record press
+    RecordPromptGate.swift   — first-launch prompt's orphaned-press routing
     RootView.swift           — numbered grid, master volume, connect help
     MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
     AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
+    AudioSessionConfig.swift — AVAudioSession seam (.playAndRecord at launch)
+    ScreenAwake.swift        — idle-timer seam keeping the display awake
     MicCapture.swift         — mic capture + permission seams
     PadHaptics.swift         — CoreHaptics seam for strike feedback
     RemapStore.swift         — remap-binding persistence seam
@@ -108,8 +112,8 @@ DrumPad/
   Tests/                     DrumPadCoreTests/, DrumPadAppTests/ — mirror Sources
 ```
 
-Mic capture for recording (the original Audio/`SampleRecorder.swift` idea)
-and the optional CC0 Resources/ pack are not built yet.
+The optional CC0 Resources/ pack is not built yet; all 16 kit sounds are
+procedurally synthesized.
 
 **Audio graph.** One `AVAudioEngine`; per pad: `AVAudioPlayerNode → per-pad gain`. All `AVAudioBuffer`s preloaded at launch (kit is small: 16 × <1 MB). Trigger = schedule buffer at `now`. Latency target: <25 ms pad-to-speaker over USB-C; BLE adds ~10–30 ms (hardware-bound, acceptable for a toy).
 
