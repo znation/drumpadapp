@@ -62,6 +62,13 @@ struct UnavailableMicCapture: MicCapture {
 /// to `VoicePool.maxDurationSeconds` so the pool's override validation can
 /// never reject a committed capture.
 final class AVMicCapture: MicCapture {
+    /// The prefix of every capture file `start()` creates, so a launch can
+    /// recognize and delete files a crashed or force-quit earlier session
+    /// left behind (its `stop()` never ran, so its `samples(from:)` defer —
+    /// the only deletion path — never executed). internal (not private) so
+    /// tests can pin the sweep against files written with the same prefix.
+    static let captureFilePrefix = "drumpad-capture-"
+
     private let sampleRate: Double
     /// The in-flight capture's file, generated fresh on every `start()` so
     /// two recordings never share a file — and so an overlapping `stop()`
@@ -81,7 +88,7 @@ final class AVMicCapture: MicCapture {
             AVSampleRateKey: sampleRate,
         ]
         let url = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("drumpad-capture-\(UUID().uuidString).caf")
+            .appendingPathComponent("\(Self.captureFilePrefix)\(UUID().uuidString).caf")
         guard let recorder = try? AVAudioRecorder(url: url, settings: settings) else {
             throw MicCaptureError.unavailable
         }
@@ -120,6 +127,24 @@ final class AVMicCapture: MicCapture {
         guard let samples = AVMicCapture.samples(from: fileURL) else { return nil }
         let cap = Int(VoicePool.maxDurationSeconds * sampleRate)
         return samples.count > cap ? Array(samples.prefix(cap)) : samples
+    }
+
+    /// Deletes every leftover capture file in `directory` — the files a
+    /// previous session's crash or force-quit orphaned, since its `stop()`
+    /// never ran and its only deletion path (`samples(from:)`'s defer) never
+    /// executed. The brief promises nothing the user records is ever
+    /// persisted, so these mic-audio files must not survive a relaunch.
+    /// Files that do not carry `captureFilePrefix` are never touched.
+    /// `nonisolated`: pure file work touching no capture state, so tests
+    /// (off the main actor) can call it synchronously.
+    nonisolated static func sweepStaleCaptureFiles(in directory: URL) {
+        let stale = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        )) ?? []
+        for file in stale where file.lastPathComponent.hasPrefix(captureFilePrefix) {
+            try? FileManager.default.removeItem(at: file)
+        }
     }
 
     /// Reads a recorded file back to mono `[Float]` samples through

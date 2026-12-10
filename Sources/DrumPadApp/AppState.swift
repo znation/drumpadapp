@@ -250,6 +250,12 @@ final class AppState: ObservableObject {
         } catch {
             // No audio hardware (or the engine refused to start): stay silent.
         }
+        // A previous session's crash or force-quit mid-recording orphaned
+        // its capture file (its stop() never ran, so its only deletion path
+        // never executed): delete those leftovers before attaching the mic,
+        // so recorded mic audio never survives a relaunch (the brief's
+        // "nothing the user records is ever persisted").
+        AVMicCapture.sweepStaleCaptureFiles(in: URL(fileURLWithPath: NSTemporaryDirectory()))
         state.recording.attachMic(AVMicCapture(sampleRate: sampleRate))
         return state
     }

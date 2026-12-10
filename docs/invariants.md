@@ -611,7 +611,18 @@ commit when a merge changes a guarantee.
   cross-pad fix; a shared "pressing" flag let any pad's release end another
   pad's recording). `MicCapture.samples(from:)` reads a recorded file
   back to mono `[Float]`, deletes the file, and returns nil for a missing or
-  empty capture. Pinned by
+  empty capture. `AVMicCapture.sweepStaleCaptureFiles(in:)` deletes every
+  `drumpad-capture-*` leftover in a directory (never files without the
+  prefix, tolerating a missing directory), and `AppState.launch` runs it over
+  the temp directory before attaching the mic: a previous session's crash or
+  force-quit mid-recording orphaned its capture file (its `stop()` never ran,
+  so `samples(from:)`'s defer — the only deletion path — never executed), and
+  recorded mic audio must never survive a relaunch (the brief's "nothing the
+  user records is ever persisted"). Pinned by
+  `testSweepDeletesOrphanedCaptureFilesAndKeepsForeignFiles`,
+  `testSweepToleratesMissingDirectory`
+  (Tests/DrumPadAppTests/MicCaptureTests.swift).
+  Pinned by
   `testDeniedPermissionBlocksRecordPressEntirely`,
   `testNotDeterminedPressStartsNothingUntilPrePromptGrant`,
   `testNotDeterminedWithDeniedRequestStaysBlocked`,

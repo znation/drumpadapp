@@ -62,6 +62,43 @@ final class MicCaptureTests: XCTestCase {
         XCTAssertNil(AVMicCapture.samples(from: url))
     }
 
+    /// A crash or force-quit mid-recording orphans the capture file: its
+    /// `stop()` never ran, so the only deletion path (`samples(from:)`'s
+    /// defer) never executed. The launch-time sweep must delete every
+    /// `drumpad-capture-*` leftover — the brief promises nothing the user
+    /// records is ever persisted — and must never touch files that do not
+    /// carry the prefix.
+    func testSweepDeletesOrphanedCaptureFilesAndKeepsForeignFiles() throws {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("drumpad-sweep-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let orphan1 = dir.appendingPathComponent("\(AVMicCapture.captureFilePrefix)one.caf")
+        let orphan2 = dir.appendingPathComponent("\(AVMicCapture.captureFilePrefix)two.caf")
+        let foreign = dir.appendingPathComponent("not-a-capture.txt")
+        for file in [orphan1, orphan2, foreign] {
+            try Data("mic audio".utf8).write(to: file)
+        }
+
+        AVMicCapture.sweepStaleCaptureFiles(in: dir)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan1.path),
+                       "an orphaned capture file must not survive the sweep")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan2.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path),
+                      "files without the capture prefix must never be touched")
+    }
+
+    /// A missing or unreadable directory must not trap or throw: the sweep
+    /// is a best-effort cleanup on the launch path.
+    func testSweepToleratesMissingDirectory() {
+        let missing = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("drumpad-sweep-missing-\(UUID().uuidString)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path))
+        AVMicCapture.sweepStaleCaptureFiles(in: missing) // must not trap
+    }
+
     func testSamplesReturnsNilForEmptyCapture() throws {
         // A zero-frame file: write one frame, truncate the file to zero
         // length, and the reader must report nil rather than an empty array.
