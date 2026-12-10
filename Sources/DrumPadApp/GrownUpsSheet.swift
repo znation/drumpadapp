@@ -156,10 +156,12 @@ struct GrownUpsSheet: View {
         }
     }
 
-    /// One monitor row: "Note 60 · vel 100 · pad 5" for a routed strike,
-    /// "Note 24 · vel 127 · unmapped" when the event mapped to no pad.
+    /// One monitor row: "Note 60 · vel 100 · pad 6" for a routed strike —
+    /// the pad number is 1-based, matching the grid's 1…16 labels and the
+    /// Recordings row, so a grown-up can read the monitor against the grid —
+    /// and "Note 24 · vel 127 · unmapped" when the event mapped to no pad.
     static func activityRow(_ entry: MIDIActivityEntry) -> String {
-        let pad = entry.pad.map { "pad \($0)" } ?? "unmapped"
+        let pad = entry.pad.map { "pad \($0 + 1)" } ?? "unmapped"
         return "Note \(entry.note) · vel \(entry.velocity) · \(pad)"
     }
 

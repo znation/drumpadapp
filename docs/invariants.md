@@ -1059,13 +1059,18 @@ commit when a merge changes a guarantee.
   at `capacity = 32`, newest-first, evicting the oldest; `sync()` mirrors it
   into `@Published midiActivity`, and `clearMIDIActivity()` empties it (its
   "Clear" row is a plain tap — the log persists nothing and vanishes on
-  relaunch). Recording changes no routing or playback outcome. Pinned by
+  relaunch). Recording changes no routing or playback outcome. Each row renders
+  through `GrownUpsSheet.activityRow(_:)`: "Note N · vel V · pad P" with the
+  pad **1-based** — matching the grid's 1…16 labels and the Recordings row, so
+  a grown-up reads the monitor against the grid — or "· unmapped" when the
+  event routed to no pad. Pinned by
   Tests/DrumPadAppTests/MIDIActivityLogTests.swift (recorded fields and pad,
   nil-pad discovery/unmapped/release/learn-consumed entries, cap eviction,
   clear, unchanged routing outcomes, and the monitor row wording pinned by
-  `testActivityRowFormatsRoutedStrikeAndUnmappedEntry` — "Note 60 · vel 100
-  · pad 5" with the entry's pad verbatim, "Note 24 · vel 127 · unmapped" for
-  a nil pad), including the updated
+  `testActivityRowFormatsRoutedStrikeAndUnmappedEntry` and
+  `testActivityRowWordingUsesOneBasedPadNumbers` — "Note 60 · vel 100
+  · pad 6" for a pad-5 entry (1-based, matching the grid labels), "Note 24 ·
+  vel 127 · unmapped" for a nil pad), including the updated
   `testSyncOnlyPublishesWhenMirroredStateChanges` in AppStateTests.swift,
   which now expects exactly one notification per event — the activity-log
   mirror.

@@ -128,13 +128,13 @@ final class MIDIActivityLogTests: XCTestCase {
     // MARK: - Monitor row formatting
 
     /// The monitor's row wording, from `activityRow`'s documented contract:
-    /// a routed strike reads "Note 60 · vel 100 · pad 5" (the entry's pad
-    /// verbatim — no 1-based conversion), an event that mapped to no pad
-    /// reads "Note 24 · vel 127 · unmapped".
+    /// a routed strike reads "Note 60 · vel 100 · pad 6" (the entry's pad
+    /// displayed 1-based, matching the grid's 1…16 labels), an event that
+    /// mapped to no pad reads "Note 24 · vel 127 · unmapped".
     func testActivityRowFormatsRoutedStrikeAndUnmappedEntry() {
         let routed = MIDIActivityEntry(endpointName: "SMC-PAD", note: 60,
                                        velocity: 100, pad: 5)
-        XCTAssertEqual(GrownUpsSheet.activityRow(routed), "Note 60 · vel 100 · pad 5")
+        XCTAssertEqual(GrownUpsSheet.activityRow(routed), "Note 60 · vel 100 · pad 6")
 
         let unmapped = MIDIActivityEntry(endpointName: "SMC-PAD", note: 24,
                                          velocity: 127, pad: nil)
@@ -157,5 +157,24 @@ final class MIDIActivityLogTests: XCTestCase {
         XCTAssertEqual(outcome?.pad, 4, "note 5 auto-maps to pad 4 after 1…16 discovery")
         XCTAssertTrue(state.flashingPads.contains(4), "the strike still flashes its pad")
         XCTAssertEqual(state.midiActivity.first?.pad, 4)
+    }
+
+    /// The Controller activity row wording: a routed strike names the pad
+    /// 1-based (matching the grid's 1…16 labels and the Recordings row, so a
+    /// grown-up reads the monitor against the grid), and an event that mapped
+    /// to no pad reads "unmapped".
+    func testActivityRowWordingUsesOneBasedPadNumbers() {
+        XCTAssertEqual(
+            GrownUpsSheet.activityRow(MIDIActivityEntry(endpointName: "SMC-PAD", note: 60, velocity: 100, pad: 5)),
+            "Note 60 · vel 100 · pad 6"
+        )
+        XCTAssertEqual(
+            GrownUpsSheet.activityRow(MIDIActivityEntry(endpointName: "SMC-PAD", note: 60, velocity: 100, pad: 0)),
+            "Note 60 · vel 100 · pad 1"
+        )
+        XCTAssertEqual(
+            GrownUpsSheet.activityRow(MIDIActivityEntry(endpointName: "SMC-PAD", note: 24, velocity: 127, pad: nil)),
+            "Note 24 · vel 127 · unmapped"
+        )
     }
 }
