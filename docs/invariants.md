@@ -1105,6 +1105,11 @@ commit when a merge changes a guarantee.
   is pinned by `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure` (Tests/DrumPadAppTests/AppStateLaunchTests.swift);
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
+- The shipping manifests (`DrumPad/Info.plist`, `DrumPad/PrivacyInfo.xcprivacy`)
+  are read at test time: the brief's promises — "Data Not Collected",
+  "Microphone is the only permission", and landscape-first — are pinned so
+  drift fails `swift test` instead of surfacing at App Store review.
+  Pinned by `ShippingManifestTests` (Tests/DrumPadAppTests).
 
 ## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
 
