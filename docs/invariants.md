@@ -881,6 +881,15 @@ commit when a merge changes a guarantee.
   `testHuesArePairwiseDistinct`, `testSuccessiveSoundsAdvanceByEvenStepModuloOne`,
   `testHueIsStableAcrossCalls` (Tests/DrumPadCoreTests/KitPaletteTests.swift).
 
+- The asset generators' hand mirrors (`Tools/make_app_icon.swift`,
+  `Tools/make_launch_screen.swift` — plain scripts that cannot import
+  DrumPadCore) are pinned: each script's `let padCount` / `let saturation` /
+  `let brightness` declarations must equal `KitSound.allCases.count`,
+  `KitPalette.saturation`, `KitPalette.brightness`, and each must still carry
+  the hue-formula line `Double(index) / Double(padCount)`. Drift fails
+  `swift test` instead of shipping stale colors. Pinned by
+  `AssetGeneratorMirrorTests` (Tests/DrumPadAppTests).
+
 ## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
 
 - `RemapPersistence.encode`/`decode` round-trip the bindings dictionary, and
