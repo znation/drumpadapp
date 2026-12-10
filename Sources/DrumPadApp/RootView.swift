@@ -71,8 +71,13 @@ struct RootView: View {
                                         lineWidth: appState.learningPad == index ? 3 : 0)
                         )
                         .onTapGesture {
+                            // A quick tap strikes the pad (sound + flash) —
+                            // unless learn mode is armed, in which case the
+                            // tap retargets learning instead of triggering.
                             if appState.learningPad != nil {
                                 appState.startLearning(pad: index)
+                            } else {
+                                appState.feed(note: index + 1, velocity: 100)
                             }
                         }
                         // Zero-distance drag: the first change presses the
