@@ -8,7 +8,7 @@ import XCTest
 
 /// Pins the shipping manifests against the brief's headline constraints:
 /// "Data Not Collected", "Microphone is the only permission", and
-/// landscape-first. Pure Foundation plist parsing — no UIKit or iOS-only
+/// all-orientations. Pure Foundation plist parsing — no UIKit or iOS-only
 /// API, so it runs on the macOS test host.
 final class ShippingManifestTests: XCTestCase {
     /// Repo root, found by walking up from this test file:
@@ -54,16 +54,18 @@ final class ShippingManifestTests: XCTestCase {
                 + "carry a non-empty usage string")
     }
 
-    /// Landscape-first: `UISupportedInterfaceOrientations~ipad` must contain
-    /// exactly the two landscape entries — no portrait, no extras.
-    func testLandscapeOnlyOrientations() throws {
+    /// All orientations: `UISupportedInterfaceOrientations~ipad` must contain
+    /// the four entries — iPad apps are required to support all orientations
+    /// (the runtime warns when they do not; App Store review will enforce).
+    func testAllOrientations() throws {
         let info = try loadPlist("DrumPad/Info.plist")
-        let orientations = info["UISupportedInterfaceOrientations~ipad"] as? [String]
+        let orientations = Set(info["UISupportedInterfaceOrientations~ipad"] as? [String] ?? [])
         XCTAssertEqual(
             orientations,
-            ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
-            "Landscape-first promise: UISupportedInterfaceOrientations~ipad must be "
-                + "exactly LandscapeLeft + LandscapeRight; found \(orientations ?? [])")
+            ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight",
+             "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown"],
+            "All-orientations promise: UISupportedInterfaceOrientations~ipad must be "
+                + "exactly the four entries; found \(orientations)")
     }
 
     /// "Data Not Collected": the privacy manifest declares no tracking

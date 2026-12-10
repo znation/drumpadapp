@@ -1116,7 +1116,7 @@ commit when a merge changes a guarantee.
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
 - The shipping manifests (`DrumPad/Info.plist`, `DrumPad/PrivacyInfo.xcprivacy`)
   are read at test time: the brief's promises — "Data Not Collected",
-  "Microphone is the only permission", and landscape-first — are pinned so
+  "Microphone is the only permission", and all-orientations support — are pinned so
   drift fails `swift test` instead of surfacing at App Store review.
   Pinned by `ShippingManifestTests` (Tests/DrumPadAppTests).
 
