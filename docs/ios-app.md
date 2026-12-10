@@ -50,4 +50,6 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   no collected data, and the two required-reason API uses (UserDefaults / `CA92.1`,
   system uptime / `35F9.1`). Any new required-reason API (e.g. file timestamps) must be
   added here before submission.
+- `docs/licenses.md` — the app's licensing/provenance record: every shipped
+  artifact class and the commands that re-verify it.
 - `xcuserdata/` is git-ignored; only the shared scheme is checked in.
