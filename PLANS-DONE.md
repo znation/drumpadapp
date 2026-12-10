@@ -5,6 +5,50 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Test coverage for MIDIService endpoint registry (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
+
+**Goal.** `Sources/DrumPadCore/MIDIService.swift` contains `EndpointRegistry`,
+a pure-logic class that tracks MIDI endpoints as they appear and disappear
+(with first-seen ordering, in-place updates on reappearance, and no-op removals
+of unknown ids). While `EndpointRegistry` is tested indirectly through
+`PortSelectionTests.swift` (which tests `PortSelector` and uses the registry as
+a dependency), the registry itself lacks a dedicated test file pinning its
+contract directly. The registry is 54 lines of pure logic with three public
+methods (`endpointAppeared`, `endpointDisappeared`, `currentEndpoints`), and its
+behavior is critical to MIDI connection stability. A dedicated test file would
+isolate the registry's contract from `PortSelector`'s qualification logic and
+make the guarantee explicit.
+
+**Approach.** Add `Tests/DrumPadCoreTests/MIDIServiceTests.swift` pinning
+`EndpointRegistry`'s three documented guarantees:
+
+1. `endpointAppeared` appends a new endpoint in first-seen order.
+2. `endpointAppeared` on an existing id updates it in place without reordering.
+3. `endpointDisappeared` removes the endpoint; removing an unknown id is a no-op.
+
+The tests construct `MIDIEndpointInfo` values directly (the struct is public and
+trivial to construct), call the registry methods, and assert the resulting
+`currentEndpoints()` array. No mocking or fakes needed — this is pure value-type
+bookkeeping.
+
+**Files touched.** `Tests/DrumPadCoreTests/MIDIServiceTests.swift` (new),
+`docs/invariants.md`.
+
+**Acceptance criteria.**
+1. `testEndpointAppearedAppendsInFirstSeenOrder`: register three endpoints
+   (A, B, C); `currentEndpoints()` returns `[A, B, C]` in that order.
+2. `testEndpointAppearedUpdatesExistingInPlace`: register A, B; re-register A
+   with updated info (different name or `isSource` flag); `currentEndpoints()`
+   returns `[A', B]` (A updated, still first).
+3. `testEndpointDisappearedRemovesEndpoint`: register A, B, C; remove B;
+   `currentEndpoints()` returns `[A, C]`.
+4. `testEndpointDisappearedUnknownIdIsNoOp`: register A; remove "ZZZ";
+   `currentEndpoints()` returns `[A]`.
+5. `docs/invariants.md` — extend the "ConnectionTracker + MIDIService" section
+   with a line pinning `EndpointRegistry`'s three guarantees and naming
+   `MIDIServiceTests.swift`.
+6. `swift build` and `swift test` pass with the new tests green.
+
 ### Sound survives an audio interruption: restart the engine after interruptions and route changes (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** On iOS, an audio interruption (Siri, a call, an alarm, another app

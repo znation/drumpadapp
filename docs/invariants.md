@@ -912,6 +912,13 @@ commit when a merge changes a guarantee.
   `testRemovingMiddleEndpointKeepsOrderOfOthers`,
   `testRemovingUnknownIdIsNoOp`, `testReappearanceUpdatesInPlaceWithoutReordering`
   (Tests/DrumPadCoreTests/PortSelectionTests.swift).
+- The three `EndpointRegistry` guarantees are also pinned directly, isolated
+  from `PortSelector`'s qualification logic, by
+  `testEndpointAppearedAppendsInFirstSeenOrder`,
+  `testEndpointAppearedUpdatesExistingInPlace`,
+  `testEndpointDisappearedRemovesEndpoint`, and
+  `testEndpointDisappearedUnknownIdIsNoOp`
+  (Tests/DrumPadCoreTests/MIDIServiceTests.swift).
 
 ## DiscoveryState + PortSelection (Sources/DrumPadCore/DiscoveryState.swift, PortSelection.swift)
 
