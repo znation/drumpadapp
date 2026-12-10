@@ -737,9 +737,19 @@ commit when a merge changes a guarantee.
   packed-message order, a genuine two-packet variable-length walk split by a
   sysex terminator, empty-list silence) against lists built with CoreMIDI's
   own `MIDIPacketListInit`/`MIDIPacketListAdd`.
-- The remaining CoreMIDI wiring (client/port creation, source enumeration,
-  notification callbacks) is verified only on a device (no host-side test
-  exists for it).
+- `MIDILink.start()` runs its CoreMIDI lifecycle through the injectable
+  `MIDILinkBackend` seam (`.live` wraps the real `MIDIClientCreate` /
+  `MIDIInputPortCreate` / `MIDIClientDispose`). A refused **port** creation
+  after a successful client creation must dispose that client — its
+  notification callback holds an unretained pointer to the link, so a leaked
+  client would keep firing `rescan()` on every Bluetooth topology change —
+  and must reset the client ref so a later `start()` can rebuild the link
+  instead of being blocked by a half-built one. A refused **client**
+  creation disposes nothing (no client exists) and requests no port. Pinned
+  by `MIDILinkStartTests` (port-failure disposes + retry rebuilds;
+  client-failure disposes nothing, no port requested).
+- The remaining CoreMIDI wiring (source enumeration, notification callbacks)
+  is verified only on a device (no host-side test exists for it).
 
 ## Synthesis (Sources/DrumPadCore/SynthKit.swift, SynthKitDrums.swift, SynthKitFun.swift, SynthPrimitives.swift, SynthSampleRate.swift)
 

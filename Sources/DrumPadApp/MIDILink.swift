@@ -23,6 +23,39 @@ final class SourceIdentity {
     }
 }
 
+/// The CoreMIDI lifecycle calls `MIDILink.start()` makes, as injectable
+/// closures so the failure paths (client or port creation refused) are
+/// testable host-side without hardware — the same seam precedent as
+/// `RemapStore`/`MicCapture`. `MIDILinkBackend.live` wraps the real
+/// `MIDIClientCreate`/`MIDIInputPortCreate`/`MIDIClientDispose`.
+struct MIDILinkBackend {
+    /// Creates the client, installing `notify` with `refCon`; returns the
+    /// status and the client ref (0 on failure).
+    var createClient: (_ notify: MIDINotifyProc, _ refCon: UnsafeMutableRawPointer)
+        -> (OSStatus, MIDIClientRef)
+    /// Creates the input port on `client`, installing `read` with `refCon`;
+    /// returns the status and the port ref (0 on failure).
+    var createPort: (_ client: MIDIClientRef, _ read: MIDIReadProc, _ refCon: UnsafeMutableRawPointer)
+        -> (OSStatus, MIDIPortRef)
+    /// Disposes a client returned by `createClient`.
+    var disposeClient: (MIDIClientRef) -> Void
+
+    /// The real CoreMIDI calls.
+    static let live = MIDILinkBackend(
+        createClient: { notify, refCon in
+            var ref: MIDIClientRef = 0
+            let status = MIDIClientCreate("DrumPad" as CFString, notify, refCon, &ref)
+            return (status, ref)
+        },
+        createPort: { client, read, refCon in
+            var ref: MIDIPortRef = 0
+            let status = MIDIInputPortCreate(client, "DrumPad input" as CFString, read, refCon, &ref)
+            return (status, ref)
+        },
+        disposeClient: { MIDIClientDispose($0) }
+    )
+}
+
 /// Bridges CoreMIDI to `AppState`. `start()` creates the client and input
 /// port, connects every current MIDI source, and installs the client
 /// notification callback that rescans on topology changes (endpoint
@@ -30,12 +63,14 @@ final class SourceIdentity {
 @MainActor
 final class MIDILink {
     private let appState: AppState
+    private let backend: MIDILinkBackend
     private var client: MIDIClientRef = 0
     private var port: MIDIPortRef = 0
     private var connections: [String: (endpoint: MIDIEndpointRef, identity: SourceIdentity)] = [:]
 
-    init(appState: AppState) {
+    init(appState: AppState, backend: MIDILinkBackend = .live) {
         self.appState = appState
+        self.backend = backend
     }
 
     /// Creates the CoreMIDI client and input port and connects all current
@@ -43,16 +78,23 @@ final class MIDILink {
     /// runs — the dot simply stays disconnected).
     func start() {
         guard client == 0 else { return }
-        var newClient: MIDIClientRef = 0
-        let clientStatus = MIDIClientCreate("DrumPad" as CFString, Self.notifyCallback,
-                                            Unmanaged.passUnretained(self).toOpaque(), &newClient)
+        let (clientStatus, newClient) = backend.createClient(
+            Self.notifyCallback, Unmanaged.passUnretained(self).toOpaque())
         guard clientStatus == noErr else { return }
         client = newClient
-        var newPort: MIDIPortRef = 0
-        let portStatus = MIDIInputPortCreate(client, "DrumPad input" as CFString,
-                                             Self.readCallback,
-                                             Unmanaged.passUnretained(self).toOpaque(), &newPort)
-        guard portStatus == noErr else { return }
+        let (portStatus, newPort) = backend.createPort(
+            client, Self.readCallback, Unmanaged.passUnretained(self).toOpaque())
+        guard portStatus == noErr else {
+            // The client exists but the port was refused: dispose the client
+            // so its notification callback (which holds an unretained pointer
+            // to this link) cannot keep firing rescan() on every Bluetooth
+            // topology change, and reset `client` to 0 so a later start()
+            // can rebuild the link instead of being blocked by a half-built
+            // one. The app still runs — the dot simply stays disconnected.
+            backend.disposeClient(client)
+            client = 0
+            return
+        }
         port = newPort
         rescan()
     }
