@@ -49,6 +49,11 @@ final class AppState: ObservableObject {
     /// reports it through the wiring callback `init` sets; the UI gates the
     /// pad's record pulse on it.
     @Published private(set) var recordingPad: Int?
+    /// Seconds left before the 8 s recording auto-cap (nil when no recording
+    /// is running), the pad's countdown read-out. Refreshed inside
+    /// `tickRecordGesture()` from the session's recording clock, assigned only
+    /// when it differs so idle ticks do not republish.
+    @Published private(set) var recordingSecondsRemaining: Double?
     /// The pad whose strike the app is learning (nil when idle). Set by
     /// `startLearning(pad:)`; the next note-on with velocity > 0 and a valid
     /// note binds to this pad instead of triggering, then the mode clears.
@@ -361,6 +366,14 @@ final class AppState: ObservableObject {
     /// `recordPress`.
     func tickRecordGesture() async {
         await recording.tick()
+        // Refresh the countdown read-out from the session's recording clock.
+        // Assign only when the value differs so idle ticks (no recording,
+        // mirror already nil) do not republish; after a stop or auto-cap the
+        // session reports nil, so the countdown clears on this tick.
+        let remaining = session.recordingRemainingSeconds(now: now())
+        if remaining != recordingSecondsRemaining {
+            recordingSecondsRemaining = remaining
+        }
     }
 
     /// Requests microphone access through the permission seam and reports

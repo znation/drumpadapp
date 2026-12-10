@@ -37,6 +37,15 @@ commit when a merge changes a guarantee.
   `testShortTapNeverStartsRecording`, `testPadUpWithNoCandidateReturnsNil`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
+- `recordingRemaining(now:)` is the auto-cap countdown read-out: nil unless the state is
+  `.recording` with `recordingStartTime` set (the same drifted-state guard `tick(now:)` uses);
+  otherwise `max(0, autoCapSeconds - (now - recordingStartTime))`, clamped at 0 so a `now` past the
+  cap never goes negative. Pure read-out — no state change. `PadSession` exposes it publicly as
+  `recordingRemainingSeconds(now:)`. Pinned by: `testRecordingRemainingNilWhenIdleAndWhenCandidatePending`,
+  `testRecordingRemainingCountsDownFromTheAutoCap`, `testRecordingRemainingNilAfterManualStop`
+  (Tests/DrumPadCoreTests/RecordingSessionTests.swift) and `testRecordingRemainingSecondsPublicSurface`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 ## VoicePool (16-voice playback pool)
 
 - `VoicePool.init` never builds a half-populated pool: it throws `VoicePoolError.padOutOfRange`
@@ -517,7 +526,9 @@ commit when a merge changes a guarantee.
   override swaps the pad's buffer, not its `KitSound`, so colors never change
   when a pad is recorded. `RootView` fills each non-flashing, non-recording
   pad with `KitPalette.hue(for:)` (even 1/16 step over `KitSound.allCases`);
-  flashing keeps `Color.accentColor`, recording keeps solid red. Pinned by
+  flashing keeps `Color.accentColor`, recording keeps solid red with the countdown read-out
+  (`ceil` of `recordingSecondsRemaining`, white bold) centered on the pad while it records — a pure
+  read-out, the view adds no timing logic. Pinned by
   `testKitSoundForPadFollowsDefaultKit`,
   `testKitSoundForPadNilOutsidePadRange`,
   `testKitSoundForPadReflectsCustomKitAssignment` (AppStateTests.swift) and
@@ -526,7 +537,13 @@ commit when a merge changes a guarantee.
 - Record lifecycle (`recordPress(pad:)`, `recordRelease()`,
   `tickRecordGesture()`): drives `PadSession`'s record gesture against the
   injected `MicCapture` seam, with `recordingPad` as the `@Published` mirror
-  set when the gesture arms (0.6 s via tick) and cleared when it stops. The
+  set when the gesture arms (0.6 s via tick) and cleared when it stops.
+  `recordingSecondsRemaining` is the pad's countdown read-out: refreshed inside
+  `tickRecordGesture()` from `PadSession.recordingRemainingSeconds(now:)`, assigned only when it
+  differs so idle ticks do not republish, and nil whenever no recording runs (the countdown clears
+  on the stop/auto-cap tick). Pinned by
+  `testCountdownMirrorTracksRemainingSecondsAndStopsRepublishingWhenIdle`.
+  The
   three methods — and `MicCapture.stop()` itself — are `async`: a backend's
   finalization wait suspends instead of blocking the caller, because in the
   app every call runs on the main actor (gesture release, the flash/record

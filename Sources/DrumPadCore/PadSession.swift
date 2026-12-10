@@ -71,6 +71,15 @@ public final class PadSession {
         return nil
     }
 
+    /// Seconds left before the 8 s recording auto-cap stops the recording,
+    /// or nil when no recording is running. The countdown read-out for the
+    /// UI (PLAN.md §8); delegates to `RecordingSession.recordingRemaining(now:)`.
+    ///
+    /// - Parameter now: The current elapsed time in seconds.
+    public func recordingRemainingSeconds(now: Double) -> Double? {
+        recording.recordingRemaining(now: now)
+    }
+
     /// Creates a PadSession with the given sample rate, kit assignment, and
     /// clock closure.
     ///

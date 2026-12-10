@@ -5,6 +5,92 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Recording countdown: the recording pad shows the seconds left before the 8 s auto-cap (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
+
+**Goal.** PLAN.md §8: recording "arms (red pulse)" and stops at "8 s
+auto-cap". Today the pad turns solid red (`RootView.padFillColor`) and the
+cap fires silently — a grown-up (or a child watching) has no way to see how
+much recording time is left, and the cut-off at 8 s arrives with no warning.
+The core already tracks the recording's start time (`RecordingSession`.
+`recordingStartTime`, set exactly while `state == .recording`) and the app
+already drives a 0.1 s ticker into `AppState.tickRecordGesture()`
+(`DrumPadApp.flashTimer`), so a countdown read-out needs no new timer — only
+a remaining-time surface and a rendered number.
+
+**Approach.** One read-out path, core to pad:
+
+1. `Sources/DrumPadCore/RecordingSession.swift` — add
+   `func recordingRemaining(now: Double) -> Double?`: `nil` unless
+   `state == .recording` (and `recordingStartTime` is set — the same
+   drifted-state guard `tick(now:)` uses); otherwise
+   `max(0, RecordingSession.autoCapSeconds - (now - recordingStartTime))`.
+   No new state, no behavior change to `tick`/`padDown`/`padUp`.
+2. `Sources/DrumPadCore/PadSession.swift` — expose it publicly next to
+   `recordingPad`: `public func recordingRemainingSeconds(now: Double) ->
+   Double? { recording.recordingRemaining(now: now) }`. New public method on
+   the existing class; nothing internal is widened (the L2 visibility lesson
+   does not apply — `recording` stays private, only a new read-out is added).
+3. `Sources/DrumPadApp/AppState.swift` — `@Published private(set) var
+   recordingSecondsRemaining: Double?`, refreshed inside the existing
+   `tickRecordGesture()` (which already runs every 0.1 s from
+   `DrumPadApp.flashTimer`): assign
+   `session.recordingRemainingSeconds(now: now())` only when it differs from
+   the current value (the same assign-only-if-changed guard the other
+   mirrors use), so idle ticks do not republish. The existing
+   `onRecordingPadChange(nil)` path already fires on stop/auto-cap; the
+   mirror's own recompute returns `nil` there, so the countdown clears
+   itself on the next tick — no extra wiring needed.
+4. `Sources/DrumPadApp/RootView.swift` — in the pad view, when
+   `appState.recordingPad == index` (the red-pad branch of `padFillColor`),
+   overlay `Text("\(Int(ceil(appState.recordingSecondsRemaining ?? 0)))")`
+   in white, bold, centered on the pad: "8", "7", … "1" as the recording
+   ages, disappearing when the mirror is `nil` (gesture not recording).
+   Pure read-out of the AppState value — the view adds no timing logic.
+5. `docs/invariants.md` — extend the RecordingSession section with the
+   remaining-time guarantee (nil unless recording, clamped at 0, computed
+   from `recordingStartTime`) and its pinning tests; extend the app-layer
+   mirror list with `recordingSecondsRemaining` and note it refreshes on
+   the existing 0.1 s record tick.
+
+**Files touched.** `Sources/DrumPadCore/RecordingSession.swift`,
+`Sources/DrumPadCore/PadSession.swift`, `Sources/DrumPadApp/AppState.swift`,
+`Sources/DrumPadApp/RootView.swift`,
+`Tests/DrumPadCoreTests/RecordingSessionTests.swift`,
+`Tests/DrumPadCoreTests/PadSessionTests.swift`,
+`Tests/DrumPadAppTests/AppStateRecordTests.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+1. Core: a fresh `RecordingSession` reports `recordingRemaining(now:) ==
+   nil`; a candidate long-press (pressed, below the 0.6 s threshold) still
+   reports `nil`; after the tick that arms the recording at t=0.6 the call
+   at t=0.6 reports 8.0, at t=4.6 reports 4.0, at t=8.0 (7.4 s into the
+   cap) reports 0.6, and at the cap instant t=8.6 reports 0.0 — a `now`
+   past the cap clamps at 0.0, never negative; after a manual `padUp()`
+   stop it reports `nil` again.
+2. `PadSession.recordingRemainingSeconds(now:)` reports the same values
+   through the public surface: `nil` before arming, 8.0 at the arm tick,
+   `nil` after `release()`.
+3. App mirror: with the test harness's driven clock (the existing
+   `RecordKit` in `AppStateRecordTests.swift`), after arming a recording at
+   clock t and calling `tickRecordGesture()` at t+2.0,
+   `state.recordingSecondsRemaining == 6.0`; at t+7.0 it is 1.0; after the
+   auto-cap tick (t+8.6) it is `nil`; a freshly constructed `AppState`
+   reports `nil`. Two consecutive idle ticks do not republish (the mirror
+   stays `nil`).
+4. The grid shows the countdown over the recording pad — pinned at the
+   AppState level (criterion 3), the RootView overlay being a pure read-out
+   of `recordingSecondsRemaining` with `ceil`, so "8…1" is what a user sees
+   while the red pad records and nothing once it stops.
+5. No behavior change: the arm/release/auto-cap lifecycle is untouched —
+   every existing record test in `AppStateRecordTests.swift` and
+   `RecordingSessionTests.swift` passes unchanged; `swift build` and
+   `swift test` pass with the new tests green.
+
+*Implemented 2026-12-09 by the feature role: criterion 1's example times corrected — armed at
+ t=0.6, so t=8.0 leaves 0.6 s and the auto-cap fires at t=8.6 (the original "t=8.0 reports 0.0"
+ conflated the cap instant with 8 s after the arm); the criterion-2 PadSession public-surface
+ test lives in `Tests/DrumPadCoreTests/PadSessionTests.swift`, added to Files touched.*
+
 ### Connected controller name: a grown-ups-sheet Connection row showing which MIDI endpoint the app sees (planned 2026-12-09 by the plan role) — done 2026-12-09 by the feature role
 
 **Goal.** The brief's core connection risk is "pair inside the app, not iOS

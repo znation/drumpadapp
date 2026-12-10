@@ -1440,4 +1440,23 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNil(session.voiceBuffer(forPad: -1))
         XCTAssertNil(session.voiceBuffer(forPad: 16))
     }
+
+    // MARK: - Record countdown read-out
+
+    func testRecordingRemainingSecondsPublicSurface() throws {
+        let (session, _) = try makeSession()
+        // Before any gesture: no countdown.
+        XCTAssertNil(session.recordingRemainingSeconds(now: 0.0))
+
+        // Arm at 0.6: the full 8 s remains at the arm instant.
+        _ = session.record(pad: 3, at: 0.0)
+        _ = session.recordTick(now: 0.6)
+        XCTAssertEqual(session.recordingRemainingSeconds(now: 0.6), 8.0)
+        // Mid-recording the read-out counts down.
+        XCTAssertEqual(session.recordingRemainingSeconds(now: 4.6)!, 4.0, accuracy: 1e-9)
+
+        // A manual release ends the gesture: the countdown clears.
+        _ = session.release()
+        XCTAssertNil(session.recordingRemainingSeconds(now: 4.6))
+    }
 }

@@ -168,6 +168,23 @@ final class RecordingSession {
         }
     }
 
+    /// Seconds left before the auto-cap stops the recording, or nil when no
+    /// recording is running.
+    ///
+    /// Pure read-out of the recording clock: computed from `recordingStartTime`
+    /// — the same state `tick(now:)` consults — so a drifted state (recording
+    /// without a start time) reports nil rather than trapping. Clamped at 0,
+    /// so a `now` past the cap never goes negative. No state change.
+    ///
+    /// - Parameter now: The current elapsed time in seconds.
+    /// - Returns: The remaining seconds, or nil unless the state is `.recording`.
+    func recordingRemaining(now: Double) -> Double? {
+        guard case .recording = state, let startTime = recordingStartTime else {
+            return nil
+        }
+        return max(0, RecordingSession.autoCapSeconds - (now - startTime))
+    }
+
     /// Commits the current recording by calling `VoicePool.setOverride`.
     ///
     /// Ends the current recording (state returns to `.idle`) regardless of whether the commit

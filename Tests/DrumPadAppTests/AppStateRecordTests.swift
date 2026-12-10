@@ -7,6 +7,7 @@
 // default `replace`, and the mic-permission gates (denied blocks,
 // notDetermined waits for the pre-prompt grant).
 
+import Combine
 import XCTest
 @testable import DrumPadApp
 @testable import DrumPadCore
@@ -592,6 +593,50 @@ final class AppStateRecordTests: XCTestCase {
                        "Recorded this session: 1")
         XCTAssertEqual(GrownUpsSheet.recordedPadsRow([]),
                        "No recordings yet — pads play their kit sounds.")
+    }
+
+    // MARK: - Countdown read-out mirror
+
+    func testCountdownMirrorTracksRemainingSecondsAndStopsRepublishingWhenIdle() async throws {
+        let kit = try makeKit()
+        // A freshly constructed AppState reports no countdown.
+        XCTAssertNil(kit.state.recordingSecondsRemaining)
+
+        // Count every published value to pin "assign only when changed":
+        // idle ticks must not add publications.
+        var published: [Double?] = []
+        let cancellable = kit.state.$recordingSecondsRemaining.sink { published.append($0) }
+        // The sink publishes the current value once: nil.
+        XCTAssertEqual(published.count, 1)
+        XCTAssertNil(published[0])
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()  // arms at the long-press threshold
+        XCTAssertEqual(kit.state.recordingSecondsRemaining, 8.0)
+
+        kit.clock.time = 2.6  // 2.0 s into the 8 s cap
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(try XCTUnwrap(kit.state.recordingSecondsRemaining), 6.0, accuracy: 1e-9)
+
+        kit.clock.time = 7.6  // 7.0 s into the cap
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(try XCTUnwrap(kit.state.recordingSecondsRemaining), 1.0, accuracy: 1e-9)
+
+        kit.clock.time = 8.6  // exactly 8.0 s of recording: the auto-cap tick
+        await kit.state.tickRecordGesture()
+        XCTAssertNil(kit.state.recordingSecondsRemaining)
+
+        // Idle ticks after the cap: the mirror stays nil and does not
+        // republish — the publication count is unchanged.
+        kit.clock.time = 9.0
+        await kit.state.tickRecordGesture()
+        kit.clock.time = 9.4
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(published.count, 5)  // nil, 8, 6, 1, nil
+        XCTAssertNil(published[4])
+        cancellable.cancel()
     }
 
     // MARK: - Real capture backend shape

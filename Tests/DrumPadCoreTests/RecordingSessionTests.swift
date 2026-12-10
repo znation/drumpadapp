@@ -105,6 +105,48 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .recording(pad: 7))
     }
     
+    // MARK: - Recording countdown read-out
+
+    func testRecordingRemainingNilWhenIdleAndWhenCandidatePending() {
+        let session = RecordingSession()
+        // A fresh session is not recording: no countdown.
+        XCTAssertNil(session.recordingRemaining(now: 0.0))
+
+        // A candidate long-press below the 0.6 s threshold is not yet a
+        // recording: still no countdown.
+        _ = session.padDown(pad: 3, at: 0.0)
+        XCTAssertNil(session.recordingRemaining(now: 0.3))
+        // Releasing the candidate keeps it nil.
+        _ = session.padUp()
+        XCTAssertNil(session.recordingRemaining(now: 0.3))
+    }
+
+    func testRecordingRemainingCountsDownFromTheAutoCap() {
+        let session = RecordingSession()
+        _ = session.padDown(pad: 3, at: 0.0)
+        // Arm at 0.6: the full 8 s remains at the arm instant.
+        _ = session.tick(now: 0.6)
+        XCTAssertEqual(session.recordingRemaining(now: 0.6), 8.0)
+        // Halfway through the cap: 4 s left.
+        XCTAssertEqual(session.recordingRemaining(now: 4.6)!, 4.0, accuracy: 1e-9)
+        // Before the cap fires (elapsed 7.4 s): 0.6 s left — the read-out is
+        // never negative and reaches 0 only at the cap itself.
+        XCTAssertEqual(session.recordingRemaining(now: 8.0)!, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(session.recordingRemaining(now: 8.6)!, 0.0, accuracy: 1e-9)
+        // A `now` past the cap clamps at 0 rather than going negative.
+        XCTAssertEqual(session.recordingRemaining(now: 20.0), 0.0)
+    }
+
+    func testRecordingRemainingNilAfterManualStop() {
+        let session = RecordingSession()
+        _ = session.padDown(pad: 3, at: 0.0)
+        _ = session.tick(now: 0.6)
+        XCTAssertEqual(try XCTUnwrap(session.recordingRemaining(now: 1.0)), 7.6, accuracy: 1e-9)
+        // A manual stop ends the recording: the countdown clears.
+        _ = session.padUp()
+        XCTAssertNil(session.recordingRemaining(now: 1.0))
+    }
+
     func testAnyPressDuringRecordingStopsItManually() {
         let session = RecordingSession()
         

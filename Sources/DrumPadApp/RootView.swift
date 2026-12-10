@@ -104,6 +104,21 @@ struct RootView: View {
                         // run 1…16 row-major, matching the hardware grid.
                         .overlay(Text("\(index + 1)")
                             .font(.headline))
+                        // Recording countdown: the seconds left before the
+                        // 8 s auto-cap, shown on the red pad while it records
+                        // ("8"…"1" as the recording ages). Pure read-out of
+                        // `recordingSecondsRemaining` with ceil — the view
+                        // adds no timing logic; nothing shows once the mirror
+                        // is nil (gesture not recording).
+                        .overlay {
+                            if appState.recordingPad == index,
+                               let remaining = appState.recordingSecondsRemaining {
+                                Text("\(Int(ceil(remaining)))")
+                                    .font(.headline)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.white)
+                            }
+                        }
                         // Press response: a flashing pad swells briefly
                         // (scale + brightness) so a strike reads as a hit;
                         // non-flashing pads stay static. Fill colors and the
