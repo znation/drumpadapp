@@ -590,12 +590,29 @@ commit when a merge changes a guarantee.
   The default backend is `SilentAudio`; `AudioPlayback` (AVAudioEngine, one
   preloaded player node per pad) is attached by `AppState.launch`, which
   degrades to silence when the engine cannot start. AVFoundation enters
-  `Sources` in exactly two files: `AudioPlayback.swift` (playback) and
-  `MicCapture.swift` (capture). Pinned by
+  `Sources` in exactly three files: `AudioPlayback.swift` (playback),
+  `MicCapture.swift` (capture), and `AudioSessionConfig.swift` (the
+  iOS-only session backend, guarded by `#if os(iOS)`). Pinned by
   `testMappedStrikePlaysPadAtVelocityMappedGain`,
   `testUnmappedNoteAndReleaseRecordNoPlayback`, and
   `testAudioPlaybackPreloadsAndPlaysWithoutHardware`
   (Tests/DrumPadAppTests/AppStateTests.swift).
+
+### Audio session seam (Sources/DrumPadApp/AudioSessionConfig.swift)
+
+- `AppState.launch` configures the audio session for play-and-record
+  (`AudioSessionConfiguring.configureForPlayRecord()`, default
+  `launchDefaultAudioSessionConfig()`) before starting the playback engine,
+  inside the same `do` block: a session failure degrades to the default
+  `SilentAudio` exactly like an engine failure. On iOS the backend sets
+  `.playAndRecord` + `.defaultToSpeaker` and activates the session; every
+  other host gets the `NoAudioSessionConfig` no-op. `AppState.init` never
+  touches the session (tests and previews stay silent). Manual iPad check:
+  with the hardware mute switch set, striking a pad still produces sound,
+  and a long-press recording plays back from its pad. Pinned by
+  `testLaunchConfiguresAudioSessionExactlyOnce` and
+  `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`
+  (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 
 ## MIDIPacketParser (pure byte-stream decoding)
 

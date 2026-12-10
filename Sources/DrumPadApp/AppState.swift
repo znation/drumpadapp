@@ -151,22 +151,29 @@ final class AppState: ObservableObject {
     /// Builds the launch-time `AppState` with real audio and a real mic: the
     /// pad voices are preloaded into a fresh `AudioPlayback` and started,
     /// `AVMicCapture` becomes the capture backend, and the system permission
-    /// provider gates the gesture. If the engine cannot start (no audio
-    /// hardware), the state keeps its default `SilentAudio` — the app stays
-    /// usable silently. The mic backend is attached regardless: capture needs
-    /// microphone access, not the audio engine.
+    /// provider gates the gesture. The audio session is configured for
+    /// play-and-record before the engine starts; if the session refuses or
+    /// the engine cannot start (no audio hardware), the state keeps its
+    /// default `SilentAudio` — the app stays usable silently. The mic backend
+    /// is attached regardless: capture needs microphone access, not the
+    /// audio engine.
     ///
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,
                        kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
                        kitName: String = KitAssignment.defaultKit.name,
-                       now: @escaping () -> Double = AppState.defaultClock) throws -> AppState {
+                       now: @escaping () -> Double = AppState.defaultClock,
+                       audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig()) throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, now: now,
                                  permission: SystemMicPermissionProvider(),
                                  remapStore: UserDefaultsRemapStore(),
                                  volumeStore: UserDefaultsVolumeStore(),
                                  haptics: launchDefaultHaptics())
         do {
+            // Before the engine starts: a play-and-record session must be
+            // live first, and a failure here degrades to silence through the
+            // same catch the engine failure uses.
+            try audioSession.configureForPlayRecord()
             var buffers = [Int: [Float]]()
             for pad in PadLayout.padRange {
                 if let buffer = state.session.voiceBuffer(forPad: pad) {

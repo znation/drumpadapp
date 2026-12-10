@@ -7,6 +7,19 @@ import XCTest
 @testable import DrumPadApp
 @testable import DrumPadCore
 
+/// Test fake: records that the audio session was configured, or throws on
+/// demand to prove launch degrades to silence.
+private final class FakeAudioSessionConfig: AudioSessionConfiguring {
+    private(set) var configureCalls = 0
+    var shouldThrow = false
+    struct FakeError: Error {}
+
+    func configureForPlayRecord() throws {
+        configureCalls += 1
+        if shouldThrow { throw FakeError() }
+    }
+}
+
 @MainActor
 final class AppStateLaunchTests: XCTestCase {
 
@@ -65,5 +78,32 @@ final class AppStateLaunchTests: XCTestCase {
         }
         XCTAssertTrue(state.flashingPads.isEmpty,
                       "struck pad stayed flashed: the app never drives flash expiry")
+    }
+
+    func testLaunchConfiguresAudioSessionExactlyOnce() throws {
+        // The session must be configured before the engine starts, exactly
+        // once per launch: the plan-and-record category cannot be re-set
+        // mid-flight, and a second configure would be redundant work.
+        let fake = FakeAudioSessionConfig()
+        let state = try AppState.launch(audioSession: fake)
+        XCTAssertEqual(fake.configureCalls, 1)
+        for note in 1...16 {
+            state.feed(note: note, velocity: 100) // discovery
+        }
+        XCTAssertNotNil(state.feed(note: 5, velocity: 100)) // mapped strike plays
+    }
+
+    func testLaunchWithFailingAudioSessionStillProducesUsableSilentState() throws {
+        // A session failure degrades to `SilentAudio` through the same catch
+        // the engine failure uses: no trap, the grid still renders state.
+        let fake = FakeAudioSessionConfig()
+        fake.shouldThrow = true
+        let state = try AppState.launch(audioSession: fake)
+        XCTAssertEqual(fake.configureCalls, 1)
+        for note in 1...16 {
+            state.feed(note: note, velocity: 100) // discovery
+        }
+        XCTAssertNotNil(state.feed(note: 5, velocity: 100))
+        XCTAssertTrue(state.flashingPads.contains(4))
     }
 }
