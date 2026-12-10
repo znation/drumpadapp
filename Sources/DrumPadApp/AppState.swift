@@ -19,8 +19,10 @@ final class AppState: ObservableObject {
     /// The launch-time default sample rate (Hz): 48 kHz, the rate the
     /// session's voices render at when no other rate is given. Single
     /// definition — `launch` and `AppStateLaunch`'s defaults reference it
-    /// instead of repeating the literal.
-    static let defaultSampleRate: Double = 48_000
+    /// instead of repeating the literal. `nonisolated`: default-argument
+    /// expressions evaluate in the caller's context, which is not the main
+    /// actor, so an actor-isolated static here is a Swift 6 concurrency error.
+    nonisolated static let defaultSampleRate: Double = 48_000
 
     /// The default clock: the monotonic system uptime, not the wall clock.
     /// Every consumer of `now` measures a duration — flash expiry
@@ -31,7 +33,10 @@ final class AppState: ObservableObject {
     /// on a big correction), and a forward step expires flashes instantly.
     /// Uptime never steps, so durations stay correct. Single definition —
     /// `init` and `launch` default to it instead of repeating a closure.
-    static let defaultClock: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    /// `nonisolated` + `@Sendable` (captures nothing): default-argument
+    /// expressions evaluate off the main actor, so the isolated form is a
+    /// Swift 6 concurrency error.
+    nonisolated static let defaultClock: @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     @Published private(set) var isMapped: Bool
     @Published private(set) var flashingPads: [Int]
