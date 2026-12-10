@@ -132,6 +132,7 @@ struct RootView: View {
                         .animation(.easeOut(duration: 0.12), value: appState.flashingPads)
                 }
             }
+            .aspectRatio(1, contentMode: .fit)
             .padding(.horizontal)
         }
         .padding()
