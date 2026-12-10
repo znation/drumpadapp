@@ -42,9 +42,8 @@ struct RootView: View {
                 Circle()
                     .fill(connectionDotColor)
                     .frame(width: 12, height: 12)
-                    .accessibilityLabel(appState.connectionStatus == .connected
-                        ? "Controller connected" : "Controller disconnected")
-                Text(statusText)
+                    .accessibilityLabel(Self.connectionDotLabel(connection: appState.connectionStatus))
+                Text(Self.statusText(connection: appState.connectionStatus, isMapped: appState.isMapped))
                     .font(.headline)
                 Text(appState.kitName)
                     .font(.subheadline)
@@ -197,15 +196,25 @@ struct RootView: View {
     }
 
     /// "Connected"/"Disconnected" from the connection status, and "Ready"
-    /// once mapped, "Listening for pads…" during discovery.
-    private var statusText: String {
-        let connection: String
-        switch appState.connectionStatus {
-        case .connected: connection = "Connected"
-        case .disconnected: connection = "Disconnected"
+    /// once mapped, "Listening for pads…" during discovery. Pure static
+    /// formatter so `RootViewStatusTests` can pin the exact wording.
+    static func statusText(connection: ConnectionStatus, isMapped: Bool) -> String {
+        let connectionWord: String
+        switch connection {
+        case .connected: connectionWord = "Connected"
+        case .disconnected: connectionWord = "Disconnected"
         }
-        let mapping = appState.isMapped ? "Ready" : "Listening for pads…"
-        return "\(connection) — \(mapping)"
+        let mapping = isMapped ? "Ready" : "Listening for pads…"
+        return "\(connectionWord) — \(mapping)"
+    }
+
+    /// VoiceOver announcement on the status dot — exhaustive switch, no
+    /// ternary; wording pinned by `RootViewStatusTests`.
+    static func connectionDotLabel(connection: ConnectionStatus) -> String {
+        switch connection {
+        case .connected: return "Controller connected"
+        case .disconnected: return "Controller disconnected"
+        }
     }
 }
 

@@ -1043,6 +1043,13 @@ commit when a merge changes a guarantee.
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —
   the gate itself is verified on a device.
+- The main screen's top-bar status read-out is pure static wording: the
+  combined status line comes from `RootView.statusText(connection:isMapped:)`
+  ("Connected"/"Disconnected" joined with " — " and "Ready"/
+  "Listening for pads…") and the status dot's accessibility label from
+  `RootView.connectionDotLabel(connection:)` ("Controller connected" /
+  "Controller disconnected"). Wording pinned across all combinations by
+  `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).
 - The Recordings section's read-only row (above "Restore pad sounds") lists the session's
   recorded pads via `GrownUpsSheet.recordedPadsRow(_:)`: 1-based numbers matching the grid's
   1…16 labels joined with ", " — "Recorded this session: 3, 7" for pads [2, 6] — or "No
