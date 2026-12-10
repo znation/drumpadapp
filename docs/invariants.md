@@ -232,7 +232,8 @@ commit when a merge changes a guarantee.
   `launch` uses the real store.
   Pinned by `testStoredVolumeRestoresAndScalesStrikeGain`, `testSetMasterVolumePersistsAndRelaunchRestores`,
   `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`, and
-  `testNoVolumeStorePersistsNothing` (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
+  `testNoVolumeStorePersistsNothing`, and
+  `testUserDefaultsBackendDistinguishesMissingFromZero` (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
 
 ## PadSession record integration
 

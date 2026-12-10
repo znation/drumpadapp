@@ -38,7 +38,13 @@ struct UserDefaultsVolumeStore: VolumeStore {
     }
 
     func load() -> Double? {
-        UserDefaults(suiteName: suite)?.double(forKey: key)
+        // `double(forKey:)` returns 0.0 for a missing key, which would read a
+        // never-set volume as a deliberate mute; `object(forKey:)` is nil
+        // until something was stored, preserving the protocol's nil contract.
+        guard let value = UserDefaults(suiteName: suite)?.object(forKey: key) else {
+            return nil
+        }
+        return value as? Double
     }
 
     func save(_ value: Double) {

@@ -120,7 +120,36 @@ final class AppStateVolumeTests: XCTestCase {
         XCTAssertEqual(outcome?.gain ?? 0, 0.0)
     }
 
-    // MARK: - Criterion 5: no store, no persistence
+    // MARK: - Criterion 5: the real UserDefaults backend honors the nil contract
+
+    /// The real backend must honor `VolumeStore`'s contract: `load()` returns
+    /// nil when the key was never stored (so a fresh launch comes up at the
+    /// 1.0 default, not a silent 0.0), and a stored 0.0 (deliberate mute)
+    /// loads as non-nil 0.0. `UserDefaults.double(forKey:)` returns 0.0 for
+    /// a missing key, so a backend built on it would mute every fresh launch.
+    func testUserDefaultsBackendDistinguishesMissingFromZero() throws {
+        let suite = "drumpadapp-volume-tests-\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsVolumeStore(suite: suite)
+        XCTAssertNil(store.load(), "a never-stored key must load as nil, not 0.0")
+
+        store.save(0.0)
+        XCTAssertEqual(store.load() ?? -1, 0.0, accuracy: 1e-9,
+                       "a stored 0.0 (deliberate mute) must load as 0.0")
+        store.save(0.7)
+        XCTAssertEqual(store.load() ?? -1, 0.7, accuracy: 1e-9,
+                       "a stored 0.7 must round trip without truncation")
+
+        // And AppState restores the 1.0 default with a fresh (never-saved)
+        // UserDefaults-backed store — the exact fresh-launch path.
+        let freshSuite = "drumpadapp-volume-tests-fresh-\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: freshSuite)?.removePersistentDomain(forName: freshSuite) }
+        let fresh = UserDefaultsVolumeStore(suite: freshSuite)
+        let state = try AppState(sampleRate: 48_000, volumeStore: fresh)
+        XCTAssertEqual(state.masterVolume, 1.0)
+    }
+
+    // MARK: - Criterion 6: no store, no persistence
 
     /// With `NoVolumeStore` (the default), setting the volume saves nothing
     /// and every launch starts at 1.0 — existing AppStateTests behavior.

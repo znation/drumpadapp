@@ -5,6 +5,22 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A fresh launch comes up muted: `UserDefaultsVolumeStore.load()` reads a never-stored key as 0.0, not nil (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
+
+  Symptom: on a first launch (or any relaunch before the grown-ups slider was ever moved),
+  the app restored master volume 0.0 — every pad silent — instead of the 1.0 default.
+  Cause: `UserDefaults.double(forKey:)` returns `0.0` for a missing key, so the real
+  `VolumeStore` backend violated its own protocol contract (`load()` returns nil only when
+  nothing was ever stored; a stored 0.0 is a deliberate mute). The `FakeVolumeStore` tests
+  honored the nil contract, so the suite never exercised the real backend's read path.
+  Fix: `load()` now reads via `object(forKey:)` and casts to `Double?` — nil until stored,
+  0.0 only when deliberately muted. Regression test
+  `testUserDefaultsBackendDistinguishesMissingFromZero` (unique per-test UserDefaults
+  suite): failed 2 asserts pre-fix (load returned 0.0; fresh AppState came up at 0.0),
+  green post-fix, including a 0.7 round trip against truncating conversions.
+
+  **Validation gap:** no-fake — the existing suite's fake store honored the nil contract, so confirming the bug needed a test against the real `UserDefaults` backend with an isolated suite, which did not exist.
+
 ### A late record commit ends a newer recording armed on another pad while the old mic finalization is awaited (found by the bugfix role 2026-12-09) — fixed 2026-12-09 by the bugfix role
 
   Symptom: record pad A, release it (its capture's finalization awaits up to 2 s), then
