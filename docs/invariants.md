@@ -622,7 +622,7 @@ commit when a merge changes a guarantee.
   `testSweepDeletesOrphanedCaptureFilesAndKeepsForeignFiles`,
   `testSweepToleratesMissingDirectory`
   (Tests/DrumPadAppTests/MicCaptureTests.swift).
-  Pinned by
+  Also pinned by
   `testDeniedPermissionBlocksRecordPressEntirely`,
   `testNotDeterminedPressStartsNothingUntilPrePromptGrant`,
   `testNotDeterminedWithDeniedRequestStaysBlocked`,
