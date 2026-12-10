@@ -11,30 +11,11 @@ import XCTest
 
 @MainActor
 final class AppStateTests: XCTestCase {
-    /// Controllable clock so flash expiry is deterministic.
-    private final class Clock {
-        var time: Double = 0
-    }
-
-    /// Records every `play(pad:gain:)` call so tests can pin the trigger path.
-    private final class RecordingAudio: PadAudio {
-        private(set) var calls: [(pad: Int, gain: Double)] = []
-        func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
-    }
-
     private func makeState(clock: Clock,
                            audio: PadAudio = SilentAudio(),
                            sampleRate: Double = 48_000,
                            haptics: PadHaptics = SilentHaptics()) throws -> AppState {
         try AppState(sampleRate: sampleRate, now: { clock.time }, audio: audio, haptics: haptics)
-    }
-
-    /// Feeds notes 1…16 (velocity 100) to complete discovery.
-    private func discover(with state: AppState) {
-        for note in 1...16 {
-            XCTAssertNil(state.feed(note: note, velocity: 100),
-                         "note \(note) is a discovery feed and must return nil")
-        }
     }
 
     /// The launch default sample rate is a single app-layer definition

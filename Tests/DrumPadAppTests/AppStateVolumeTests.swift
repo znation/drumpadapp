@@ -8,18 +8,6 @@ import XCTest
 
 @MainActor
 final class AppStateVolumeTests: XCTestCase {
-    /// Controllable clock so flash expiry is deterministic.
-    private final class Clock {
-        var time: Double = 0
-    }
-
-    /// Records every `play(pad:gain:)` call so tests can pin the gain a
-    /// routed strike actually plays at.
-    private final class RecordingAudio: PadAudio {
-        private(set) var calls: [(pad: Int, gain: Double)] = []
-        func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
-    }
-
     /// Fake `VolumeStore`: records saved values and serves a seeded `load()`.
     private final class FakeVolumeStore: VolumeStore {
         private(set) var saved: [Double] = []
@@ -41,14 +29,6 @@ final class AppStateVolumeTests: XCTestCase {
                            audio: PadAudio = SilentAudio(),
                            volumeStore: VolumeStore = NoVolumeStore()) throws -> AppState {
         try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, volumeStore: volumeStore)
-    }
-
-    /// Feeds notes 1…16 (velocity 100) to complete discovery.
-    private func discover(with state: AppState) {
-        for note in 1...16 {
-            XCTAssertNil(state.feed(note: note, velocity: 100),
-                         "note \(note) is a discovery feed and must return nil")
-        }
     }
 
     // MARK: - Criterion 1: stored volume restores and scales strikes

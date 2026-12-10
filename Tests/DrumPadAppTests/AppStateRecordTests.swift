@@ -13,12 +13,6 @@ import XCTest
 
 @MainActor
 final class AppStateRecordTests: XCTestCase {
-    /// Controllable clock so the gesture's arm threshold and auto-cap are
-    /// deterministic.
-    private final class Clock {
-        var time: Double = 0
-    }
-
     /// Fake mic: counts start/stop calls, can fail to start, and returns a
     /// canned buffer (or nil) from stop.
     private final class FakeMic: MicCapture {
@@ -33,15 +27,6 @@ final class AppStateRecordTests: XCTestCase {
         func stop() async throws -> [Float]? {
             stopCalls += 1
             return stopResult
-        }
-    }
-
-    /// Records `play` and `replace` calls so tests can pin both paths.
-    private final class RecordingAudio: PadAudio {
-        private(set) var replaceCalls: [(pad: Int, samples: [Float])] = []
-        func play(pad: Int, gain: Double) {}
-        func replace(pad: Int, samples: [Float]) {
-            replaceCalls.append((pad, samples))
         }
     }
 
@@ -65,14 +50,6 @@ final class AppStateRecordTests: XCTestCase {
                            permission: MicPermissionProvider = GrantedMicPermissionProvider()) throws -> AppState {
         try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
                      permission: permission)
-    }
-
-    /// Feeds notes 1…16 (velocity 100) to complete discovery: ascending note
-    /// order maps note N to pad N−1, so pad 3's mapped note is 4.
-    private func discover(with state: AppState) {
-        for note in 1...16 {
-            XCTAssertNil(state.feed(note: note, velocity: 100))
-        }
     }
 
     /// A standard record test's harness: the driven clock, the counting fake

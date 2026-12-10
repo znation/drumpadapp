@@ -8,18 +8,6 @@ import XCTest
 
 @MainActor
 final class AppStateRemapTests: XCTestCase {
-    /// Controllable clock so flash expiry is deterministic.
-    private final class Clock {
-        var time: Double = 0
-    }
-
-    /// Records every `play(pad:gain:)` call so tests can pin that an
-    /// intercepted strike plays nothing.
-    private final class RecordingAudio: PadAudio {
-        private(set) var calls: [(pad: Int, gain: Double)] = []
-        func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
-    }
-
     /// Fake `RemapStore`: records saved bytes and serves a seeded `load()`.
     private final class FakeRemapStore: RemapStore {
         private(set) var saved: [Data] = []
@@ -41,14 +29,6 @@ final class AppStateRemapTests: XCTestCase {
                            audio: PadAudio = SilentAudio(),
                            remapStore: RemapStore = NoRemapStore()) throws -> AppState {
         try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, remapStore: remapStore)
-    }
-
-    /// Feeds notes 1…16 (velocity 100) to complete discovery.
-    private func discover(with state: AppState) {
-        for note in 1...16 {
-            XCTAssertNil(state.feed(note: note, velocity: 100),
-                         "note \(note) is a discovery feed and must return nil")
-        }
     }
 
     // MARK: - Criterion 1: bind
