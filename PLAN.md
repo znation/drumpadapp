@@ -102,6 +102,7 @@ DrumPad/
     PadPressTracker.swift    — which pad owns the active record press
     RecordPromptGate.swift   — first-launch prompt's orphaned-press routing
     RootView.swift           — numbered grid, top bar with kit name and ⚙️ button
+    RootViewWording.swift    — the main screen's pure static wordings and formatters
     MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
     MIDIActivityLog.swift    — capped in-memory MIDI-event log (grown-ups monitor)
     MIDIDiagnostics.swift    — os_log mirror of every MIDI event + endpoint change (M0 diagnostics)

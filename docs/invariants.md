@@ -1574,7 +1574,7 @@ commit when a merge changes a guarantee.
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
-## RootView + GrownUpsSheet + DrumPadApp + AppStateLaunch (Sources/DrumPadApp/RootView.swift, GrownUpsSheet.swift, GrownUpsSheetWording.swift, DrumPadApp.swift, AppStateLaunch.swift)
+## RootView + GrownUpsSheet + DrumPadApp + AppStateLaunch (Sources/DrumPadApp/RootView.swift, RootViewWording.swift, GrownUpsSheet.swift, GrownUpsSheetWording.swift, DrumPadApp.swift, AppStateLaunch.swift)
 
 - The brief's child-safety contract — "a child mashing pads cannot break or
   permanently change anything" — is structural: all chrome (remap, master
