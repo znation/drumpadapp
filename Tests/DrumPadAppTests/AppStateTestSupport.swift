@@ -87,8 +87,18 @@ final class FakeRemapStore: RemapStore {
 /// `stopInFlight` lets the test observe the suspension window while the caller
 /// keeps running. MainActor-isolated so the gate is race-free between the
 /// release task and the test's poll.
+/// The gating seam shared by the gated fake mics: the FIRST `stop()`
+/// suspends on a gate the test opens with `openFirstStop()`, and
+/// `stopInFlight` lets the test observe the suspension window while the
+/// caller keeps running.
 @MainActor
-final class GatedFakeMic: MicCapture {
+protocol GatedMic: MicCapture {
+    var stopInFlight: Bool { get }
+    func openFirstStop()
+}
+
+@MainActor
+final class GatedFakeMic: MicCapture, GatedMic {
     private(set) var startCalls = 0
     private(set) var stopCalls = 0
     private(set) var stopInFlight = false

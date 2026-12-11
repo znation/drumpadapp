@@ -93,6 +93,33 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.recordRelease()
     }
 
+    /// Long-presses pad 3 (note 4) until the gesture arms, asserts the mirror
+    /// shows pad 3, then advances the clock past the minimum-duration floor —
+    /// WITHOUT releasing. The gated-mic tests need the release to suspend
+    /// inside the mic's first `stop()`, so the caller controls when the
+    /// release runs.
+    private func armPad3PastFloor(_ state: AppState, _ clock: Clock) async {
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+        clock.time = 1.2  // release clock past the minimum-duration floor
+    }
+
+    /// Runs `recordRelease()` in its own task and spins until the gated mic's
+    /// first stop suspends on its gate, then returns the release task so the
+    /// caller can observe the stall window while the test's actor keeps
+    /// running and decide when to open the gate.
+    private func suspendGatedRelease(_ state: AppState,
+                                     mic: some GatedMic) async -> Task<Void, Never> {
+        let release = Task { @MainActor in await state.recordRelease() }
+        while !mic.stopInFlight {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return release
+    }
+
     // MARK: - Arm + manual stop with commit
 
     func testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio() async throws {
@@ -600,7 +627,7 @@ final class AppStateRecordTests: XCTestCase {
     /// outlives the release call (the user arms a newer gesture during the
     /// stall) and still fails. Later stops return immediately.
     @MainActor
-    private final class GatedThrowingFakeMic: MicCapture {
+    private final class GatedThrowingFakeMic: MicCapture, GatedMic {
         private var suspendFirstStop = true
         private var gate: CheckedContinuation<Void, Never>?
         private(set) var stopInFlight = false
@@ -639,17 +666,8 @@ final class AppStateRecordTests: XCTestCase {
         discover(with: state)
 
         // Record pad 3 (note 4); the release suspends inside the gated stop.
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = 0.6
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 3)
-        clock.time = 1.2  // release clock past the minimum-duration floor
-
-        let release = Task { @MainActor in await state.recordRelease() }
-        while !mic.stopInFlight {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await armPad3PastFloor(state, clock)
+        let release = await suspendGatedRelease(state, mic: mic)
 
         // While the failed finalization is suspended, the user arms a new
         // recording on pad 5 (note 6). The arm clears nothing yet: the flag
@@ -715,12 +733,7 @@ final class AppStateRecordTests: XCTestCase {
         let state = try makeState(clock: clock, audio: audio, mic: mic)
         discover(with: state)
 
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = 0.6
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 3)
-        clock.time = 1.2  // release clock past the minimum-duration floor
+        await armPad3PastFloor(state, clock)
 
         // The release runs in its own task; while the fake's finalization is
         // suspended on the gate, this task keeps running on the actor. A
@@ -761,17 +774,8 @@ final class AppStateRecordTests: XCTestCase {
 
         // Record pad 3 (note 4), then release: the release suspends inside
         // the mic's gated finalization.
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = 0.6
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 3)
-        clock.time = 1.2  // release clock past the minimum-duration floor
-
-        let release = Task { @MainActor in await state.recordRelease() }
-        while !mic.stopInFlight {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await armPad3PastFloor(state, clock)
+        let release = await suspendGatedRelease(state, mic: mic)
 
         // While the first capture settles, the user arms a new recording on
         // pad 5 (note 6).
@@ -1058,17 +1062,8 @@ final class AppStateRecordTests: XCTestCase {
         mic.stopResult = [Float](repeating: 0.5, count: 384_001)
 
         // Record pad 3 (note 4); the release suspends inside the gated stop.
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = 0.6
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 3)
-        clock.time = 1.2  // release clock past the minimum-duration floor
-
-        let release = Task { @MainActor in await state.recordRelease() }
-        while !mic.stopInFlight {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await armPad3PastFloor(state, clock)
+        let release = await suspendGatedRelease(state, mic: mic)
 
         // While the finalization stalls, the user arms a new recording on
         // pad 5 (note 6).
