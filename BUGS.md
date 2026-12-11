@@ -67,6 +67,24 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   whitelist the sanctioned backlog-settlement pattern (Open→Fixed move, BUGS-FIXED.md archive), and the
   tip-failure verdict re-fires on every check until the tip changes.
 
+### AVMicCapture.samples(from:) silently loses the capture's trailing frames: AVAudioFile.read(into:) short-reads the final partial packet (found by the feature role 2026-12-11)
+
+`AVMicCapture.samples(from:)` (Sources/DrumPadApp/MicCapture.swift) reads a
+recorded file with one `read(into:)` into a buffer sized to `file.length`.
+Measured on this host: that call can return fewer frames than the file holds —
+a 16,000-frame 16 kHz CAF reads back 15,360 frames (640 lost), a 400,000-frame
+44.1 kHz CAF reads back 399,360 (640 lost), a 15,359-frame file reads back
+14,336 (1,023 lost) — while a file whose frame count is a multiple of 512
+(16 kHz × 384,000 frames) reads back complete. A second `read(into:)` after
+the short read throws eofErr, so the tail is unreachable through that API on
+the same instance. Every committed recording therefore loses up to ~1k
+trailing samples (≈21 ms at 48 kHz); the existing round-trip test uses 7
+frames and never hits it. Reproduce with a standalone script: write N frames
+(float32 mono CAF, `AVSampleRateKey` set), reopen with `AVAudioFile(forReading:)`,
+one `read(into:)` into a `file.length`-capacity buffer, compare `frameLength`
+against `file.length`. Fix shape verified: read in a loop of ≤4096-frame
+chunk buffers until eofErr; that loop returned all 16,000 frames in the probe.
+
 ## Verified
 
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
