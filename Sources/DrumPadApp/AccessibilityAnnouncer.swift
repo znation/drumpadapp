@@ -3,8 +3,8 @@
 // `PadHaptics.swift`/`ScreenAwake.swift` sole-import pattern). Grown-up state
 // transitions (remap learn, record gestures, remap reset, the auto-map
 // completion, the "Test all pads" sweep, the restore-pad-sounds reset, and
-// the MIDI connection flip) are visual-only on screen; this seam announces them so a VoiceOver user knows
-// the gated action took effect.
+// the MIDI connection flip) are visual-only on screen; this seam announces
+// them so a VoiceOver user knows the gated action took effect.
 
 import Foundation
 
