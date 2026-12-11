@@ -564,8 +564,8 @@ final class AppState: ObservableObject {
     // MARK: - Test sweep
 
     /// Plays every pad once, in reading order, at the session master volume
-    /// — the grown-ups "Test all pads" sweep: sound only, no flash, no
-    /// haptics, so a grown-up hears the whole kit (or this session's
+    /// — the grown-ups "Test all pads" sweep: each pad flashes as its
+    /// sound plays, so a grown-up hears the whole kit (or this session's
     /// recorded overrides, which ride the same loaded buffers) in one
     /// gesture. `masterVolume` is the strike-equivalent gain: a strike at
     /// velocity 127 goes through `PadMapper.gain`, which is 1.0, so the
@@ -585,6 +585,7 @@ final class AppState: ObservableObject {
         }
         for pad in PadLayout.padRange {
             audio.play(pad: pad, gain: masterVolume)
+            session.flash(pad: pad)
             try? await Task.sleep(nanoseconds: UInt64(testSweepInterval * 1_000_000_000))
             if Task.isCancelled { break }
         }

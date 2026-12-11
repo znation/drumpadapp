@@ -139,6 +139,37 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(session.isFlashing(pad: 4)) // still flashing
     }
 
+    // MARK: - The soundless flash seam (used by the test sweep)
+
+    /// `flash(pad:)` marks the pad flashing at the session's current time,
+    /// and the flash expires `defaultFlashDurationSeconds` later — the seam
+    /// the "Test all pads" sweep uses to give each pad visual feedback
+    /// without striking it. A flash that never started, or one that skipped
+    /// the duration (never expiring), fails here.
+    func testFlashMarksPadFlashingUntilDurationExpires() throws {
+        let (session, clock) = try makeMappedSession()
+        clock.time = 1.0
+        session.flash(pad: 4)
+        XCTAssertTrue(session.isFlashing(pad: 4), "flash marks the pad immediately")
+        session.advance(now: 1.0 + GridSessionState.defaultFlashDurationSeconds - 0.001)
+        XCTAssertTrue(session.isFlashing(pad: 4), "just under the duration, still flashing")
+        session.advance(now: 1.0 + GridSessionState.defaultFlashDurationSeconds)
+        XCTAssertFalse(session.isFlashing(pad: 4), "the flash expires at the duration")
+    }
+
+    /// `flash(pad:)` silently ignores invalid indices — no crash, no throw:
+    /// `GridSessionState.flash` traps on out-of-range indices, so the
+    /// validation guard is the only thing keeping a bad sweep pad index
+    /// from crashing the app.
+    func testFlashSilentlyIgnoresInvalidPadIndices() throws {
+        let (session, clock) = try makeSession()
+        clock.time = 1.0
+        session.flash(pad: -1)
+        session.flash(pad: PadLayout.padRange.upperBound)
+        session.flash(pad: Int.min)
+        XCTAssertTrue(session.flashingPads.isEmpty, "no invalid index flashes anything")
+    }
+
     func testUnmappedNoteReturnsNil() throws {
         let (session, _) = try makeMappedSession()
 

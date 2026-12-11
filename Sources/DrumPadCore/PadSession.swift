@@ -306,6 +306,14 @@ public final class PadSession {
     /// Whether the given pad is currently flashing. Exposed for testing.
     public func isFlashing(pad index: Int) -> Bool { grid.isFlashing(pad: index) }
 
+    /// Flashes the given pad at the current time without striking it: no
+    /// sound, no recording side effects. Invalid indices are silently
+    /// ignored (no crash, no throw).
+    public func flash(pad: Int) {
+        guard PadLayout.isValid(pad) else { return }
+        grid.flash(pad: pad, at: now())
+    }
+
     /// Returns the pad's current voice buffer (session override if set, else
     /// the kit default), or nil for an index outside 0–15 or a pad with no
     /// sound.

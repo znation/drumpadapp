@@ -1,6 +1,6 @@
 // AppStateTestSweepTests.swift — Pins the grown-ups "Test all pads" sweep:
 // the kit plays back once, in reading order, at the master volume (sound
-// only); the sweep is ignored while a record gesture is armed or pending,
+// plus a pad flash); the sweep is ignored while a record gesture is armed or pending,
 // ends
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
@@ -46,6 +46,14 @@ final class AppStateTestSweepTests: XCTestCase {
                            "every pad plays at the master volume a strike would use")
         }
         XCTAssertFalse(state.isTestSweeping, "a completed sweep clears the flag")
+
+        // Visual feedback: each pad flashed as it played. The injected clock
+        // never advanced during the sweep, so no flash expired and every pad
+        // is still flashing; a sweep that skipped the flash call would leave
+        // this empty.
+        state.tickFlashExpiry()
+        XCTAssertEqual(state.flashingPads, Array(PadLayout.padRange),
+                       "every pad flashed as the sweep played it")
     }
 
     /// While a recording gesture is armed, the toggle is ignored: no audio

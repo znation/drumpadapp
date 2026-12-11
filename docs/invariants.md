@@ -1621,7 +1621,10 @@ commit when a merge changes a guarantee.
   button calls `AppState.toggleTestSweep()`, which starts
   `AppState.runTestSweep()` — pads `PadLayout.padRange` (0–15) once each, in
   reading order, at `masterVolume` (the strike-equivalent gain: velocity 127
-  → `PadMapper.gain` is 1.0) — sound only, no flash, no haptics — at
+  → `PadMapper.gain` is 1.0) — each pad flashes as its sound plays, via
+  `PadSession.flash(pad:)` (the soundless flash seam: no strike, so no
+  recording suppression or trigger path), for visual feedback alongside
+  the audio — no haptics — at
   `AppState.defaultTestSweepInterval` (0.3 s; tests inject a shorter
   interval through the `testSweepInterval` init parameter). A second
   `toggleTestSweep()` tap (the "Stop test" title) cancels the in-flight
@@ -1645,7 +1648,7 @@ commit when a merge changes a guarantee.
   path (read-verified, matching `RecordAbort`), and the handler's call is
   pinned by `testStopTestSweepEndsAnInFlightSweep`
   (Tests/DrumPadAppTests/AppStateTestSweepTests.swift). Pinned by
-  `AppStateTestSweepTests.swift` (order/gain/arm-guard/
+  `AppStateTestSweepTests.swift` (order/gain/flash/arm-guard/
   record-press-stop/cancellation/idle-stop/in-flight-stop) and `GrownUpsSheetWordingTests.swift`
   (Tests/DrumPadAppTests/).
 - The main screen's top-bar status read-out is pure static wording: the
