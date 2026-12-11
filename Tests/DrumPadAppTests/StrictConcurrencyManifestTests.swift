@@ -13,8 +13,7 @@ import XCTest
 /// declaration loses the flag fails here with its declaration quoted.
 final class StrictConcurrencyManifestTests: XCTestCase {
     private func packageSource() throws -> String {
-        let url = repoRoot.appendingPathComponent("Package.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+        try readRepoText("Package.swift")
     }
 
     /// The text of a `.testTarget(name: "<name>"` declaration, from its

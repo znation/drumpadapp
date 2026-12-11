@@ -14,3 +14,14 @@ let repoRoot: URL = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent() // Tests/DrumPadAppTests
     .deletingLastPathComponent() // Tests
     .deletingLastPathComponent() // repo root
+
+/// Reads a checked-in text file at `relativePath` (repo-root-relative) as
+/// UTF-8. A missing or unreadable file throws, so each consumer's `try`
+/// surfaces the failure naming the file. The manifest/script/workflow
+/// text-pin loaders each used to anchor `repoRoot` and spell the UTF-8
+/// encoding themselves; the read lives here once, so root-anchoring and
+/// encoding cannot drift apart between files.
+func readRepoText(_ relativePath: String) throws -> String {
+    try String(contentsOf: repoRoot.appendingPathComponent(relativePath),
+               encoding: .utf8)
+}

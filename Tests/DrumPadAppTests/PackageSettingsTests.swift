@@ -17,8 +17,7 @@ final class PackageSettingsTests: XCTestCase {
     /// Reads `Package.swift`; an unreadable manifest is drift too, and the
     /// thrown error from `try` names the file.
     private func loadManifest() throws -> String {
-        let url = repoRoot.appendingPathComponent("Package.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+        try readRepoText("Package.swift")
     }
 
     /// The manifest's target-declaration lines, trimmed of indentation.

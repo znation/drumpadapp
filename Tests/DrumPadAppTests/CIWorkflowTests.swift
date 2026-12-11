@@ -20,10 +20,9 @@ final class CIWorkflowTests: XCTestCase {
     /// so each test fails with a message naming the path rather than
     /// surfacing a raw read error.
     private func loadWorkflowText() throws -> String {
-        let url = repoRoot.appendingPathComponent(".github/workflows/ci.yml")
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard let text = try? readRepoText(".github/workflows/ci.yml") else {
             XCTFail("CI: .github/workflows/ci.yml must exist and be readable "
-                + "UTF-8 text; it is missing or unreadable at \(url.path)")
+                + "UTF-8 text; it is missing or unreadable under the repo root")
             return ""
         }
         return text

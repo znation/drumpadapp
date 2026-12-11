@@ -14,8 +14,7 @@ import XCTest
 /// screen colors. See docs/invariants.md, KitAssignment + KitPalette section.
 final class AssetGeneratorMirrorTests: XCTestCase {
     private func readScript(_ name: String) throws -> String {
-        let url = repoRoot.appendingPathComponent("Tools/" + name)
-        return try String(contentsOf: url, encoding: .utf8)
+        try readRepoText("Tools/" + name)
     }
 
     /// Value of a top-level `let <name> = <value>` declaration, comment
