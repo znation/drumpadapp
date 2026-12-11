@@ -12,17 +12,6 @@ import XCTest
 
 @MainActor
 final class AppStateStrikeTests: XCTestCase {
-    private func makeState(clock: Clock,
-                           audio: PadAudio = SilentAudio(),
-                           sampleRate: Double = 48_000,
-                           haptics: PadHaptics = SilentHaptics()) throws -> AppState {
-        try AppState(sampleRate: sampleRate, now: { clock.time }, audio: audio, haptics: haptics)
-    }
-
-    private final class HapticsSpy: PadHaptics {
-        private(set) var triggerCount = 0
-        func trigger() { triggerCount += 1 }
-    }
 
     /// A tap on a fresh state — no controller, no discovery — sounds, flashes,
     /// and fires haptics. This is the feature's whole point: the GUI makes

@@ -25,12 +25,6 @@ final class AppStateRemapTests: XCTestCase {
         }
     }
 
-    private func makeState(clock: Clock,
-                           audio: PadAudio = SilentAudio(),
-                           remapStore: RemapStore = NoRemapStore()) throws -> AppState {
-        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, remapStore: remapStore)
-    }
-
     // MARK: - Criterion 1: bind
 
     /// A learn-mode strike binds the note to the pad, persists the session's

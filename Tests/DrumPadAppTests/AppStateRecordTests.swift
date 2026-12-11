@@ -53,15 +53,6 @@ final class AppStateRecordTests: XCTestCase {
         func save(_ data: Data) { saved.append(data) }
     }
 
-    private func makeState(clock: Clock,
-                           audio: PadAudio = SilentAudio(),
-                           mic: MicCapture = UnavailableMicCapture(),
-                           permission: MicPermissionProvider = GrantedMicPermissionProvider(),
-                           remapStore: RemapStore = NoRemapStore()) throws -> AppState {
-        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
-                     permission: permission, remapStore: remapStore)
-    }
-
     /// A standard record test's harness: the driven clock, the counting fake
     /// mic, the recording audio seam, and a discovered `AppState` wired to
     /// all three. Tests needing a different mic backend (e.g. `SlowFakeMic`)

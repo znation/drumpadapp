@@ -1,7 +1,8 @@
 // AppStateTestSupport.swift — Fixtures shared by the AppState test files
-// (AppStateTests, AppStateRecordTests, AppStateRemapTests,
-// AppStateVolumeTests): the controllable clock, the call-recording audio
-// seam, and the discovery feed helper. Each was a private copy inside every
+// (AppStateTests, AppStateStrikeTests, AppStateRecordTests,
+// AppStateRemapTests, AppStateVolumeTests): the controllable clock, the
+// call-recording audio seam, the haptics spy, the discovery feed helper, and
+// the makeState initializer wrapper. Each was a private copy inside every
 // test class; they live here once so the fixtures cannot drift apart.
 
 import XCTest
@@ -23,6 +24,32 @@ final class RecordingAudio: PadAudio {
 
     func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
     func replace(pad: Int, samples: [Float]) { replaceCalls.append((pad, samples)) }
+}
+
+/// Counts every `trigger()` call so tests can pin the haptic path
+/// (fires-on-strike, silent-on-discovery). Each test class was a private
+/// copy of this spy; it lives here once.
+final class HapticsSpy: PadHaptics {
+    private(set) var triggerCount = 0
+    func trigger() { triggerCount += 1 }
+}
+
+/// Builds an `AppState` over the controllable clock, the launch's 48 kHz
+/// sample-rate contract, and the silent default backends. Call sites pass
+/// only the seams they vary (haptics for the strike tests, mic/permission/
+/// remapStore for the record tests, volumeStore for the volume tests);
+/// every other parameter falls back to the initializer's own default.
+@MainActor
+func makeState(clock: Clock,
+               audio: PadAudio = SilentAudio(),
+               mic: MicCapture = UnavailableMicCapture(),
+               permission: MicPermissionProvider = GrantedMicPermissionProvider(),
+               remapStore: RemapStore = NoRemapStore(),
+               volumeStore: VolumeStore = NoVolumeStore(),
+               haptics: PadHaptics = SilentHaptics()) throws -> AppState {
+    try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
+                 permission: permission, remapStore: remapStore, volumeStore: volumeStore,
+                 haptics: haptics)
 }
 
 /// Feeds notes 1…16 (velocity 100) to complete discovery. Every feed must

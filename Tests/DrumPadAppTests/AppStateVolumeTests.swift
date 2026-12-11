@@ -25,12 +25,6 @@ final class AppStateVolumeTests: XCTestCase {
         }
     }
 
-    private func makeState(clock: Clock,
-                           audio: PadAudio = SilentAudio(),
-                           volumeStore: VolumeStore = NoVolumeStore()) throws -> AppState {
-        try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, volumeStore: volumeStore)
-    }
-
     // MARK: - Criterion 1: stored volume restores and scales strikes
 
     /// A store holding 0.25 restores the mirror at 0.25, and a routed

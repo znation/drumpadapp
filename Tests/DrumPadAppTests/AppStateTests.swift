@@ -11,13 +11,6 @@ import XCTest
 
 @MainActor
 final class AppStateTests: XCTestCase {
-    private func makeState(clock: Clock,
-                           audio: PadAudio = SilentAudio(),
-                           sampleRate: Double = 48_000,
-                           haptics: PadHaptics = SilentHaptics()) throws -> AppState {
-        try AppState(sampleRate: sampleRate, now: { clock.time }, audio: audio, haptics: haptics)
-    }
-
     /// The launch default sample rate is a single app-layer definition
     /// (`AppState.defaultSampleRate`, referenced by `launch` and
     /// `AppStateLaunch`'s default arguments) holding the documented 48 kHz
@@ -210,13 +203,7 @@ final class AppStateTests: XCTestCase {
         playback.play(pad: 7, gain: 1.0)
     }
 
-    // MARK: - Haptics seam
-
-    /// Counts every `trigger()` call so tests can pin the haptic path.
-    private final class HapticsSpy: PadHaptics {
-        private(set) var triggerCount = 0
-        func trigger() { triggerCount += 1 }
-    }
+    // MARK: - Haptics seam (spy lives in AppStateTestSupport)
 
     func testMappedStrikeThroughFeedFiresHapticsOnce() throws {
         let haptics = HapticsSpy()
