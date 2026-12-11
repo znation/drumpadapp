@@ -15,12 +15,6 @@ import XCTest
 @MainActor
 final class AppStateEchoGuardTests: XCTestCase {
 
-    /// Builds one note-on message per note (channel 0, velocity 100),
-    /// matching the `noteOnBytes` pattern in AppStateTests.swift.
-    private func noteOnBytes(_ notes: [Int], velocity: Int = 100) -> [UInt8] {
-        notes.flatMap { [0x90, UInt8($0), UInt8(velocity)] }
-    }
-
     /// Completes discovery over one endpoint ("usb"), then asserts the
     /// session is mapped. Note k → pad k-1 (ascending order).
     private func discoverOverUSB(_ state: AppState) {

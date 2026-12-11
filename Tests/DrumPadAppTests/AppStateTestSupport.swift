@@ -161,3 +161,11 @@ func discover(with state: AppState) {
                      "note \(note) is a discovery feed and must return nil")
     }
 }
+
+/// Builds one note-on message per note: channel 0, given velocity
+/// (100 by default). Shared by every test file that feeds raw MIDI bytes
+/// into a session; keep call sites on this helper instead of re-declaring
+/// a local `flatMap { [0x90, …] }` copy.
+func noteOnBytes(_ notes: [Int], velocity: Int = 100) -> [UInt8] {
+    notes.flatMap { [0x90, UInt8($0), UInt8(velocity)] }
+}

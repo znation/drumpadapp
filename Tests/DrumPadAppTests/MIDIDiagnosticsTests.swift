@@ -29,11 +29,6 @@ final class RecordingMIDIDiagnostics: MIDIDiagnostics {
 
 @MainActor
 final class MIDIDiagnosticsTests: XCTestCase {
-    /// Builds one note-on message per note (channel 0, velocity 100).
-    private func noteOnBytes(_ notes: [Int]) -> [UInt8] {
-        notes.flatMap { [0x90, UInt8($0), 100] }
-    }
-
     /// Acceptance 1: after discovery, a mapped strike fed through `midiData`
     /// with endpoint name "SMC-PAD" records one event whose endpointName,
     /// note, velocity, and pad equal what the activity monitor holds — the

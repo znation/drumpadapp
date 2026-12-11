@@ -39,11 +39,6 @@ final class MIDILinkTests: XCTestCase {
         return buffer
     }
 
-    /// Builds one note-on message per note (channel 0, velocity 100).
-    private func noteOnBytes(_ notes: [Int]) -> [UInt8] {
-        notes.flatMap { [0x90, UInt8($0), 100] }
-    }
-
     /// Awaits the first value from `publisher` that satisfies `matches`,
     /// then cancels the subscription. Both await helpers below share this
     /// continuation-and-cancel scaffolding.

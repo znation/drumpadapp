@@ -279,11 +279,6 @@ final class AppStateTests: XCTestCase {
 
     // MARK: - Live MIDI input seams (plan part 2/5)
 
-    /// Builds one note-on message per note (channel 0, velocity 100).
-    private func noteOnBytes(_ notes: [Int]) -> [UInt8] {
-        notes.flatMap { [0x90, UInt8($0), 100] }
-    }
-
     func testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike() throws {
         let state = try makeState(clock: Clock())
         // 16 distinct note-ons complete discovery and auto-map; the notes
