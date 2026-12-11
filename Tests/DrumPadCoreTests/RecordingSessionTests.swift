@@ -38,6 +38,10 @@ final class RecordingSessionTests: XCTestCase {
         let session = RecordingSession()
         let pool = try makePool()
         armRecordingOnPad3(session)
+        // Arming must actually take: commit ends the recording regardless of
+        // its outcome, so without this check a silently-failed arm would let
+        // every call site pass.
+        XCTAssertEqual(session.state, .recording(pad: 3), file: file, line: line)
         do {
             try session.commit(buffer, forPad: pad, to: pool)
             XCTFail("Expected an error to be thrown", file: file, line: line)
