@@ -829,14 +829,17 @@ commit when a merge changes a guarantee.
   `AVAudioEngineConfigurationChangeNotification`; its parsing handlers are
   platform-free so any host pins them. A BEGAN interruption additionally
   invokes the injectable `onInterruptionBegan` handler — set by
-  `AppState.startEngine` (shared by `launch` and the degraded retry) on the
+  `AudioBringUp.startEngine` (reached through `AppState.startEngine`'s
+  forwarder; shared by `launch` and the degraded retry) on the
   system instance (a downcast, so the protocol
   stays unchanged), with the state captured weakly to avoid a
   state↔recovery retain cycle — so an in-flight record gesture ends through
   `abortRecordGesture()` instead of committing the truncated capture; a BEGAN
   payload never restarts playback. A restart that FAILS on either notification
   path (ended interruption with `.shouldResume`, route change) reports through
-  the injectable `onRestartFailure` handler — set by `AppState.startEngine` on
+  the injectable `onRestartFailure` handler — set by
+  `AudioBringUp.startEngine` (reached through `AppState.startEngine`'s
+  forwarder) on
   the system instance like `onInterruptionBegan` — which logs the failure and
   flips `audioDegraded` instead of letting the pads go silent with no signal.
   The counterpart `onRestartSuccess` hook (wired in the same place) clears
@@ -904,7 +907,12 @@ commit when a merge changes a guarantee.
   `testTimeoutErrorDescriptionNamesTheBound` (Tests/DrumPadAppTests/AudioSessionConfigTests.swift)
   and `testLaunchBoundsAHangingSessionConfiguration`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
-- A degraded launch is never silent: `startEngine` logs one line naming the failing stage (session
+- A degraded launch is never silent: the audio bring-up cluster
+  (`startEngine`, `holdAudioRetry`, `retryAudio()`,
+  `restartAudioIfStopped()`, and the private failure reporters) lives in
+  `AudioBringUp` (Sources/DrumPadApp/AudioBringUp.swift), reached through
+  AppState's one-line forwarding methods; the `audioDegraded` mirror stays on
+  AppState. `startEngine` logs one line naming the failing stage (session
   configuration or engine start) and its error, `launch`'s catch flips
   `audioDegraded` and holds a retry closure, `retryAudio()` re-runs the
   bring-up and clears the flag only on success (a failed retry stays
@@ -1535,7 +1543,8 @@ somewhere above: Error descriptions (PadErrors.swift), RecordingSession
 (RecordingSession.swift), VoicePool (VoicePool.swift), GridSessionState
 (GridSessionState.swift), PadSession (PadSession.swift), PadMapper
 (PadMapper.swift), AppState (AppState.swift — including the AudioPlayback.swift
-audio seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
+audio seam, the AudioBringUp.swift
+bring-up seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
 the AudioSessionConfig.swift session seam, the MicCapture.swift
 capture seam, the MicPermission.swift permission seam, the BluetoothStatus.swift Bluetooth
 seam, the PadHaptics.swift haptics seam, the

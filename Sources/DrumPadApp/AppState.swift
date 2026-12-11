@@ -90,13 +90,12 @@ final class AppState: ObservableObject {
     /// → `restartAudioIfStopped()` / `retryAudio()`). Cleared when audio is
     /// live again — a successful retry or a successful restart.
     @Published private(set) var audioDegraded: Bool = false
-    /// Retry closure re-running the session configuration and engine start:
-    /// held from the first successful `startEngine` (and by `launch`'s audio
-    /// catch when bring-up fails), so even a restart failure deep in a
-    /// session has the full bring-up available as its recovery. `retryAudio()`
-    /// guards on `audioDegraded`; `startEngine` refreshes the closure on
-    /// every success.
-    private var audioRetry: (() async throws -> Void)?
+    /// The audio bring-up / degraded-recovery seam
+    /// (Sources/DrumPadApp/AudioBringUp.swift): owns the bring-up path,
+    /// the held retry closure, and the "never silent" failure contract;
+    /// reports through the callback properties `init` wires at the end.
+    /// Reached through the four forwarding methods below.
+    private let bringUp: AudioBringUp
     /// Seconds left before the 8 s recording auto-cap (nil when no recording
     /// is running), the pad's countdown read-out. Refreshed by
     /// `refreshCountdownMirror()` from the session's recording clock, assigned
@@ -243,6 +242,7 @@ final class AppState: ObservableObject {
         self.volumeStore = volumeStore
         self.haptics = haptics
         self.midiDiagnostics = midiDiagnostics
+        self.bringUp = AudioBringUp()
         self.testSweepInterval = testSweepInterval
         self.kitName = kitName
         self.appVersion = appVersion
@@ -295,6 +295,36 @@ final class AppState: ObservableObject {
             // "Recorded this session" row must not stay stale until the
             // next strike.
             self?.sync()
+        }
+        // Wire the audio bring-up seam last: the coordinator is only fully
+        // initialized here, so these closures can capture it weakly (the
+        // coordinator retains the seam — a strong capture would be a cycle).
+        bringUp.onDegradedChanged = { [weak self] degraded in
+            self?.audioDegraded = degraded
+        }
+        bringUp.isDegraded = { [weak self] in
+            self?.audioDegraded ?? false
+        }
+        bringUp.onEngineStarted = { [weak self] playback in
+            self?.audio = playback
+        }
+        bringUp.onRecordGestureAbort = { [weak self] in
+            await self?.abortRecordGesture()
+        }
+        bringUp.onRecoveryRetained = { [weak self] recovery in
+            self?.audioInterruptionRecovery = recovery
+        }
+        bringUp.currentEngine = { [weak self] in
+            self?.audio ?? SilentAudio()
+        }
+        bringUp.voiceBuffers = { [session] in
+            var buffers = [Int: [Float]]()
+            for pad in PadLayout.padRange {
+                if let buffer = session.voiceBuffer(forPad: pad) {
+                    buffers[pad] = buffer
+                }
+            }
+            return buffers
         }
     }
 
@@ -358,173 +388,41 @@ final class AppState: ObservableObject {
         return state
     }
 
-    /// The audio bring-up path shared by `launch` and the degraded-state
-    /// retry (`retryAudio()`): configure the play-and-record session first,
-    /// then start the engine and wire interruption recovery. Each stage logs
-    /// one line naming itself when it throws, so a degraded launch leaves a
-    /// diagnosable trace instead of a silent catch-all.
+    /// Forwards to `AudioBringUp.startEngine` (the seam owns the body): the
+    /// audio bring-up path shared by `launch` and the degraded-state retry
+    /// (`retryAudio()`).
     func startEngine(audioSession: AudioSessionConfiguring,
                      sampleRate: Double,
                      sessionConfigTimeout: TimeInterval = AppState.defaultSessionConfigTimeout,
                      interruptionRecovery: AudioInterruptionRecovering) async throws {
-        do {
-            // Bounded: the system's activation completion may never fire, and
-            // an unbounded await would hang launch forever. A timeout throws
-            // into this same catch — the stage is logged like any other
-            // session failure, and launch's degrade contract takes over.
-            try await audioSession.configureForPlayRecord(boundedBy: sessionConfigTimeout)
-        } catch {
-            logAudioFailure(stage: "session configuration", error: error)
-            throw error
-        }
-        var buffers = [Int: [Float]]()
-        for pad in PadLayout.padRange {
-            if let buffer = session.voiceBuffer(forPad: pad) {
-                buffers[pad] = buffer
-            }
-        }
-        let playback = AudioPlayback(sampleRate: sampleRate, buffers: buffers)
-        do {
-            try playback.start()
-        } catch {
-            logAudioFailure(stage: "engine start", error: error)
-            throw error
-        }
-        audio = playback
-        // Wire interruption/route-change recovery to the started engine:
-        // after an iOS interruption the pads would otherwise stay silent
-        // for the rest of the session. The no-op default keeps tests and
-        // non-iOS hosts unchanged.
-        interruptionRecovery.startObserving(on: playback)
-        // A BEGAN interruption (Siri, a call, an alarm) takes the mic and
-        // stops the recorder: end any in-flight record gesture through the
-        // pinned abort path so the truncated capture is discarded, never
-        // committed. The state is captured weakly — the state retains the
-        // recovery object, so a strong capture would be a retain cycle.
-        // The downcast keeps the protocol unchanged: tests, previews, and
-        // macOS hosts keep the no-op recovery.
-        if let system = interruptionRecovery as? SystemAudioInterruptionRecovery {
-            system.onInterruptionBegan = { [weak self] in
-                await self?.abortRecordGesture()
-            }
-            // A restart that fails after an interruption or route change is
-            // reported here instead of vanishing into silence: logged and
-            // flagged like any other audio failure, with the held bring-up
-            // retry available on the next foreground return.
-            system.onRestartFailure = { [weak self] error in
-                self?.handleAudioRestartFailure(error)
-            }
-            // The success counterpart: a notification-path restart that
-            // brings the engine back after an earlier failure cleared this
-            // state's degrade flag — audio is live again, the status note
-            // goes away without waiting for a foreground return.
-            system.onRestartSuccess = { [weak self] in
-                self?.handleAudioRestartSuccess()
-            }
-        }
-        // Retain the recovery for the life of the state (see the property
-        // doc): its observer blocks capture it weakly.
-        audioInterruptionRecovery = interruptionRecovery
-        // Hold the bring-up retry from every successful bring-up, so a
-        // restart failure later in the session (`handleAudioRestartFailure`)
-        // still has the full recovery available, not just another plain
-        // restart attempt.
-        holdAudioRetry(audioSession: audioSession,
-                       sampleRate: sampleRate,
-                       sessionConfigTimeout: sessionConfigTimeout,
-                       interruptionRecovery: interruptionRecovery)
+        try await bringUp.startEngine(audioSession: audioSession,
+                                      sampleRate: sampleRate,
+                                      sessionConfigTimeout: sessionConfigTimeout,
+                                      interruptionRecovery: interruptionRecovery)
     }
 
-    /// Stores the closure `retryAudio()` runs: a full re-run of the session
-    /// configuration and engine start with the parameters this state's last
-    /// bring-up used. Held from the first successful `startEngine` (and by
-    /// `launch`'s audio catch when bring-up fails itself).
+    /// Forwards to `AudioBringUp.holdAudioRetry` (the seam owns the body):
+    /// stores the closure `retryAudio()` runs.
     private func holdAudioRetry(audioSession: AudioSessionConfiguring,
                                 sampleRate: Double,
                                 sessionConfigTimeout: TimeInterval,
                                 interruptionRecovery: AudioInterruptionRecovering) {
-        audioRetry = { [weak self] in
-            guard let self else { return }
-            try await self.startEngine(audioSession: audioSession,
-                                       sampleRate: sampleRate,
-                                       sessionConfigTimeout: sessionConfigTimeout,
-                                       interruptionRecovery: interruptionRecovery)
-        }
+        bringUp.holdAudioRetry(audioSession: audioSession,
+                               sampleRate: sampleRate,
+                               sessionConfigTimeout: sessionConfigTimeout,
+                               interruptionRecovery: interruptionRecovery)
     }
 
-    /// Attempts to recover degraded audio: re-runs the session
-    /// configuration and engine start that the held retry closure captured.
-    /// On success the started engine replaces the dead backend and
-    /// `audioDegraded` clears; a failure stays degraded (`startEngine` has
-    /// logged it) for the next foreground return. No-op when the state never
-    /// degraded.
+    /// Forwards to `AudioBringUp.retryAudio` (the seam owns the body):
+    /// attempts to recover degraded audio via the held retry closure.
     func retryAudio() async {
-        guard audioDegraded, let retry = audioRetry else { return }
-        do {
-            try await retry()
-            audioDegraded = false
-        } catch {
-            // startEngine logged this failure; stay degraded.
-        }
+        await bringUp.retryAudio()
     }
 
-    /// Re-arms the audio engine when the app returns to the foreground:
-    /// iOS stops the `AVAudioEngine` on backgrounding, and a switch that was
-    /// not an interruption posts no notification for
-    /// `SystemAudioInterruptionRecovery` to act on, so the engine would stay
-    /// stopped for the rest of the session. The conditional cast keeps the
-    /// default `SilentAudio` backend (and any non-restartable fake) a safe
-    /// no-op, and the guarded no-op-while-running behavior lives in
-    /// `AudioPlayback.restartIfStopped` — this adds no second start path and
-    /// never double-starts a running engine. A restart that throws is never
-    /// swallowed: it logs, flips `audioDegraded` (so the status area shows
-    /// it and the next foreground return's `retryAudio()` runs the full
-    /// bring-up), and a restart that succeeds clears the flag — the engine
-    /// is live again.
+    /// Forwards to `AudioBringUp.restartAudioIfStopped` (the seam owns the
+    /// body): re-arms the audio engine on foreground return.
     func restartAudioIfStopped() {
-        guard let playback = audio as? AudioPlaybackRestarting else { return }
-        do {
-            try playback.restartIfStopped()
-            if audioDegraded {
-                audioDegraded = false
-            }
-        } catch {
-            handleAudioRestartFailure(error)
-        }
-    }
-
-    /// Reports an engine restart that failed (an ended interruption or a
-    /// route change the foreground restart could not undo): one logged line
-    /// naming the stage and error, and `audioDegraded` for the status area —
-    /// the same "never silent" contract the launch degrade path holds. The
-    /// held bring-up retry (from the last successful `startEngine`) is the
-    /// recovery the next foreground return runs.
-    private func handleAudioRestartFailure(_ error: any Error) {
-        logAudioFailure(stage: "engine restart", error: error)
-        audioDegraded = true
-    }
-
-    /// Reports a notification-path restart that succeeded (the recovery's
-    /// `onRestartSuccess` hook): the engine is live again, so the degrade
-    /// flag a failed restart set clears here — the same "cleared when audio
-    /// is live again" contract `retryAudio()` and `restartAudioIfStopped()`
-    /// hold, and no stale "Audio unavailable" note survives a recovered
-    /// restart.
-    private func handleAudioRestartSuccess() {
-        guard audioDegraded else { return }
-        audioDegraded = false
-    }
-
-    /// One line naming the audio stage that failed and the error, so a
-    /// degraded launch leaves a diagnosable trace instead of pure silence
-    /// (BUGS.md, found 2026-12-11). `os.Logger` needs macOS 14; below that
-    /// floor nothing is logged (the same availability floor as
-    /// `ScreenAwakeRearm`).
-    private func logAudioFailure(stage: String, error: any Error) {
-        if #available(macOS 14, iOS 17, *) {
-            Logger(subsystem: "com.drumpad.DrumPadApp", category: "Audio")
-                .error("audio unavailable at \(stage, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
+        bringUp.restartAudioIfStopped()
     }
 
     /// The kit sound assigned to a pad, or `nil` outside `PadLayout.padRange`
