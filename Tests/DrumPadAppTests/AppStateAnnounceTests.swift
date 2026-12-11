@@ -1,7 +1,8 @@
 // AppStateAnnounceTests.swift — Pins the VoiceOver announcements grown-up
 // state transitions fire through the `AccessibilityAnnouncer` seam: remap
 // learn arming/disarming, the "Test all pads" sweep's start/end, the remap
-// reset, the MIDI connection connect/disconnect flips, the exact wording of
+// reset, the auto-map completion flip, the MIDI connection connect/disconnect
+// flips, the exact wording of
 // every announcement, and the no-op paths that must announce nothing. The
 // record-gesture announcements (arm/commit) live in AppStateRecordTests.swift,
 // whose private harness (FakeMic/RecordKit/longPress) drives the recording
@@ -110,6 +111,129 @@ final class AppStateAnnounceTests: XCTestCase {
         XCTAssertEqual(announcer.announcements, [AccessibilityAnnouncement.remapReset])
     }
 
+    // MARK: - Mapping completion flip
+
+    /// `feed()` registers the simulated endpoint on its first call, which
+    /// flips `connectionStatus` and announces the connection (pinned by
+    /// `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent`). Pre-
+    /// registering the same endpoint id spends that flip before discovery so
+    /// this test pins only the mapping announcements.
+    private func makePreconnectedState(announcer: RecordingAnnouncer) throws -> AppState {
+        let state = try makeState(clock: Clock(), announcer: announcer)
+        state.midiEndpointAppeared(id: "simulated", name: "Simulated SMC-PAD")
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")])
+        return state
+    }
+
+    /// The completion flip announces exactly once: the 15 discovery feeds
+    /// before the 16th announce nothing, and the feed completing the 16th
+    /// distinct note adds `mappingComplete`.
+    func testMappingCompletionAnnouncesOnceOnRealFlip() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+
+        for note in 1...15 {
+            XCTAssertNil(state.feed(note: note, velocity: 100))
+            XCTAssertEqual(announcer.announcements.count, 1,
+                           "discovery feed \(note) announces nothing")
+        }
+        XCTAssertNil(state.feed(note: 16, velocity: 100))
+        XCTAssertTrue(state.isMapped)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.mappingComplete])
+    }
+
+    /// Once mapped, further strikes and the no-op `sync()` passes they run
+    /// announce nothing — the announcement fires once per real flip, never
+    /// per sync (a bug announcing on every `mapped == true` sync fails here).
+    func testMappedStrikesAndNoOpSyncsAnnounceNothing() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+        discover(with: state)
+        XCTAssertEqual(announcer.announcements.count, 2,
+                       "connection + one mapping announcement")
+
+        for note in 1...16 {
+            XCTAssertNotNil(state.feed(note: note, velocity: 100),
+                            "note \(note) is mapped after completion")
+        }
+        state.strike(pad: 0, velocity: 100)
+        XCTAssertEqual(announcer.announcements.count, 2,
+                       "mapped strikes and no-op syncs announce nothing")
+    }
+
+    /// `clearRemap` on a fresh session announces only the reset — never a
+    /// mapping announcement — and a later completion of discovery then
+    /// announces `mappingComplete` once.
+    func testClearRemapIsSilentOnMappingAndLaterCompletionAnnouncesOnce() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+
+        state.clearRemap()
+        XCTAssertFalse(state.isMapped)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.remapReset],
+                       "the reset action never announces a mapping flip")
+
+        discover(with: state)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.remapReset,
+                        AccessibilityAnnouncement.mappingComplete],
+                       "the completion after the reset announces once")
+    }
+
+    /// Clearing a completed session re-derives the auto-map inside
+    /// `clearRemap` itself (the note store still holds the 16 notes, so
+    /// `feedMapperUntilMapped` re-completes before `sync()` runs): `isMapped`
+    /// never observably drops, so no extra mapping announcement fires — the
+    /// reset announcement is the only new one.
+    func testClearRemapAfterCompletionReMapsSilentlyWithoutExtraAnnouncement() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+        discover(with: state)
+        XCTAssertEqual(announcer.announcements.count, 2)
+
+        state.clearRemap()
+        XCTAssertTrue(state.isMapped,
+                      "the 16 retained notes re-complete auto-map inside clearRemap")
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.mappingComplete,
+                        AccessibilityAnnouncement.remapReset],
+                       "the true→false direction never announces, and the re-map flips nothing")
+    }
+
+    /// A default-constructed `AppState` (`SilentAnnouncer`) completes
+    /// discovery without speaking, and launch with a saved remap announces
+    /// nothing: `init` assigns the mirrors directly (bypassing `sync()`), so
+    /// no completion flip is ever announced from the launch path itself.
+    func testSilentAnnouncerCompletesDiscoveryAndSavedRemapLaunchIsSilent() throws {
+        // Default announcer: discovery completes, nothing is spoken.
+        let silent = try makeState(clock: Clock())
+        discover(with: silent)
+        XCTAssertTrue(silent.isMapped)
+
+        // Launch with a saved remap: capture real bindings from a learn
+        // bind, then a fresh state on those bytes speaks nothing at launch.
+        let store = FakeRemapStore()
+        let first = try makeState(clock: Clock(), remapStore: store)
+        discover(with: first)
+        first.startLearning(pad: 4)
+        XCTAssertNil(first.feed(note: 40, velocity: 100))
+        XCTAssertEqual(store.saved.count, 1)
+
+        let announcer = RecordingAnnouncer()
+        let relaunched = try makeState(clock: Clock(), remapStore: FakeRemapStore(loadData: store.saved[0]),
+                                       announcer: announcer)
+        XCTAssertEqual(announcer.announcements, [], "launch with a saved remap announces nothing")
+        XCTAssertFalse(relaunched.isMapped,
+                       "isMapped starts false even with saved bindings — the mapper's own flag, not the store's")
+    }
+
     // MARK: - Connection flips
 
     /// A connection flip announces exactly once per real flip: the first
@@ -170,6 +294,7 @@ final class AppStateAnnounceTests: XCTestCase {
         XCTAssertEqual(AccessibilityAnnouncement.testSweepStarted, "Testing all pads")
         XCTAssertEqual(AccessibilityAnnouncement.testSweepEnded, "Pad test ended")
         XCTAssertEqual(AccessibilityAnnouncement.remapReset, "Remap reset to auto-map")
+        XCTAssertEqual(AccessibilityAnnouncement.mappingComplete, "All 16 pads mapped")
         XCTAssertEqual(AccessibilityAnnouncement.recordingsRestored, "Pad sounds restored")
         XCTAssertEqual(AccessibilityAnnouncement.controllerConnected(name: "SMC-PAD"),
                        "Controller connected: SMC-PAD")

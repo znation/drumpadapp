@@ -635,7 +635,7 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
   `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
   `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
-- VoiceOver announcement seam: the seven grown-up state transitions announce
+- VoiceOver announcement seam: the eight grown-up state transitions announce
   through the injected `AccessibilityAnnouncer` exactly once on a real change
   — `startLearning` (valid pad only), `stopLearning` (only when armed), the
   record gesture's arm and commit (via `RecordingGesture`'s
@@ -644,7 +644,14 @@ commit when a merge changes a guarantee.
   each announce the end exactly once), `clearRemap`, `restorePadSounds`
   (announces `recordingsRestored` exactly once when the reset reverts at
   least one recording; a no-recordings restore and any repeat restore
-  announce nothing), and the MIDI connection
+  announce nothing), the auto-map completion flip: `sync()`'s mapped-mirror
+  guard announces `mappingComplete` ("All 16 pads mapped") only on a
+  false→true flip — once per real completion, silent on launch (`init`
+  assigns the mirrors directly, bypassing `sync()`) and no-op syncs, and
+  never on the true→false direction — `clearRemap` announces its own reset,
+  and because `session.clearRemap()` re-derives the auto-map from the
+  retained note store inside the action, `isMapped` never observably drops
+  there — and the MIDI connection
   flip: `sync()`'s status-mirror guard announces `controllerConnected` (named
   with `session.connectedControllerName`) or `controllerDisconnected` exactly
   once per real connected ↔ disconnected flip, so launch (`init` assigns the
@@ -657,8 +664,9 @@ commit when a merge changes a guarantee.
   only file referencing `UIAccessibility`. Wording is the pure static
   `AccessibilityAnnouncement` constants (1-based pad names matching
   `RootView.padAccessibilityLabel`). Pinned by `AppStateAnnounceTests`
-  (including `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent` and
-  `testDefaultAnnouncerConnectionSequenceIsSilent`) and
+  (including `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent`,
+  `testDefaultAnnouncerConnectionSequenceIsSilent`, and
+  `testMappingCompletionAnnouncesOnceOnRealFlip`) and
   `testRecordArmAndCommitAnnouncePads`, and the restore-announcement cases
   `testRestorePadSoundsAnnouncesWhenRecordingsRevert` and
   `testRestorePadSoundsWithoutRecordingsAnnouncesNothing`

@@ -914,6 +914,18 @@ final class AppState: ObservableObject {
         let mapped = session.isMapped
         if mapped != isMapped {
             isMapped = mapped
+            // VoiceOver speaks the real false→true auto-map completion flip
+            // exactly once — same guard shape as the connection flip below:
+            // this mirror guard is the only place `isMapped` changes outside
+            // `init` (which assigns the mirrors directly), so launch and
+            // no-op syncs stay silent. The true→false direction never
+            // announces: `clearRemap` announces "Remap reset to auto-map"
+            // in the same action, and the bank-switch re-map path clears and
+            // re-feeds within one event, so a false-direction announcement
+            // would either double-read or fire on no real change.
+            if mapped {
+                announcer.announce(AccessibilityAnnouncement.mappingComplete)
+            }
         }
         let stale = session.remapLooksStale
         if stale != remapLooksStale {

@@ -40,6 +40,9 @@ enum AccessibilityAnnouncement {
     static let testSweepEnded = "Pad test ended"
     /// The remap reset to auto-map.
     static let remapReset = "Remap reset to auto-map"
+    /// Auto-map completed: the controller's first 16 distinct notes have
+    /// mapped every pad and the grid is live.
+    static let mappingComplete = "All 16 pads mapped"
     /// The "Restore pad sounds" reset reverted at least one recording.
     static let recordingsRestored = "Pad sounds restored"
     /// A MIDI controller connected; `name` is the controller's endpoint name

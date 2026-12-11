@@ -129,25 +129,28 @@ final class AppStateRecordTests: XCTestCase {
     /// (1-based), and the commit announces that pad's sound was replaced —
     /// exactly once each. The harness's `discover()` feeds register the
     /// simulated endpoint, so the connection-flip announcement fires first —
-    /// exactly once, because later feeds leave the status unchanged.
+    /// exactly once, because later feeds leave the status unchanged — and
+    /// the 16th discovery feed completes auto-map, announcing
+    /// `mappingComplete` once.
     func testRecordArmAndCommitAnnouncePads() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
         let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
+        let mapped = AccessibilityAnnouncement.mappingComplete
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
-        XCTAssertEqual(announcer.announcements, [connected],
-                       "discovery's feeds flipped the connection once; a fresh press "
-                       + "is pending, not armed — nothing more announced")
+        XCTAssertEqual(announcer.announcements, [connected, mapped],
+                       "discovery's feeds flipped the connection once and completed "
+                       + "auto-map once; a fresh press is pending, not armed — nothing more announced")
 
         await longPress(kit)
         XCTAssertEqual(announcer.announcements,
-                       [connected, AccessibilityAnnouncement.recordingArmed(pad: 3)])
+                       [connected, mapped, AccessibilityAnnouncement.recordingArmed(pad: 3)])
 
         await releasePastMinimumDuration(kit)
         XCTAssertEqual(announcer.announcements,
-                       [connected,
+                       [connected, mapped,
                         AccessibilityAnnouncement.recordingArmed(pad: 3),
                         AccessibilityAnnouncement.recordingCommitted(pad: 3)])
     }
@@ -1305,14 +1308,17 @@ final class AppStateRecordTests: XCTestCase {
     func testRestorePadSoundsWithoutRecordingsAnnouncesNothing() throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
-        // Discovery's feeds already flipped the connection once.
+        // Discovery's feeds already flipped the connection once and
+        // completed auto-map once.
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")])
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.mappingComplete])
 
         kit.state.restorePadSounds()
 
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")],
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.mappingComplete],
                        "the no-recordings restore must add no announcement")
     }
 
