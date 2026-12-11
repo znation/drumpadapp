@@ -37,7 +37,10 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   automatically, no project.pbxproj edits) and links the `DrumPadCore` library product from
   the repo's `Package.swift` via a local package reference. No duplicated sources, no second `@main` — the entry
   point is the existing `@main struct DrumPadApp` in `Sources/DrumPadApp/DrumPadApp.swift`.
-- `DrumPad/Info.plist` — bundle id, microphone usage string, iPad orientations
+- `DrumPad/Info.plist` — bundle id, the two usage strings (`NSMicrophoneUsageDescription`
+  for record-a-replacement-sound and `NSBluetoothAlwaysUsageDescription` for BLE MIDI pad
+  discovery — exactly these two, pinned by
+  `ShippingManifestTests.testPermissionUsageDescriptionKeysPinned`), iPad orientations
   (all four — App Store review requires full-orientation support; pinned by
   `ShippingManifestTests.testAllOrientations`), the export-compliance declaration
   (`ITSAppUsesNonExemptEncryption` = false — the app uses no encryption, so App Store
