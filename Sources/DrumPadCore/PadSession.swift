@@ -61,6 +61,17 @@ public final class PadSession {
     /// it along with the rest of the mapper's state.
     public var autoMapObservedCount: Int { mapper.observedNoteCount }
 
+    /// True when one endpoint's strikes keep failing trigger while the mapper
+    /// holds manual bindings — the signature of a remap that went stale when
+    /// the controller switched preset or bank. Derived state, never a latch:
+    /// true exactly while any endpoint's stale-evidence set holds
+    /// `PadMapper.padCount` (16) distinct notes; a successful trigger of a
+    /// bound note or `clearRemap()` clears it. The manual bindings themselves
+    /// are never touched — this only tells the UI to point at "Reset remap".
+    public var remapLooksStale: Bool {
+        staleRemapEvidence.contains { $0.value.count >= PadMapper.padCount }
+    }
+
     /// True when the session was built with `savedBindings` whose persisted
     /// bindings were rejected (malformed or out-of-range), so the caller
     /// learns the relaunch came up on pure auto-map because its stored
@@ -147,7 +158,8 @@ public final class PadSession {
     ///    accumulates that note as bank-switch evidence for the endpoint; once
     ///    16 distinct unmapped in-range notes accumulate from one endpoint, the
     ///    map rebuilds itself from them (evidence-based bank-switch re-arm).
-    ///    A session holding manual bindings never accumulates or re-maps.
+    ///    A session holding manual bindings never re-maps; its failed strikes
+    ///    instead raise `remapLooksStale` once 16 distinct notes accumulate.
     ///
     /// The result is deliberately optional and often discarded (discovery
     /// strikes, releases, and out-of-gate notes all yield nil), so the method
@@ -184,6 +196,9 @@ public final class PadSession {
             return accumulateBankSwitchEvidence(event, from: endpoint)
         }
         bankSwitchEvidence.removeValue(forKey: endpoint.id)
+        // An old-bound note sounding is evidence against a stale remap, the
+        // same reading bank-switch evidence gets above.
+        staleRemapEvidence.removeValue(forKey: endpoint.id)
 
         // Step 3b: While a pad is being recorded, strikes of that pad are the
         // record gesture itself — suppress the outcome (so no flash and no
@@ -314,6 +329,7 @@ public final class PadSession {
     /// needs to come up on pure auto-map. Public, like `remap(note:toPad:)`.
     public func clearRemap() {
         mapper.clearManualBindings()
+        staleRemapEvidence = [:]
         feedMapperUntilMapped()
     }
 
@@ -445,8 +461,17 @@ public final class PadSession {
     /// failed. Reaching `PadMapper.padCount` (16) distinct notes is the
     /// bank-switch signature: the whole grid went silent, so the map rebuilds
     /// itself from the evidence. Never accumulated while the mapper holds
-    /// manual bindings — a grown-up's remap is kept through a bank switch.
+    /// manual bindings — those strikes feed `staleRemapEvidence` instead, and
+    /// a grown-up's remap is kept through a bank switch.
     private var bankSwitchEvidence: [String: Set<Int>] = [:]
+
+    /// Per-endpoint sets of distinct in-range notes whose trigger failed
+    /// while the mapper holds manual bindings. Once one endpoint's set reaches
+    /// `PadMapper.padCount` (16) distinct notes, `remapLooksStale` reads true
+    /// — the read-out that points a grown-up at "Reset remap". Like
+    /// `bankSwitchEvidence`, cleared per endpoint by a successful trigger and
+    /// wholesale by `clearRemap()`; the manual bindings are never touched.
+    private var staleRemapEvidence: [String: Set<Int>] = [:]
 
     /// Records a trigger failure as bank-switch evidence for `endpoint`. When
     /// the endpoint's evidence set reaches `PadMapper.padCount` distinct
@@ -454,11 +479,19 @@ public final class PadSession {
     /// gated on `!mapper.hasManualBindings`, so no manual bindings exist to
     /// discard) and feeds the evidence notes ascending through `observe`, so
     /// the 16th observation completes auto-map and `isMapped` is true again.
+    /// While the mapper holds manual bindings, the strike instead lands in the
+    /// endpoint's stale-evidence set (raising `remapLooksStale` at 16 distinct
+    /// notes) — the bindings survive, the read-out names the recovery.
     /// The triggering strike stays silent either way (returns nil); the next
     /// strike triggers. Recording state is untouched.
     private func accumulateBankSwitchEvidence(_ event: PadEvent,
                                               from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
-        guard !mapper.hasManualBindings else { return nil }
+        if mapper.hasManualBindings {
+            var stale = staleRemapEvidence[endpoint.id] ?? []
+            stale.insert(event.note)
+            staleRemapEvidence[endpoint.id] = stale
+            return nil
+        }
         var evidence = bankSwitchEvidence[endpoint.id] ?? []
         evidence.insert(event.note)
         guard evidence.count < PadMapper.padCount else {

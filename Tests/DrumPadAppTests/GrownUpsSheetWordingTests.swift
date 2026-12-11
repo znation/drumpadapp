@@ -71,4 +71,18 @@ final class GrownUpsSheetWordingTests: XCTestCase {
                 + "or hold \"Start remap\" to bind pads manually.")
         XCTAssertNil(GrownUpsSheet.remapShortfallRow(isMapped: true, observedCount: total))
     }
+
+    /// The Remap section's stale-remap read-out: nil while the session's
+    /// remap is healthy, and the exact pinned wording — naming "Reset remap"
+    /// as the recovery — once the session's flag is raised. A flipped branch
+    /// would either nag a grown-up whose remap works or hide the only
+    /// recovery from one whose controller switched preset or bank.
+    func testStaleRemapRowOnlyWhenFlagRaised() {
+        XCTAssertEqual(
+            GrownUpsSheet.staleRemapRow(remapLooksStale: true),
+            "Strikes aren't sounding — the remap may not match the "
+                + "controller's current preset or bank. Hold \"Reset remap\" to "
+                + "rebuild it, then strike every pad once.")
+        XCTAssertNil(GrownUpsSheet.staleRemapRow(remapLooksStale: false))
+    }
 }

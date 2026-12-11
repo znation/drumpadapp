@@ -1595,6 +1595,78 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)?.pad, 4)
     }
 
+    // MARK: - Stale-remap read-out (manual bindings held)
+
+    /// With a manual binding held, 16 distinct unmapped in-range strikes from
+    /// one endpoint each return nil (the strikes stay silent — the no-re-map
+    /// guarantee), `remapLooksStale` reads true, and the manual binding
+    /// survives untouched: the flag is a read-out, not a re-map trigger.
+    func testSixteenUnmappedStrikesRaiseStaleFlagKeepingManualBindings() throws {
+        let (session, _) = try makeMappedSession()
+        try session.remap(note: 3, toPad: 7)
+        XCTAssertFalse(session.remapLooksStale, "a fresh session is not stale")
+
+        for note in 101...116 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+        XCTAssertTrue(session.remapLooksStale)
+        XCTAssertTrue(session.isMapped, "the flag never re-maps")
+
+        // The manual binding is still held, byte-for-byte decodable.
+        let bindings = try RemapPersistence.decodeBindingData(session.savedBindings())
+        XCTAssertEqual(bindings[3], 7)
+    }
+
+    /// Fifteen distinct unmapped strikes — one below the threshold — never
+    /// raise the flag: a stray note must not nag a grown-up.
+    func testFifteenUnmappedStrikesLeaveStaleFlagDown() throws {
+        let (session, _) = try makeMappedSession()
+        try session.remap(note: 3, toPad: 7)
+
+        for note in 102...116 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+        XCTAssertFalse(session.remapLooksStale, "15 distinct notes are below the 16-threshold")
+    }
+
+    /// A successful trigger of a bound note clears the endpoint's accumulated
+    /// stale evidence (an old-bound note sounding is evidence against a
+    /// stale remap), so a later batch below 16 distinct stays unflagged.
+    func testSuccessfulTriggerClearsStaleEvidence() throws {
+        let (session, _) = try makeMappedSession()
+        try session.remap(note: 3, toPad: 7)
+
+        // 10 distinct unmapped strikes: below the threshold, no flag.
+        for note in 101...110 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+        XCTAssertFalse(session.remapLooksStale)
+
+        // The bound note sounds: the endpoint's stale evidence is cleared.
+        XCTAssertEqual(session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)?.pad, 7)
+
+        // 6 more distinct unmapped strikes — 16 total, but the set restarted
+        // at the successful trigger, so only 6 remain and the flag stays down.
+        for note in 111...116 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+        XCTAssertFalse(session.remapLooksStale)
+    }
+
+    /// Raising the flag and then resetting the remap clears it: the
+    /// recovery gesture the read-out names also retires the read-out.
+    func testClearRemapClearsStaleFlag() throws {
+        let (session, _) = try makeMappedSession()
+        try session.remap(note: 3, toPad: 7)
+        for note in 101...116 {
+            session.handle(PadEvent(note: note, velocity: 127), from: endpoint)
+        }
+        XCTAssertTrue(session.remapLooksStale)
+
+        session.clearRemap()
+        XCTAssertFalse(session.remapLooksStale, "reset clears the stale evidence")
+    }
+
     // MARK: - Voice-buffer seam (plan part 3/5)
 
     func testVoiceBufferReturnsKitBufferForMappedPadsAndNilOutsideRange() throws {

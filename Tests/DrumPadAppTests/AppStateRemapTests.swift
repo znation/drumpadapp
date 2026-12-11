@@ -240,6 +240,27 @@ final class AppStateRemapTests: XCTestCase {
 
     // MARK: - Reset cancels an armed learn mode
 
+    /// The app mirror follows the session's stale-remap flag: after binding a
+    /// note through learn mode, 16 distinct unmapped strikes from the
+    /// controller make `state.remapLooksStale` read true — the grown-ups
+    /// sheet's read-out keys off this mirror.
+    func testAppStateMirrorsStaleRemapFlag() throws {
+        let state = try makeState(clock: Clock(), remapStore: FakeRemapStore())
+        discover(with: state)
+        XCTAssertFalse(state.remapLooksStale)
+
+        // Bind note 40 to pad 4 through learn mode: the session now holds a
+        // manual binding, so failed strikes raise the stale flag instead of
+        // re-mapping.
+        state.startLearning(pad: 4)
+        XCTAssertNil(state.feed(note: 40, velocity: 100))
+
+        for note in 101...116 {
+            XCTAssertNil(state.feed(note: note, velocity: 127))
+        }
+        XCTAssertTrue(state.remapLooksStale)
+    }
+
     /// Resetting the remap disarms an armed learn gesture: `clearRemap()`
     /// clears `learningPad` (the same seam `stopLearning()` uses), so the
     /// abandoned session can't strand the app half-configured.

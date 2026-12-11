@@ -227,13 +227,27 @@ commit when a merge changes a guarantee.
   ascending to pads 0–15 — with no relaunch and no grown-up action, while the
   triggering strike stays silent. Fewer than 16 never change a mapped session
   (stray notes and a second controller's discovery cannot wipe a working map),
-  and a session holding manual bindings never accumulates evidence or re-maps:
+  and a session holding manual bindings never re-maps:
   a grown-up's remap survives a bank switch and recovers via "Reset remap".
   `isMapped` never goes false during evidence accumulation or after the
   re-map, so the status line stays "Ready".
   Pinned by: `testSixteenDistinctUnmappedStrikesRemapWithoutRelaunch`,
   `testStrayUnmappedStrikesFromTwoEndpointsNeverRemap`,
   `testManualBindingsBlockBankSwitchRemap`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
+- Stale-remap read-out: while the mapper holds manual bindings, failed
+  strikes accumulate per-endpoint `staleRemapEvidence` instead of
+  bank-switch evidence; once one endpoint's set holds
+  `PadMapper.padCount` (16) distinct notes, `remapLooksStale` reads true —
+  derived state, never a latch, and the manual bindings are never touched
+  (the no-re-map guarantee above stands). A successful trigger of a bound
+  note clears that endpoint's stale evidence (10 + sound + 6 distinct stays
+  false), and `clearRemap()` clears it wholesale. Pinned by:
+  `testSixteenUnmappedStrikesRaiseStaleFlagKeepingManualBindings`,
+  `testFifteenUnmappedStrikesLeaveStaleFlagDown`,
+  `testSuccessfulTriggerClearsStaleEvidence`,
+  `testClearRemapClearsStaleFlag`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - `VoicePool.voice(forPad:)` accepts every index in 0–15: pad 15 (the range's last valid index)
@@ -515,6 +529,7 @@ commit when a merge changes a guarantee.
   `endpointAppeared` before routing the event, so discovery feeds return nil
   while a mapped strike returns the outcome; `tickFlashExpiry()` advances the
   grid to the injected clock. The `@Published` mirrors (`isMapped`,
+  `remapLooksStale`,
   `flashingPads`, `connectionStatus`, `connectedControllerName`) refresh on both seams, assigning only
   the mirrors whose value actually changed so unchanged events (note-offs)
   never notify the view. Pinned by
@@ -1316,6 +1331,19 @@ commit when a merge changes a guarantee.
   existing `isMapped` / `autoMapObservedCount` AppState mirrors (no new
   AppState surface). Pinned by `testRemapShortfallRowOnlyWhileUnmapped`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
+- The Remap section's stale-remap read-out renders directly above "Reset
+  remap" only while `appState.remapLooksStale` is true (the session's
+  derived flag mirrored in `sync()`), via pure static wording through
+  `GrownUpsSheet.staleRemapRow(remapLooksStale:)`: "Strikes aren't sounding —
+  the remap may not match the controller's current preset or bank. Hold
+  \"Reset remap\" to rebuild it, then strike every pad once." — naming the
+  recovery for the one silent-grid case the app can see (a manual remap that
+  outlived a controller preset/bank switch); nil otherwise. Plain tap-free
+  text: no gesture, nothing persisted. Pinned by
+  `testStaleRemapRowOnlyWhenFlagRaised`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift) and, for the
+  mirror, `testAppStateMirrorsStaleRemapFlag`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 - The "Controller activity" section is a read-only, grown-ups-only monitor of
   every decoded MIDI event: `AppState.routeStrike` appends one
   `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event

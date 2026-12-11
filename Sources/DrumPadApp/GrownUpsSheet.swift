@@ -98,6 +98,15 @@ struct GrownUpsSheet: View {
                             }
                         }
                     )
+                    // Stale-remap read-out: when 16 distinct strikes from the
+                    // controller have failed while a manual remap is held, say
+                    // so and point at "Reset remap" — tap-free, nothing
+                    // persisted, gone the moment a bound note sounds again or
+                    // the remap is reset.
+                    if let stale = Self.staleRemapRow(remapLooksStale: appState.remapLooksStale) {
+                        Text(stale)
+                            .foregroundStyle(.secondary)
+                    }
                     // Destructive and persisted: same long-press gate as
                     // "Start remap" — a plain tap never erases the bindings.
                     LongPressRow(
@@ -204,6 +213,18 @@ struct GrownUpsSheet: View {
         return "Detected \(observedCount) of \(PadLayout.padRange.count) pads — "
             + "strike every pad on the controller, or hold \"Start remap\" "
             + "to bind pads manually."
+    }
+
+    /// The Remap section's stale-remap read-out: nil while the session's
+    /// remap is healthy, otherwise the exact pinned wording that names the
+    /// recovery ("Reset remap") — a stale manual remap is the only silent-grid
+    /// case the sheet can name without guessing. Read-out only: no gesture,
+    /// nothing persisted. Pinned by `GrownUpsSheetWordingTests`.
+    static func staleRemapRow(remapLooksStale: Bool) -> String? {
+        guard remapLooksStale else { return nil }
+        return "Strikes aren't sounding — the remap may not match the "
+            + "controller's current preset or bank. Hold \"Reset remap\" to "
+            + "rebuild it, then strike every pad once."
     }
 
     /// The Connection section's read-only row: names the connected

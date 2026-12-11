@@ -49,6 +49,11 @@ final class AppState: ObservableObject {
     nonisolated static let defaultClock: @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     @Published private(set) var isMapped: Bool
+    /// True when the session's manual remap looks stale — 16 distinct
+    /// unmapped strikes from one endpoint have failed trigger while manual
+    /// bindings exist (the session's `remapLooksStale`). Mirrored in `sync()`;
+    /// the grown-ups sheet's Remap section reads it to point at "Reset remap".
+    @Published private(set) var remapLooksStale: Bool = false
     /// Discovery progress — how many distinct notes auto-map has observed
     /// so far (0–16). Mirrors `session.autoMapObservedCount` in `sync()`;
     /// the top-bar status line reads it while unmapped.
@@ -674,6 +679,10 @@ final class AppState: ObservableObject {
         let mapped = session.isMapped
         if mapped != isMapped {
             isMapped = mapped
+        }
+        let stale = session.remapLooksStale
+        if stale != remapLooksStale {
+            remapLooksStale = stale
         }
         let observed = session.autoMapObservedCount
         if observed != autoMapObservedCount {
