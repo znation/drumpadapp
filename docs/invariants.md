@@ -1560,6 +1560,12 @@ commit when a merge changes a guarantee.
   metadata only — strike, learn-retarget, record gestures, and flash are
   unchanged. Pinned by `testPadLabelMatchesVisibleNumberOverlay`
   (`RootViewStatusTests.swift`).
+- The struck-pad swell honors Reduce Motion: `RootView.flashSwell(reduceMotion:)`
+  yields scale 1.05 / brightness 0.12 with motion allowed and 1.0 / 0.0 under
+  `\.accessibilityReduceMotion`, and the 0.12 s ease-out animation is attached
+  only when motion is allowed; the `padFillColor` accent flash while the pad is
+  in `flashingPads` is identical in both modes (a color change is not motion).
+  Pinned by `testFlashSwellHonorsReduceMotion` (`RootViewStatusTests.swift`).
 - The Recordings section's read-only row (above "Restore pad sounds") lists the session's
   recorded pads via `GrownUpsSheet.recordedPadsRow(_:)`: 1-based numbers matching the grid's
   1…16 labels joined with ", " — "Recorded this session: 3, 7" for pads [2, 6] — or "No

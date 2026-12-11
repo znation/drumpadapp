@@ -70,4 +70,16 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertEqual(RootView.padAccessibilityLabel(pad: 0), "Pad 1")
         XCTAssertEqual(RootView.padAccessibilityLabel(pad: 15), "Pad 16")
     }
+
+    func testFlashSwellHonorsReduceMotion() {
+        // Motion allowed: the default swell. Reduce Motion: no scale or
+        // brightness change — a swapped branch here would re-enable the
+        // vestibular motion the setting exists to suppress.
+        let animated = RootView.flashSwell(reduceMotion: false)
+        XCTAssertEqual(animated.scale, 1.05)
+        XCTAssertEqual(animated.brightness, 0.12)
+        let still = RootView.flashSwell(reduceMotion: true)
+        XCTAssertEqual(still.scale, 1.0)
+        XCTAssertEqual(still.brightness, 0.0)
+    }
 }

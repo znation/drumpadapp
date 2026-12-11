@@ -31,6 +31,9 @@ struct RootView: View {
     /// pad that started it (a shared Bool let any second finger's release end
     /// the first finger's recording).
     @State private var pressTracker = PadPressTracker()
+    /// System Reduce Motion (vestibular sensitivity): suppresses the strike
+    /// swell/brightness animation; the fill-color flash stays in both modes.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // The grid's shape comes from `PadLayout` — the single definition of the
     // 4×4 geometry — not a fresh literal here.
@@ -147,10 +150,14 @@ struct RootView: View {
                         // Press response: a flashing pad swells briefly
                         // (scale + brightness) so a strike reads as a hit;
                         // non-flashing pads stay static. Fill colors and the
-                        // flash-list semantics are unchanged.
-                        .scaleEffect(appState.flashingPads.contains(index) ? 1.05 : 1.0)
-                        .brightness(appState.flashingPads.contains(index) ? 0.12 : 0.0)
-                        .animation(.easeOut(duration: 0.12), value: appState.flashingPads)
+                        // flash-list semantics are unchanged. Under Reduce
+                        // Motion the swell collapses to 1.0/0.0 and the
+                        // implicit animation is not attached — the color flash
+                        // alone signals the strike.
+                        .scaleEffect(appState.flashingPads.contains(index) ? padSwell.scale : 1.0)
+                        .brightness(appState.flashingPads.contains(index) ? padSwell.brightness : 0.0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.12),
+                                   value: appState.flashingPads)
                 }
             }
             .aspectRatio(1, contentMode: .fit)
@@ -277,6 +284,19 @@ struct RootView: View {
     /// index 0 → "Pad 1"); wording pinned by `RootViewStatusTests`.
     static func padAccessibilityLabel(pad index: Int) -> String {
         "Pad \(index + 1)"
+    }
+
+    /// Strike-swell amounts for a pad cell: the default swell (scale 1.05,
+    /// brightness 0.12) when motion is allowed, or nothing (1.0 / 0.0) under
+    /// the system's Reduce Motion setting. Pinned by `RootViewStatusTests`.
+    static func flashSwell(reduceMotion: Bool) -> (scale: Double, brightness: Double) {
+        reduceMotion ? (1.0, 0.0) : (1.05, 0.12)
+    }
+
+    /// The swell this view applies, from `flashSwell` and the environment's
+    /// `accessibilityReduceMotion`.
+    private var padSwell: (scale: Double, brightness: Double) {
+        Self.flashSwell(reduceMotion: reduceMotion)
     }
 
     /// VoiceOver announcement on the status dot — exhaustive switch, no
