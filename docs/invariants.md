@@ -665,9 +665,12 @@ commit when a merge changes a guarantee.
   stopped — not saved") once per real armed discard — silent on idle
   aborts, on pending-candidate aborts (the `recordingPad` mirror is nil
   below the arm threshold), and on too-short discards, which never take
-  this path, `runTestSweep` (start at entry,
-  end in the existing `defer`, so completion, cancellation, and backgrounding
-  each announce the end exactly once), `clearRemap`, `restorePadSounds`
+  this path, `runTestSweep` (start at entry — a Task cancelled before its
+  first line is a complete no-op and announces nothing, so a sweep a strike
+  or a replacing toggle beat to the draw never speaks —,
+  end in the existing `defer`, so completion, cancellation after start, and
+  backgrounding each announce the end exactly once), `clearRemap`,
+  `restorePadSounds`
   (announces `recordingsRestored` exactly once when the reset reverts at
   least one recording; a no-recordings restore and any repeat restore
   announce nothing), the auto-map completion flip: `sync()`'s mapped-mirror
@@ -757,7 +760,15 @@ commit when a merge changes a guarantee.
   announces `testSweepEnded` (pinned in AppStateAnnounceTests) — pinned by
   `testHardwareStrikeEndsAnInFlightSweep`,
   `testCoreMIDIStrikeEndsAnInFlightSweep`, and
-  `testOnScreenTapEndsAnInFlightSweep` (Tests/DrumPadAppTests/). The other
+  `testOnScreenTapEndsAnInFlightSweep` (Tests/DrumPadAppTests/). Starting a
+  sweep likewise replaces the held Task instead of orphaning it:
+  `toggleTestSweep()` cancels any Task it holds before creating the new one,
+  so a toggle that lands before the first sweep Task's body runs (two
+  toggles with no actor yield between) can never run two sweeps at once or
+  lose a handle to `stopTestSweep()`, and the cancelled Task's cancelled-
+  before-start guard makes it a complete no-op — pinned by
+  `testToggleBeforeFirstSweepTaskStartsReplacesItWithoutOrphaningIt`
+  (Tests/DrumPadAppTests/). The other
   direction: `toggleTestSweep()` also refuses a pending candidate
   (`PadSession.pendingRecordPad`, a held long-press below the 0.6 s
   threshold), so a sweep never starts under a press that is about to arm —

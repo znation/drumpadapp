@@ -4,7 +4,9 @@
 // ends
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
-// makes — a second `toggleTestSweep()` ends the sweep it started, a
+// makes — a second `toggleTestSweep()` ends the sweep it started, a toggle
+// that lands before the first sweep task starts replaces it without
+// orphaning it, a
 // record press ends an in-flight sweep, and a hardware strike (through
 // the simulated `feed` seam or the real CoreMIDI `midiData` seam) or an
 // on-screen tap ends it too.
@@ -296,6 +298,39 @@ final class AppStateTestSweepTests: XCTestCase {
         await assertSweepEnded(state, audio,
                                flagMessage: "the on-screen tap ends the in-flight sweep",
                                countMessage: "the ended sweep never sounds the remaining pads")
+    }
+
+    /// A toggle that arrives before the first sweep Task's body has run
+    /// replaces it instead of orphaning it: two `toggleTestSweep()` calls
+    /// with no await between them (a fast double-tap, or any programmatic
+    /// re-entry) leave `isTestSweeping` still false at the second call, so
+    /// the old code overwrote `testSweepTask` without cancelling the Task
+    /// it held — two sweeps then ran at once (every pad sounded twice and
+    /// "Testing all pads" announced twice), and the orphan's handle was
+    /// gone, so no later `stopTestSweep()` could end it. The replacement
+    /// cancels the held Task first, and a Task cancelled before its first
+    /// line is a complete no-op (the `Task.isCancelled` guard at the top of
+    /// `runTestSweep`), so exactly one sweep runs and announces once.
+    func testToggleBeforeFirstSweepTaskStartsReplacesItWithoutOrphaningIt() async throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: clock, audio: audio, announcer: announcer,
+                                  testSweepInterval: 0.001)
+        // Two toggles back-to-back with no await between: neither Task's
+        // body has started yet, so the flag still reads false at the second.
+        state.toggleTestSweep()
+        state.toggleTestSweep()
+
+        // Let the surviving sweep finish: its defer clears the flag. The
+        // spin budget is the flake guard; a wide budget because the sweep
+        // sleeps 16 × 0.001 s of real time between pads.
+        await spinUntil({ !state.isTestSweeping && !audio.calls.isEmpty }, budget: 500_000)
+        XCTAssertFalse(state.isTestSweeping, "the surviving sweep ends")
+        XCTAssertEqual(audio.calls.count, PadLayout.padRange.count,
+                       "exactly one sweep runs: every pad sounds once, not twice")
+        let starts = announcer.announcements.filter { $0 == AccessibilityAnnouncement.testSweepStarted }.count
+        XCTAssertEqual(starts, 1, "the orphaned sweep must not announce a second start")
     }
 
     /// The in-flight-sweep tests' shared skeleton: builds the 1 s-interval

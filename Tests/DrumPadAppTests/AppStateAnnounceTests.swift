@@ -125,12 +125,42 @@ final class AppStateAnnounceTests: XCTestCase {
                                   testSweepInterval: 0.05)
 
         let task = Task { await state.runTestSweep() }
+        // Let the sweep actually start — announce its start — before
+        // cancelling, so this pins the started-sweep cancellation path: a
+        // sweep that began announces its end exactly once. (A sweep
+        // cancelled before its body runs announces nothing at all —
+        // pinned by the test below.)
+        var spins = 0
+        while announcer.announcements.isEmpty && spins < 10_000 {
+            await Task.yield()
+            spins += 1
+        }
+        XCTAssertFalse(announcer.announcements.isEmpty, "the sweep never announced its start")
         task.cancel()
         await task.value
         XCTAssertEqual(announcer.announcements,
                        [AccessibilityAnnouncement.testSweepStarted,
                         AccessibilityAnnouncement.testSweepEnded],
                        "the end announcement fires once however the sweep ends")
+    }
+
+    /// A sweep Task cancelled before its body runs is a complete no-op:
+    /// nothing announces, the flag never goes up, and no pad sounds — a
+    /// sweep that a strike or a replacing toggle beat to the draw never
+    /// speaks into the play. (Without the cancelled-before-start guard,
+    /// the body ran anyway: start and end announced and pad 0 sounded.)
+    func testSweepTaskCancelledBeforeStartAnnouncesNothing() async throws {
+        let announcer = RecordingAnnouncer()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio, announcer: announcer,
+                                  testSweepInterval: 0.05)
+
+        let task = Task { await state.runTestSweep() }
+        task.cancel()
+        await task.value
+        XCTAssertEqual(announcer.announcements, [], "a never-started sweep never speaks")
+        XCTAssertTrue(audio.calls.isEmpty, "a never-started sweep sounds no pad")
+        XCTAssertFalse(state.isTestSweeping, "the flag never went up")
     }
 
     /// The sweep's guard refusal announces nothing: with a record gesture

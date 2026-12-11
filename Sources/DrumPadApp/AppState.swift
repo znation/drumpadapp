@@ -588,6 +588,12 @@ final class AppState: ObservableObject {
     /// however the sweep ends — completion, cancellation, or a zero-pad
     /// range.
     func runTestSweep() async {
+        // A Task cancelled before its first line (a strike or a replacing
+        // toggle landing between the Task's creation and its body) must be
+        // a complete no-op: without this guard the body still ran — the
+        // flag went up, the start announced, and pad 0 sounded — leaking
+        // diagnostic output into the play it was meant to yield to.
+        guard !Task.isCancelled else { return }
         isTestSweeping = true
         announcer.announce(AccessibilityAnnouncement.testSweepStarted)
         defer {
@@ -605,13 +611,19 @@ final class AppState: ObservableObject {
     /// Toggles the sweep from the grown-ups sheet's Sounds row: cancels the
     /// in-flight sweep, or — when a record gesture is armed or pending (a
     /// held long-press below the threshold) — does nothing (a sweep must
-    /// never bleed into a child's recording), otherwise starts one.
+    /// never bleed into a child's recording), otherwise starts one. Starting
+    /// replaces any held Task first: a previous Task whose body has not run
+    /// yet (`isTestSweeping` still false) would otherwise keep running
+    /// uncancelled — two concurrent sweeps, and a handle lost to any later
+    /// `stopTestSweep()`. Cancelling it first makes it a no-op (the
+    /// cancelled-before-start guard in `runTestSweep`).
     func toggleTestSweep() {
         if isTestSweeping {
             testSweepTask?.cancel()
             return
         }
         guard recordingPad == nil, session.pendingRecordPad == nil else { return }
+        testSweepTask?.cancel()
         testSweepTask = Task { await self.runTestSweep() }
     }
 
