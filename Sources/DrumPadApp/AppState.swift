@@ -600,8 +600,15 @@ final class AppState: ObservableObject {
     /// caller. No-op while microphone access is not granted, and no-op while
     /// remap learn mode is armed (`learningPad != nil`): a long-press then is
     /// refused, leaving the gesture slot free and learn mode untouched.
+    /// A record press ends an in-flight "Test all pads" sweep:
+    /// `stopTestSweep()` runs before the press so the sweep's remaining pads
+    /// never sound into the mic — the counterpart of `toggleTestSweep`'s
+    /// armed-recording guard, with the child's long-press (explicit intent)
+    /// winning over the grown-up's diagnostic. The `learningPad` guard stays
+    /// first: a press refused in learn mode never touches the sweep.
     func recordPress(pad: Int) async {
         guard learningPad == nil else { return }
+        stopTestSweep()
         await recording.press(pad: pad)
     }
 

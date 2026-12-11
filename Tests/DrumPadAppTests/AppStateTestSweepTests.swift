@@ -3,7 +3,7 @@
 // only); the sweep is ignored while a recording gesture is armed, ends
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
-// makes.
+// makes — and a record press ends an in-flight sweep.
 
 import XCTest
 @testable import DrumPadApp
@@ -144,5 +144,43 @@ final class AppStateTestSweepTests: XCTestCase {
         XCTAssertFalse(state.isTestSweeping, "a stopped sweep clears the flag")
         XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
                           "the stop ends the sweep between pads, not after all 16")
+    }
+
+    /// A record press ends an in-flight sweep: with a 1 s interval the sweep
+    /// parks in its first inter-pad sleep after playing pad 0; `recordPress`
+    /// cancels it through `stopTestSweep()` before arming the gesture (the
+    /// `ArmedTestMic` pattern), so the gesture arms, the flag clears, and the
+    /// remaining pads never sound. (A missing `stopTestSweep()` call would
+    /// leave the flag set with the call count growing toward 16; a
+    /// `stopTestSweep()` placed before the `learningPad` guard would also
+    /// end the sweep from a press refused in learn mode.)
+    func testRecordPressEndsAnInFlightSweep() async throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: ArmedTestMic(),
+                                  testSweepInterval: 1.0)
+
+        state.toggleTestSweep()
+        var spins = 0
+        while audio.calls.isEmpty && spins < 10_000 {
+            await Task.yield()
+            spins += 1
+        }
+        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = RecordingSession.longPressThreshold
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3, "the record press arms the gesture")
+
+        var settle = 0
+        while state.isTestSweeping && settle < 10_000 {
+            await Task.yield()
+            settle += 1
+        }
+        XCTAssertFalse(state.isTestSweeping, "the record press ends the in-flight sweep")
+        XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
+                          "the ended sweep never sounds the remaining pads")
     }
 }
