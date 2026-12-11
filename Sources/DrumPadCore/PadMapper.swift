@@ -112,18 +112,7 @@ final class PadMapper {
         guard PadLayout.isValid(pad) else {
             throw RemapError.padOutOfRange(pad)
         }
-        // Displace the destination pad's existing note, if any: it is
-        // unbound and left unmapped.
-        if let existing = noteForPad[pad], existing != note {
-            padForNote[existing] = nil
-        }
-        // Unbind the note's previous pad, if any.
-        if let oldPad = padForNote[note] {
-            noteForPad[oldPad] = nil
-        }
-        padForNote[note] = pad
-        noteForPad[pad] = note
-        manuallyRemappedNotes.insert(note)
+        bind(note: note, toPad: pad)
     }
 
     /// A snapshot of the manual bindings: each manually remapped note and
@@ -150,19 +139,24 @@ final class PadMapper {
         for (note, pad) in bindings {
             guard MIDINote.isValid(note) else { continue }
             guard PadLayout.isValid(pad) else { continue }
-            // Identical to remap(note:toPad:) minus the throws: the range
-            // guards are the only divergent code, so the displacement
-            // semantics cannot drift from the live path.
-            if let existing = noteForPad[pad], existing != note {
-                padForNote[existing] = nil
-            }
-            if let oldPad = padForNote[note] {
-                noteForPad[oldPad] = nil
-            }
-            padForNote[note] = pad
-            noteForPad[pad] = note
-            manuallyRemappedNotes.insert(note)
+            bind(note: note, toPad: pad)
         }
+    }
+
+    /// Displaces any existing note on the destination pad, unbinds the
+    /// note's previous pad, writes both dictionary entries, and marks the
+    /// note as manually remapped. Shared by `remap(note:toPad:)` and
+    /// `restore(bindings:)` so the displacement semantics cannot drift.
+    private func bind(note: Int, toPad pad: Int) {
+        if let existing = noteForPad[pad], existing != note {
+            padForNote[existing] = nil
+        }
+        if let oldPad = padForNote[note] {
+            noteForPad[oldPad] = nil
+        }
+        padForNote[note] = pad
+        noteForPad[pad] = note
+        manuallyRemappedNotes.insert(note)
     }
 
     /// Returns the mapper to its freshly-constructed state: no pad
