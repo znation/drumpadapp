@@ -1191,6 +1191,16 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadAppTests/MIDILinkStartTests.swift).
 - The real CoreMIDI notification-callback wiring (the OS topology-change
   notification that triggers `rescan()`) is verified only on a device.
+- `MIDILinkBackend.makeLive()`'s real closures are exercised directly against
+  the host's CoreMIDI (no fake backend, no sources required): `source(index)`
+  reports `nil` for any out-of-range index (including one-past-the-end),
+  `stringProperty` reports `nil` — never `""` — when a property read of a
+  nonexistent endpoint fails, `connectSource`/`disconnectSource` report a
+  non-zero `OSStatus` for nonexistent refs (0 means connected/done), and
+  `releaseSourceIdentity` drops exactly the +1 retain it was handed (observed
+  via the object's retain count — debug-build ARC lifetimes make weak-ref
+  dealloc checks unreliable on this toolchain) and no-ops on a `nil` refCon.
+  Pinned by `MIDILinkLiveBackendTests` (Tests/DrumPadAppTests/).
 
 ## Synthesis (Sources/DrumPadCore/SynthKit.swift, SynthKitDrums.swift, SynthKitFun.swift, SynthPrimitives.swift, SynthSampleRate.swift)
 
