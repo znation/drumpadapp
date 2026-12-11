@@ -8,8 +8,11 @@
 //
 // Also pins rescan()'s source-enumeration failure behavior: a transient
 // property-read failure for an already-connected source must NOT evict
-// it (the enumeration is incomplete, so absence proves nothing), while a
-// complete enumeration that omits a connected source must evict it.
+// it (the enumeration is incomplete, so absence proves nothing), a nil
+// `source(index)` read for a listed index is the same incomplete-
+// enumeration gap, and a complete enumeration that omits a connected
+// source must evict it. A refused `connectSource` must release the
+// identity it was handed (leak-free) and leave the source to be retried.
 
 import CoreMIDI
 import XCTest
@@ -177,6 +180,13 @@ final class MIDILinkStartTests: XCTestCase {
         /// rescan() reads a source's unique id then its name, in that
         /// order, and a `nil` at the front fails that read.
         var propertyReadQueue: [MIDIEndpointRef: [String?]] = [:]
+        /// Source indices whose `source(index)` read yields nil even though
+        /// `sourceCount` lists them (the enumeration-gap flake rescan() must
+        /// treat as an incomplete enumeration).
+        var nilSourceIndices: Set<Int> = []
+        /// The OSStatus `connectSource` returns (flip from noErr to a
+        /// refusal to drive the refused-connect path).
+        var connectStatus: OSStatus = noErr
 
         /// Scripts the next `stringProperty` reads for `endpoint`
         /// (unique id first, then name; a `nil` entry fails the read).
@@ -185,6 +195,9 @@ final class MIDILinkStartTests: XCTestCase {
         }
         /// Endpoints passed to the last `connectSource` calls, in order.
         var connectedEndpoints: [MIDIEndpointRef] = []
+        /// refCons handed to `connectSource`, in order — the refused-connect
+        /// path must release the very identity it was handed.
+        var connectedRefCons: [UnsafeMutableRawPointer?] = []
         /// Endpoints passed to `disconnectSource`, in order.
         var disconnectedEndpoints: [MIDIEndpointRef] = []
         /// refCons passed to `releaseSourceIdentity`, in order.
@@ -197,7 +210,8 @@ final class MIDILinkStartTests: XCTestCase {
                 disposeClient: { _ in },
                 sourceCount: { [weak self] in self?.sourcesByIndex.count ?? 0 },
                 source: { [weak self] index in
-                    guard let self, index < self.sourcesByIndex.count else { return nil }
+                    guard let self, index < self.sourcesByIndex.count,
+                          !self.nilSourceIndices.contains(index) else { return nil }
                     return self.sourcesByIndex[index]
                 },
                 stringProperty: { [weak self] endpoint, _ in
@@ -207,9 +221,10 @@ final class MIDILinkStartTests: XCTestCase {
                     self?.propertyReadQueue[endpoint] = queue
                     return value
                 },
-                connectSource: { [weak self] _, endpoint, _ in
+                connectSource: { [weak self] _, endpoint, refCon in
                     self?.connectedEndpoints.append(endpoint)
-                    return noErr
+                    self?.connectedRefCons.append(refCon)
+                    return self?.connectStatus ?? noErr
                 },
                 disconnectSource: { [weak self] _, endpoint in
                     self?.disconnectedEndpoints.append(endpoint)
@@ -284,6 +299,70 @@ final class MIDILinkStartTests: XCTestCase {
         XCTAssertEqual(state.connectionStatus, .disconnected)
         XCTAssertEqual(recorder.releasedRefCons.count, 1,
                        "the evicted connection's identity must be released")
+    }
+
+    /// An enumeration whose `source(index)` read yields nil for a listed
+    /// index (the gap between a source's existence and its readable
+    /// identity): that index is skipped, the enumeration is incomplete, and
+    /// the eviction pass is skipped with it — an already-connected source
+    /// missing from the pass-through must NOT be evicted over the gap, while
+    /// a readable NEW source later in the same enumeration still connects.
+    func testNilSourceEnumerationSkipsTheGapAndBlocksEviction() throws {
+        let state = try makeState(clock: Clock())
+        let recorder = RescanRecorder()
+        recorder.sourcesByIndex = [0x11]
+        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        let link = MIDILink(appState: state, backend: recorder.backend())
+        link.start()
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11])
+
+        // Topology change with a gap at index 0 (its source read fails) and
+        // a readable new source at index 1.
+        recorder.nilSourceIndices = [0]
+        recorder.sourcesByIndex = [0x11, 0x22]
+        recorder.queueReads(0x22, ["other-2", "Other"])
+        link.rescan()
+
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x22],
+                       "the readable new source connects; the gapped index is skipped")
+        XCTAssertEqual(recorder.disconnectedEndpoints, [],
+                       "an incomplete enumeration must not evict a live connection")
+        XCTAssertEqual(recorder.releasedRefCons, [],
+                       "the surviving connection keeps its identity refCon")
+        XCTAssertEqual(state.connectionStatus, .connected)
+    }
+
+    /// A refused `connectSource` (non-`noErr` status): the +1-retained
+    /// identity handed to CoreMIDI is released right there — the refusal
+    /// path must leak nothing — no connection is stored, AppState hears no
+    /// appearance, and the next enumeration retries the source instead of
+    /// treating the refusal as a live connection.
+    func testRefusedSourceConnectReleasesIdentityAndRetriesNextPass() throws {
+        let state = try makeState(clock: Clock())
+        let recorder = RescanRecorder()
+        recorder.sourcesByIndex = [0x11]
+        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        // Any status other than noErr is a refusal; rescan() only compares
+        // against noErr, so the exact code is not part of the contract.
+        recorder.connectStatus = OSStatus(bitPattern: 0x88880001)
+        let statusBefore = state.connectionStatus
+        let link = MIDILink(appState: state, backend: recorder.backend())
+        link.start()
+
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11],
+                       "the refused source was still handed to connectSource")
+        XCTAssertEqual(recorder.releasedRefCons, recorder.connectedRefCons,
+                       "the refusal path releases the very identity it was handed")
+        XCTAssertEqual(state.connectionStatus, statusBefore,
+                       "a refused connect reports no appearance to AppState")
+
+        // The refusal is not a connection: the next complete pass connects.
+        recorder.connectStatus = noErr
+        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        link.rescan()
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x11],
+                       "the refused source is retried, not treated as connected")
+        XCTAssertEqual(state.connectionStatus, .connected)
     }
 }
 

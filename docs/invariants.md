@@ -1103,7 +1103,7 @@ commit when a merge changes a guarantee.
   falls back to "unknown"/"MIDI source". Pinned by `MIDILinkTests`
   (identity routing; nil-identity default name).
 - `MIDILink.start()` runs its CoreMIDI lifecycle through the injectable
-  `MIDILinkBackend` seam (`.live` wraps the real `MIDIClientCreate` /
+  `MIDILinkBackend` seam (`makeLive()` wraps the real `MIDIClientCreate` /
   `MIDIInputPortCreate` / `MIDIClientDispose`). A refused **port** creation
   after a successful client creation must dispose that client — its
   notification callback holds an unretained pointer to the link, so a leaked
@@ -1136,8 +1136,21 @@ commit when a merge changes a guarantee.
   (`start()` + `isLive` over the real link) is run by
   `testSceneBecameActiveRunsTheLaunchWiredMIDIRetryClosure`, whose outcome
   adapts to the host's CoreMIDI availability.
-- The remaining CoreMIDI wiring (source enumeration, notification callbacks)
-  is verified only on a device (no host-side test exists for it).
+- `MIDILink.rescan()`'s enumeration/eviction logic is pinned host-side through
+  the same seam: an incomplete enumeration — a transient property-read failure
+  or a nil `source(index)` read for a listed index — skips the eviction pass,
+  so a flaky read never disconnects a live controller; a complete enumeration
+  that omits a connected source evicts it (disconnect, `midiEndpointDisappeared`,
+  identity refCon released — no leak per reconnect cycle); and a refused
+  `connectSource` releases the +1-retained identity it was handed, stores no
+  connection, reports no appearance, and is retried on the next pass. Pinned by
+  `testTransientPropertyReadFailureDoesNotEvictLiveConnection`,
+  `testCompleteEnumerationEvictsVanishedSourceAndReleasesIdentity`,
+  `testNilSourceEnumerationSkipsTheGapAndBlocksEviction`, and
+  `testRefusedSourceConnectReleasesIdentityAndRetriesNextPass`
+  (Tests/DrumPadAppTests/MIDILinkStartTests.swift).
+- The real CoreMIDI notification-callback wiring (the OS topology-change
+  notification that triggers `rescan()`) is verified only on a device.
 
 ## Synthesis (Sources/DrumPadCore/SynthKit.swift, SynthKitDrums.swift, SynthKitFun.swift, SynthPrimitives.swift, SynthSampleRate.swift)
 
