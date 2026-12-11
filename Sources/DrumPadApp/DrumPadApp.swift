@@ -78,11 +78,19 @@ final class AppStateLaunch: ObservableObject {
                         timer.invalidate()
                         return
                     }
-                    // The synchronous half runs inline: the timer callback is
-                    // already on the main thread. Only the capture finalization
-                    // hop is async — at the 8 s auto-cap the tick may await the
-                    // mic, which suspends instead of blocking the main thread.
-                    state.tickFlashExpiry()
+                    // The timer callback already runs on the main thread;
+                    // `assumeIsolated` keeps the flash-expiry tick synchronous
+                    // there (a Task hop is not observable to tests that spin
+                    // the run loop). The macOS 13 package floor is a dev-only
+                    // convenience — the shipping app is iOS 17+ — so below
+                    // that floor the tick falls back to a main-actor hop. At
+                    // the 8 s auto-cap the gesture tick may await the mic,
+                    // which suspends instead of blocking the main thread.
+                    if #available(macOS 14, iOS 17, *) {
+                        MainActor.assumeIsolated { state.tickFlashExpiry() }
+                    } else {
+                        Task { @MainActor in state.tickFlashExpiry() }
+                    }
                     Task { @MainActor in
                         await state.tickRecordGesture()
                     }

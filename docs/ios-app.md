@@ -12,7 +12,8 @@ exactly as before.
    team. The bundle id is `com.drumpad.app`; change it if your team already claims that
    identifier. (Device signing is yours to set — it cannot be pre-configured in the repo.)
 3. Pick a connected iPad — or an iPad simulator — in the run-destination menu and press
-   **Run**. The target is iPad-only, iPadOS 17+, landscape-only.
+   **Run**. The target is iPad-only, iPadOS 17+, and supports all four orientations
+  (landscape-first by design, as the brief specifies).
 
 The shared scheme `DrumPad` also builds headlessly:
 
@@ -34,8 +35,9 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   directly and links the `DrumPadCore` library product from the repo's `Package.swift`
   via a local package reference. No duplicated sources, no second `@main` — the entry
   point is the existing `@main struct DrumPadApp` in `Sources/DrumPadApp/DrumPadApp.swift`.
-- `DrumPad/Info.plist` — bundle id, microphone usage string, landscape-only iPad
-  orientations, and the launch screen. The icon name (`CFBundleIconName`) is injected
+- `DrumPad/Info.plist` — bundle id, microphone usage string, iPad orientations
+  (all four — App Store review requires full-orientation support; pinned by
+  `ShippingManifestTests.testAllOrientations`), and the launch screen. The icon name (`CFBundleIconName`) is injected
   by the asset catalog compiler, not stored here.
 - `DrumPad/Assets.xcassets/AppIcon.appiconset` — the app icon: a 4×4 grid of pads in
   the per-sound `KitPalette` colors. Regenerate with `swift Tools/make_app_icon.swift`

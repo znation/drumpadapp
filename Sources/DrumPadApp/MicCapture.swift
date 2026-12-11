@@ -67,7 +67,8 @@ final class AVMicCapture: MicCapture {
     /// left behind (its `stop()` never ran, so its `samples(from:)` defer —
     /// the only deletion path — never executed). internal (not private) so
     /// tests can pin the sweep against files written with the same prefix.
-    static let captureFilePrefix = "drumpad-capture-"
+    /// `nonisolated`: a constant read off the main actor by the sweep below.
+    nonisolated static let captureFilePrefix = "drumpad-capture-"
 
     private let sampleRate: Double
     /// The in-flight capture's file, generated fresh on every `start()` so
