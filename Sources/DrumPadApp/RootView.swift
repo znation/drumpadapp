@@ -63,29 +63,17 @@ struct RootView: View {
             // A degraded launch (the audio session or engine failed at
             // launch) stays visible: the user must be able to tell a broken
             // audio stack from a muted one.
-            if let note = Self.degradedAudioNote(audioDegraded: appState.audioDegraded) {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundColor(.orange)
-            }
+            statusNote(Self.degradedAudioNote(audioDegraded: appState.audioDegraded))
             // A definitive Bluetooth blocker (permission denied or the radio
             // off) explains why no pads are found on the main screen itself,
             // so a grown-up need not open the ⚙️ sheet to learn it; independent
             // of the degraded-audio note — both can render together.
-            if let note = Self.bluetoothBlockerNote(connection: appState.connectionStatus,
-                                                    blocker: appState.bluetoothBlocker) {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundColor(.orange)
-            }
+            statusNote(Self.bluetoothBlockerNote(connection: appState.connectionStatus,
+                                                 blocker: appState.bluetoothBlocker))
             // A refused MIDI start (onStartFailure) gets the same treatment:
             // the main screen names why no controller can connect. Own slot —
             // a degraded audio stack and a refused MIDI start can show both.
-            if let note = Self.midiStartFailedNote(midiStartFailed: appState.midiStartFailed) {
-                Text(note)
-                    .font(.footnote)
-                    .foregroundColor(.orange)
-            }
+            statusNote(Self.midiStartFailedNote(midiStartFailed: appState.midiStartFailed))
             // Recording is a grown-up gesture with no visible affordance
             // until it happens; the hint keeps it discoverable without
             // putting any control within a child's reach.
@@ -278,6 +266,19 @@ struct RootView: View {
                          brightness: KitPalette.brightness)
         }
         return Color.gray.opacity(0.25)
+    }
+
+    /// The status-area note style, in one place: an orange footnote, rendered
+    /// only when the note is non-nil. Each note keeps its own slot — several
+    /// can render together.
+    private func statusNote(_ note: String?) -> some View {
+        Group {
+            if let note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundColor(.orange)
+            }
+        }
     }
 
     /// Green when connected, gray otherwise — a switch over `ConnectionStatus`
