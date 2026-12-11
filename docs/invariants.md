@@ -743,7 +743,14 @@ commit when a merge changes a guarantee.
   set when the gesture arms (0.6 s via tick) and cleared when it stops.
   `recordPress(pad:)` ends an in-flight "Test all pads" sweep through
   `stopTestSweep()` before pressing — pinned by
-  `testRecordPressEndsAnInFlightSweep` (Tests/DrumPadAppTests/). The other
+  `testRecordPressEndsAnInFlightSweep` (Tests/DrumPadAppTests/). So does any
+  strike: `feed(note:velocity:)` and `strike(pad:velocity:)` each call
+  `stopTestSweep()` at the top (a no-op when idle), so live play always ends
+  the diagnostic sweep; the ending strike still plays and flashes its own pad
+  through the normal `playStrike` path, and the sweep's existing `defer`
+  announces `testSweepEnded` (pinned in AppStateAnnounceTests) — pinned by
+  `testHardwareStrikeEndsAnInFlightSweep` and
+  `testOnScreenTapEndsAnInFlightSweep` (Tests/DrumPadAppTests/). The other
   direction: `toggleTestSweep()` also refuses a pending candidate
   (`PadSession.pendingRecordPad`, a held long-press below the 0.6 s
   threshold), so a sweep never starts under a press that is about to arm —

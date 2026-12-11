@@ -527,6 +527,10 @@ final class AppState: ObservableObject {
     /// published mirrors.
     @discardableResult
     func feed(note: Int, velocity: Int) -> PadSessionOutcome? {
+        // Live play wins over the grown-ups diagnostic: a strike ends any
+        // in-flight "Test all pads" sweep (a no-op when idle — the same call
+        // `recordPress` makes), so the sweep never competes with real play.
+        stopTestSweep()
         let endpoint = MIDIEndpointInfo(id: "simulated", name: "Simulated SMC-PAD", isSource: true)
         session.endpointAppeared(endpoint)
         let outcome = routeStrike(PadEvent(note: note, velocity: velocity), from: endpoint)
@@ -541,6 +545,9 @@ final class AppState: ObservableObject {
     /// the activity log and discovery is untouched.
     @discardableResult
     func strike(pad: Int, velocity: Int) -> PadSessionOutcome? {
+        // Live play wins over the diagnostic: an on-screen tap ends any
+        // in-flight sweep, same seam as `feed(note:velocity:)`.
+        stopTestSweep()
         let outcome = session.strike(pad: pad, velocity: velocity)
         playStrike(outcome)
         sync()

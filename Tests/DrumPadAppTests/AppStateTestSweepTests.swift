@@ -4,8 +4,9 @@
 // ends
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
-// makes — a second `toggleTestSweep()` ends the sweep it started, and a
-// record press ends an in-flight sweep.
+// makes — a second `toggleTestSweep()` ends the sweep it started, a
+// record press ends an in-flight sweep, and a hardware strike or an
+// on-screen tap ends it too.
 
 import XCTest
 @testable import DrumPadApp
@@ -207,6 +208,61 @@ final class AppStateTestSweepTests: XCTestCase {
 
         await assertSweepEnded(state, audio,
                                flagMessage: "the record press ends the in-flight sweep",
+                               countMessage: "the ended sweep never sounds the remaining pads")
+    }
+
+    /// A hardware strike ends an in-flight sweep: live play wins over the
+    /// grown-ups diagnostic. The session maps first through 16 discovery
+    /// feeds (each silent, and each one's `stopTestSweep()` a no-op while
+    /// idle), then the sweep starts and parks after pad 0; the mapped feed
+    /// ends the sweep, and the strike itself still sounds and flashes its
+    /// own pad. (A missing `stopTestSweep()` at the top of `feed` would
+    /// leave the flag set with the count growing toward 16.)
+    func testHardwareStrikeEndsAnInFlightSweep() async throws {
+        let (_, audio, state) = try await startSweepAndPark { s in
+            // Discovery feeds 1…16 complete auto-map before the sweep
+            // starts, so the ending strike routes to a real pad.
+            for note in 1...16 { s.feed(note: note, velocity: 100) }
+            XCTAssertTrue(s.isMapped, "16 discovery feeds complete auto-map")
+            s.toggleTestSweep()
+        }
+
+        let outcome = state.feed(note: 5, velocity: 127)
+        XCTAssertNotNil(outcome, "a mapped strike sounds through the normal path")
+
+        // The ending strike still plays: its audio call is the most recent,
+        // and its flash is on the grid (the injected clock never advanced,
+        // so nothing expired).
+        XCTAssertEqual(audio.calls.last?.pad, outcome?.pad,
+                       "the strike that ended the sweep plays its own pad")
+        state.tickFlashExpiry()
+        XCTAssertTrue(state.flashingPads.contains(outcome?.pad ?? -1),
+                      "the strike that ended the sweep flashes its own pad")
+
+        await assertSweepEnded(state, audio,
+                               flagMessage: "the hardware strike ends the in-flight sweep",
+                               countMessage: "the ended sweep never sounds the remaining pads")
+    }
+
+    /// An on-screen tap ends an in-flight sweep the same way: `strike(pad:
+    /// velocity:)` — the RootView tap seam — cancels through `stopTestSweep()`
+    /// at the top, the tap sounds its own pad even unmapped, and the sweep
+    /// flag clears. (A missing `stopTestSweep()` at the top of `strike` would
+    /// leave the flag set with the count growing toward 16.)
+    func testOnScreenTapEndsAnInFlightSweep() async throws {
+        let (_, audio, state) = try await startSweepAndPark { $0.toggleTestSweep() }
+
+        let outcome = state.strike(pad: 7, velocity: 100)
+        XCTAssertNotNil(outcome, "an on-screen tap always sounds")
+
+        XCTAssertEqual(audio.calls.last?.pad, 7,
+                       "the tap that ended the sweep plays its own pad")
+        state.tickFlashExpiry()
+        XCTAssertTrue(state.flashingPads.contains(7),
+                      "the tap that ended the sweep flashes its own pad")
+
+        await assertSweepEnded(state, audio,
+                               flagMessage: "the on-screen tap ends the in-flight sweep",
                                countMessage: "the ended sweep never sounds the remaining pads")
     }
 
