@@ -66,6 +66,21 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(a.voiceIsOverride, e.voiceIsOverride, file: file, line: line)
     }
 
+    /// Strikes each note in `notes` from `source` at velocity 127 — the
+    /// evidence velocity the bank-switch/stale detectors count — and asserts
+    /// every strike returns nil: an unmapped note stays silent, routing
+    /// nothing and re-mapping nothing, until a threshold is crossed.
+    private func assertSilentUnmappedStrikes(
+        _ session: PadSession, _ notes: ClosedRange<Int>, from source: MIDIEndpointInfo,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for note in notes {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: source),
+                         "note \(note) is unmapped: its strike must stay silent",
+                         file: file, line: line)
+        }
+    }
+
     // MARK: - Zero-config flow
 
     func testZeroConfigFlow() throws {
@@ -1533,9 +1548,7 @@ final class PadSessionTests: XCTestCase {
         // clears the endpoint's evidence by design, so "still routes" and
         // "accumulating toward 16" cannot be demonstrated in one sequence;
         // the liveness check happens before the evidence round.)
-        for note in 102...116 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 102...116, from: endpoint)
 
         // The 16th distinct unmapped strike (note 101) returns nil and
         // re-maps the session from {101…116}: no relaunch, no grown-up action.
@@ -1556,9 +1569,7 @@ final class PadSessionTests: XCTestCase {
 
         // 15 distinct unmapped strikes accumulate as evidence — below the
         // 16-distinct threshold the working map is untouched.
-        for note in 102...116 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 102...116, from: endpoint)
 
         // A successful trigger of an old-bank note is evidence against a
         // switch: it clears the endpoint's evidence set.
@@ -1590,12 +1601,8 @@ final class PadSessionTests: XCTestCase {
         // Post-map, each endpoint strikes 8 distinct unmapped notes. Below
         // the 16-distinct threshold, a second controller's stray notes must
         // not touch a working map: no re-map, and both banks still route.
-        for note in 20...27 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
-        for note in 30...37 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpointB))
-        }
+        assertSilentUnmappedStrikes(session, 20...27, from: endpoint)
+        assertSilentUnmappedStrikes(session, 30...37, from: endpointB)
         XCTAssertTrue(session.isMapped)
         XCTAssertEqual(session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)?.pad, 2)
         XCTAssertEqual(session.handle(PadEvent(note: 100, velocity: 100), from: endpointB)?.pad, 9)
@@ -1608,9 +1615,7 @@ final class PadSessionTests: XCTestCase {
         // 16 distinct unmapped strikes all return nil and nothing re-maps:
         // silently discarding a saved grown-ups configuration is worse than
         // a silent grid an adult can fix ("Reset remap" recovers).
-        for note in 101...116 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 101...116, from: endpoint)
         XCTAssertTrue(session.isMapped)
         XCTAssertEqual(session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)?.pad, 7)
         XCTAssertEqual(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)?.pad, 4)
@@ -1627,9 +1632,7 @@ final class PadSessionTests: XCTestCase {
         try session.remap(note: 3, toPad: 7)
         XCTAssertFalse(session.remapLooksStale, "a fresh session is not stale")
 
-        for note in 101...116 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 101...116, from: endpoint)
         XCTAssertTrue(session.remapLooksStale)
         XCTAssertTrue(session.isMapped, "the flag never re-maps")
 
@@ -1644,9 +1647,7 @@ final class PadSessionTests: XCTestCase {
         let (session, _) = try makeMappedSession()
         try session.remap(note: 3, toPad: 7)
 
-        for note in 102...116 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 102...116, from: endpoint)
         XCTAssertFalse(session.remapLooksStale, "15 distinct notes are below the 16-threshold")
     }
 
@@ -1658,9 +1659,7 @@ final class PadSessionTests: XCTestCase {
         try session.remap(note: 3, toPad: 7)
 
         // 10 distinct unmapped strikes: below the threshold, no flag.
-        for note in 101...110 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 101...110, from: endpoint)
         XCTAssertFalse(session.remapLooksStale)
 
         // The bound note sounds: the endpoint's stale evidence is cleared.
@@ -1668,9 +1667,7 @@ final class PadSessionTests: XCTestCase {
 
         // 6 more distinct unmapped strikes — 16 total, but the set restarted
         // at the successful trigger, so only 6 remain and the flag stays down.
-        for note in 111...116 {
-            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
-        }
+        assertSilentUnmappedStrikes(session, 111...116, from: endpoint)
         XCTAssertFalse(session.remapLooksStale)
     }
 
