@@ -5,6 +5,52 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### A failed recording says so: the grown-ups sheet reports when the last recording did not take (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** When a record gesture's mic finalization throws, `AppState.lastCaptureFailed`
+is raised (via `RecordingGesture.onCaptureFailure`) and pinned by tests — but no view
+reads it: a grown-up opening the sheet sees no signal, and the child's recording has
+silently vanished while the pad keeps its kit sound. `RecordingGesture.swift`'s own doc
+already promises "the app layer surfaces that instead of letting the child's recording
+vanish silently"; this plan delivers the surfacing, the last read-out in the
+permission/blocker/stale-flag row series (mic-denied row, Bluetooth blocker row, stale-remap
+row). A too-short discard stays silent by design (PLANS-DONE: a discard is intended, not a
+failure) — only the thrown-finalization flag renders.
+
+**Approach.** No AppState or RecordingGesture change: the flag is already `@Published
+private(set)`, cleared when a new gesture arms or a later recording commits, so the sheet
+re-reads it at render like `permissionStatus`.
+
+- `GrownUpsSheet`: add a read-only static `Self.captureFailedRow(captureFailed: Bool) ->
+  String?` — `true` → "The last recording didn't take — that pad still plays its original
+  sound. Hold the pad again to try once more.", `false` → nil. In the Recordings section,
+  after the `recordedPadsRow` text and before the "Restore pad sounds" LongPressRow, render
+  the row as tap-free `.secondary` text when non-nil, exactly like `recordingBlockedRow`.
+  Plain text, no gesture — same harmlessness class as the other read-only rows.
+
+**Files touched.** `Sources/DrumPadApp/GrownUpsSheet.swift`,
+`Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+
+1. Given `lastCaptureFailed == true`, opening the grown-ups sheet shows the Recordings
+   section row with the exact pinned wording above; given `false`, no row appears.
+2. The row string is pinned as a static in `GrownUpsSheetWordingTests` (new test, e.g.
+   `testCaptureFailedRowOnlyWhenFlagRaised`), mirroring `testStaleRemapRowOnlyWhenFlagRaised`;
+   the row's render condition and placement are verifiable by reading `GrownUpsSheet` — no
+   host-side SwiftUI tests exist.
+3. The flag lifecycle is unchanged: `AppStateRecordTests`' capture-failure tests
+   (`testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
+   `testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`,
+   `testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure`) pass unmodified — this
+   plan adds no state change, only a read-out.
+4. A too-short discard still renders no row: `testTooShortReleaseDiscardsCaptureWithoutCommit`
+   leaves `lastCaptureFailed` false, so the row's condition never fires for discards.
+5. `docs/invariants.md`: the app-layer capture-failure bullet gains a sentence that the
+   flag surfaces as the GrownUpsSheet Recordings-section row, and the RootView +
+   GrownUpsSheet + DrumPadApp section gains a bullet pinning the row wording to its test.
+6. `swift build` and `swift test` pass.
+
 ### Grown-ups "Test all pads" sweep: the sheet plays all 16 pads in order so a grown-up can hear the kit (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** PLAN.md §12 criteria 1 and 3 (all 16 pads trigger the correct sounds; first launch needs zero setup) and the M0/M5 exits (pad ports identified on real hardware; TestFlight with a real kid and real SMC-PAD) all need a grown-up to verify every pad sounds after setup. Today that means striking hardware pads one by one with no read-out of what *should* sound. The grown-ups sheet already answers every other setup question (controller name, remap shortfall, recorded pads, activity log), but nothing plays the kit back in order. Add a plain-tap "Test all pads" button that plays pads 0–15 in reading order, once each, at the session master volume — sound only, no flash, no haptics — so a grown-up hears the whole kit (or this session's recorded overrides, which ride the same loaded buffers) in one gesture.

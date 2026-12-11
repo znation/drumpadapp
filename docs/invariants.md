@@ -1248,7 +1248,9 @@ commit when a merge changes a guarantee.
   failed — not "nothing recorded") also ends the gesture with no commit but
   is reported: `AppState.lastCaptureFailed` is set via the gesture's
   `onCaptureFailure` callback, cleared when a new gesture arms or a later
-  recording commits. A throw landing while a newer gesture is armed
+  recording commits, and surfaces as the GrownUpsSheet Recordings-section
+  failed-recording row (`GrownUpsSheet.captureFailedRow(captureFailed:)`,
+  pinned below). A throw landing while a newer gesture is armed
   republishes that newer pad and keeps the flag until the newer outcome;
   a background abort's discarded capture never flags (nothing was lost).
   Pinned by
@@ -1353,6 +1355,16 @@ commit when a merge changes a guarantee.
   a live read of `appState.permissionStatus` at sheet render, no gesture —
   gesture behavior is untouched (a denied press stays refused). Pinned by
   `testRecordingBlockedRowOnlyForDeniedPermission`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
+- The Recordings section's failed-recording row renders between the
+  recorded-pads row and "Restore pad sounds" only while
+  `appState.lastCaptureFailed` is true, via pure static wording through
+  `GrownUpsSheet.captureFailedRow(captureFailed:)`: "The last recording
+  didn't take — that pad still plays its original sound. Hold the pad again
+  to try once more." when raised, nil otherwise. Plain tap-free text, a live
+  read of the mirror at sheet render, no gesture — the flag's lifecycle is
+  unchanged (a too-short discard never raises it, so a discard renders no
+  row). Pinned by `testCaptureFailedRowOnlyWhenFlagRaised`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
 - The Remap section's shortfall read-out renders above "Start remap" only
   while the session is unmapped, via pure static wording through

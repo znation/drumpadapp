@@ -95,6 +95,19 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertNil(GrownUpsSheet.staleRemapRow(remapLooksStale: false))
     }
 
+    /// The Recordings section's failed-recording read-out: nil while the
+    /// last recording outcome is healthy, and the exact pinned wording once
+    /// `lastCaptureFailed` is raised. A flipped branch would either nag a
+    /// grown-up whose recordings took or hide the only signal that a
+    /// recording silently vanished.
+    func testCaptureFailedRowOnlyWhenFlagRaised() {
+        XCTAssertEqual(
+            GrownUpsSheet.captureFailedRow(captureFailed: true),
+            "The last recording didn't take — that pad still plays its "
+                + "original sound. Hold the pad again to try once more.")
+        XCTAssertNil(GrownUpsSheet.captureFailedRow(captureFailed: false))
+    }
+
     /// The Connection section's Bluetooth blocker row renders only on the
     /// two definitive negatives: the exact pinned wording for `.denied`
     /// (naming the Settings-app fix) and `.poweredOff` (naming the device

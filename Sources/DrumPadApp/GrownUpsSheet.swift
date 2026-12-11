@@ -69,7 +69,8 @@ struct GrownUpsSheet: View {
 
     /// A read-only, tap-free read-out row in secondary style — the sheet's
     /// one styling decision for state read-outs (remap shortfall, stale
-    /// remap, blocked mic, Bluetooth blocker, empty activity log), so a
+    /// remap, blocked mic, failed recording, Bluetooth blocker, empty
+    /// activity log), so a
     /// styling change moves all of them, same rationale as `LongPressRow`.
     /// Renders nothing when `text` is nil (the read-out's own condition).
     private struct ReadoutRow: View {
@@ -161,6 +162,15 @@ struct GrownUpsSheet: View {
                     // gesture — a plain tap-free text row, same harmlessness
                     // class as reading About.
                     Text(Self.recordedPadsRow(appState.recordedPads))
+                    // Failed-recording read-out: when the last record gesture's
+                    // mic finalization threw, say so — the child's recording
+                    // vanished while the pad keeps its kit sound, and this is
+                    // the grown-up's only signal. Read-only, tap-free text;
+                    // the flag clears when a new gesture arms or a later
+                    // recording commits, and the sheet re-reads it at render.
+                    ReadoutRow(text: Self.captureFailedRow(
+                        captureFailed: appState.lastCaptureFailed
+                    ))
                     // Destructive (discards this session's recordings) even
                     // though nothing is persisted: same long-press gate as
                     // "Reset remap" — a plain tap never erases them.
@@ -292,6 +302,19 @@ struct GrownUpsSheet: View {
         case nil:
             return nil
         }
+    }
+
+    /// The Recordings section's failed-recording read-out: nil while the
+    /// last recording outcome is healthy, otherwise the exact pinned wording
+    /// reporting that the last recording didn't take and how to retry —
+    /// a thrown mic finalization is the one capture loss the sheet can name
+    /// (a too-short discard is intended, not a failure, and never raises the
+    /// flag). Pinned by `GrownUpsSheetWordingTests`. The flag itself
+    /// (`AppState.lastCaptureFailed`) is the mirror this reads.
+    static func captureFailedRow(captureFailed: Bool) -> String? {
+        guard captureFailed else { return nil }
+        return "The last recording didn't take — that pad still plays its "
+            + "original sound. Hold the pad again to try once more."
     }
 
     /// One monitor row: "Note 60 · vel 100 · pad 6" for a routed strike —
