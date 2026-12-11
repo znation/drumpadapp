@@ -39,6 +39,30 @@ struct MIDILinkBackend {
         -> (OSStatus, MIDIPortRef)
     /// Disposes a client returned by `createClient`.
     var disposeClient: (MIDIClientRef) -> Void
+    /// The number of MIDI sources currently registered with CoreMIDI
+    /// (`MIDIGetNumberOfSources`).
+    var sourceCount: () -> Int
+    /// The source at `index` (`MIDIGetSource`); `nil` when the index is
+    /// out of range or the endpoint vanished under the enumeration.
+    var source: (Int) -> MIDIEndpointRef?
+    /// Reads one string property of a source endpoint
+    /// (`MIDIObjectGetStringProperty`); `nil` when the read fails or the
+    /// value is not a string. Bluetooth MIDI endpoints flake, so this must
+    /// stay honest about failure — callers treat `nil` as "unknown", never
+    /// as evidence of absence.
+    var stringProperty: (MIDIEndpointRef, CFString) -> String?
+    /// Connects the port to one source endpoint, passing `identity`'s
+    /// opaque pointer as the connection refCon
+    /// (`MIDIPortConnectSource`); returns the OSStatus (0 = connected).
+    var connectSource: (MIDIPortRef, MIDIEndpointRef, UnsafeMutableRawPointer?) -> OSStatus
+    /// Disconnects the port from one source endpoint
+    /// (`MIDIPortDisconnectSource`); returns the OSStatus.
+    var disconnectSource: (MIDIPortRef, MIDIEndpointRef) -> OSStatus
+    /// Releases the connection refCon handed to `connectSource` — the
+    /// `SourceIdentity` was created +1 retained for CoreMIDI, so the link
+    /// owns the release when the connection ends (without it, every
+    /// reconnect of a flaky endpoint leaks one identity object).
+    var releaseSourceIdentity: (UnsafeMutableRawPointer?) -> Void
 
     /// The real CoreMIDI calls.
     static let live = MIDILinkBackend(
@@ -52,7 +76,28 @@ struct MIDILinkBackend {
             let status = MIDIInputPortCreate(client, "DrumPad input" as CFString, read, refCon, &ref)
             return (status, ref)
         },
-        disposeClient: { MIDIClientDispose($0) }
+        disposeClient: { MIDIClientDispose($0) },
+        sourceCount: { MIDIGetNumberOfSources() },
+        source: { index in
+            let ref = MIDIGetSource(index)
+            return ref == 0 ? nil : ref
+        },
+        stringProperty: { object, property in
+            var value: Unmanaged<CFString>?
+            let status = MIDIObjectGetStringProperty(object, property, &value)
+            guard status == noErr, let value else { return nil }
+            return value.takeRetainedValue() as String
+        },
+        connectSource: { port, endpoint, refCon in
+            MIDIPortConnectSource(port, endpoint, refCon)
+        },
+        disconnectSource: { port, endpoint in
+            MIDIPortDisconnectSource(port, endpoint)
+        },
+        releaseSourceIdentity: { refCon in
+            guard let refCon else { return }
+            Unmanaged<SourceIdentity>.fromOpaque(refCon).release()
+        }
     )
 }
 
@@ -66,7 +111,7 @@ final class MIDILink {
     private let backend: MIDILinkBackend
     private var client: MIDIClientRef = 0
     private var port: MIDIPortRef = 0
-    private var connections: [String: (endpoint: MIDIEndpointRef, identity: SourceIdentity)] = [:]
+    private var connections: [String: (endpoint: MIDIEndpointRef, identity: SourceIdentity, identityRefCon: UnsafeMutableRawPointer?)] = [:]
 
     init(appState: AppState, backend: MIDILinkBackend = .live) {
         self.appState = appState
@@ -104,23 +149,54 @@ final class MIDILink {
     /// actor (the client notification fires on the run loop that created
     /// the client).
     func rescan() {
-        let count = MIDIGetNumberOfSources()
+        let count = backend.sourceCount()
         var seen: Set<String> = []
+        // Whether this enumeration was complete: every index yielded a
+        // source whose unique id read succeeded. When it was not, the
+        // eviction pass below is skipped — an absent id from an incomplete
+        // enumeration proves nothing, and evicting on it would disconnect a
+        // LIVE controller over one transient property-read failure (the
+        // child's pads go silent mid-play until the next topology change).
+        var enumerationComplete = true
         for index in 0..<count {
-            let endpoint = MIDIGetSource(index)
-            guard let id = stringProperty(endpoint, kMIDIPropertyUniqueID),
-                  let name = stringProperty(endpoint, kMIDIPropertyName) else { continue }
+            guard let endpoint = backend.source(index) else {
+                enumerationComplete = false
+                continue
+            }
+            guard let id = backend.stringProperty(endpoint, kMIDIPropertyUniqueID),
+                  let name = backend.stringProperty(endpoint, kMIDIPropertyName) else {
+                // A flaky property read: this source is present but its
+                // identity is momentarily unknown. Do not connect a second
+                // identity for it, and do not treat its absence from `seen`
+                // as evidence it vanished.
+                enumerationComplete = false
+                continue
+            }
             seen.insert(id)
             guard connections[id] == nil else { continue }
             let identity = SourceIdentity(id: id, name: name)
-            let status = MIDIPortConnectSource(port, endpoint,
-                                               Unmanaged.passUnretained(identity).toOpaque())
-            guard status == noErr else { continue }
-            connections[id] = (endpoint, identity)
+            // Hand CoreMIDI the identity +1 retained: it reads the pointer
+            // on every packet of the connection's life, so an unretained
+            // pointer could dangle if the link drops its last reference
+            // first. The eviction pass releases it through
+            // `releaseSourceIdentity` when the connection ends; a refused
+            // connection releases it here so the failure path leaks
+            // nothing.
+            let refCon = Unmanaged.passRetained(identity).toOpaque()
+            let status = backend.connectSource(port, endpoint, refCon)
+            guard status == noErr else {
+                backend.releaseSourceIdentity(refCon)
+                continue
+            }
+            connections[id] = (endpoint, identity, refCon)
             appState.midiEndpointAppeared(id: id, name: name)
         }
+        guard enumerationComplete else { return }
         for (id, connection) in connections where !seen.contains(id) {
-            MIDIPortDisconnectSource(port, connection.endpoint)
+            backend.disconnectSource(port, connection.endpoint)
+            // End of the connection: release the identity we created +1 so
+            // a flaky reconnect cycle cannot leak one per pass.
+            backend.releaseSourceIdentity(connection.identityRefCon)
             connections.removeValue(forKey: id)
             appState.midiEndpointDisappeared(id: id)
         }

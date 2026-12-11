@@ -5,6 +5,11 @@
 // leaked client keeps firing rescan() on every Bluetooth topology change
 // forever) and must leave the link retryable. Client-creation failure
 // must dispose nothing — there is no client yet.
+//
+// Also pins rescan()'s source-enumeration failure behavior: a transient
+// property-read failure for an already-connected source must NOT evict
+// it (the enumeration is incomplete, so absence proves nothing), while a
+// complete enumeration that omits a connected source must evict it.
 
 import CoreMIDI
 import XCTest
@@ -44,7 +49,13 @@ final class MIDILinkStartTests: XCTestCase {
             },
             disposeClient: { ref in
                 recorder.disposedClients.append(ref)
-            }
+            },
+            sourceCount: { 0 },
+            source: { _ in nil },
+            stringProperty: { _, _ in nil },
+            connectSource: { _, _, _ in noErr },
+            disconnectSource: { _, _ in noErr },
+            releaseSourceIdentity: { _ in }
         )
     }
 
@@ -93,4 +104,120 @@ final class MIDILinkStartTests: XCTestCase {
         XCTAssertEqual(recorder.portRequests, [], "no port without a client")
         XCTAssertEqual(recorder.disposedClients, [], "nothing to dispose")
     }
+
+    // MARK: - rescan() enumeration-seam failures
+
+    /// The full lifecycle seam for rescan tests: the creation calls succeed
+    /// with inert refs, and the enumeration/connect/disconnect/release calls
+    /// record against the knobs below.
+    private final class RescanRecorder {
+        /// The fake endpoint refs by source index (index 0 = first source).
+        var sourcesByIndex: [MIDIEndpointRef] = []
+        /// The unique-id property per fake endpoint; nil = the read fails.
+        var uniqueIDs: [MIDIEndpointRef: String] = [:]
+        /// The name property per fake endpoint; nil = the read fails.
+        var names: [MIDIEndpointRef: String] = [:]
+        /// Endpoints passed to the last `connectSource` calls, in order.
+        var connectedEndpoints: [MIDIEndpointRef] = []
+        /// Endpoints passed to `disconnectSource`, in order.
+        var disconnectedEndpoints: [MIDIEndpointRef] = []
+        /// refCons passed to `releaseSourceIdentity`, in order.
+        var releasedRefCons: [UnsafeMutableRawPointer?] = []
+
+        func backend() -> MIDILinkBackend {
+            MIDILinkBackend(
+                createClient: { _, _ in (noErr, 0xBEEF) },
+                createPort: { _, _, _ in (noErr, 0x1234) },
+                disposeClient: { _ in },
+                sourceCount: { [weak self] in self?.sourcesByIndex.count ?? 0 },
+                source: { [weak self] index in
+                    guard let self, index < self.sourcesByIndex.count else { return nil }
+                    return self.sourcesByIndex[index]
+                },
+                stringProperty: { [weak self] endpoint, property in
+                    guard let self else { return nil }
+                    if CFEqual(property, kMIDIPropertyUniqueID) {
+                        return self.uniqueIDs[endpoint]
+                    }
+                    if CFEqual(property, kMIDIPropertyName) {
+                        return self.names[endpoint]
+                    }
+                    return nil
+                },
+                connectSource: { [weak self] _, endpoint, _ in
+                    self?.connectedEndpoints.append(endpoint)
+                    return noErr
+                },
+                disconnectSource: { [weak self] _, endpoint in
+                    self?.disconnectedEndpoints.append(endpoint)
+                    return noErr
+                },
+                releaseSourceIdentity: { [weak self] refCon in
+                    self?.releasedRefCons.append(refCon)
+                }
+            )
+        }
+    }
+
+    /// A transient property-read failure for an ALREADY-CONNECTED source
+    /// (the Bluetooth MIDI flake): the enumeration is incomplete, so the
+    /// source's absence from `seen` must not evict the live connection —
+    /// the child's pads would go silent mid-play until the next topology
+    /// change. The connection survives; nothing is disconnected; the
+    /// connection's identity refCon is not released.
+    func testTransientPropertyReadFailureDoesNotEvictLiveConnection() throws {
+        let state = try makeState()
+        let recorder = RescanRecorder()
+        // Source 0x11 is the connected controller; 0x22 is a second source
+        // the first rescan also connects.
+        recorder.sourcesByIndex = [0x11, 0x22]
+        recorder.uniqueIDs = [0x11: "smc-1", 0x22: "other-2"]
+        recorder.names = [0x11: "SMC-PAD", 0x22: "Other"]
+        let link = MIDILink(appState: state, backend: recorder.backend())
+        link.start()
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x22])
+
+        // Topology-change notification arrives while source 0x11's unique-id
+        // read transiently fails: the enumeration is incomplete.
+        recorder.uniqueIDs[0x11] = nil
+        link.rescan()
+        XCTAssertEqual(recorder.disconnectedEndpoints, [],
+                       "a flaky property read must not evict a live connection")
+        XCTAssertEqual(recorder.releasedRefCons, [],
+                       "the surviving connection keeps its identity refCon")
+
+        // The read recovers: the rescan completes normally and still evicts
+        // nothing (both sources present).
+        recorder.uniqueIDs[0x11] = "smc-1"
+        link.rescan()
+        XCTAssertEqual(recorder.disconnectedEndpoints, [])
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x22],
+                       "no duplicate connect for an already-connected source")
+    }
+
+    /// A COMPLETE enumeration that omits a connected source must evict it:
+    /// the disconnect is issued, the AppState is told the endpoint vanished,
+    /// and the connection's identity refCon is released (no leak per
+    /// reconnect cycle).
+    func testCompleteEnumerationEvictsVanishedSourceAndReleasesIdentity() throws {
+        let state = try makeState()
+        let recorder = RescanRecorder()
+        recorder.sourcesByIndex = [0x11]
+        recorder.uniqueIDs = [0x11: "smc-1"]
+        recorder.names = [0x11: "SMC-PAD"]
+        let link = MIDILink(appState: state, backend: recorder.backend())
+        link.start()
+        XCTAssertEqual(recorder.connectedEndpoints, [0x11])
+        XCTAssertEqual(state.connectionStatus, .connected)
+
+        // The controller is really gone: the enumeration is complete and
+        // simply does not list it.
+        recorder.sourcesByIndex = []
+        link.rescan()
+        XCTAssertEqual(recorder.disconnectedEndpoints, [0x11])
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+        XCTAssertEqual(recorder.releasedRefCons.count, 1,
+                       "the evicted connection's identity must be released")
+    }
 }
+
