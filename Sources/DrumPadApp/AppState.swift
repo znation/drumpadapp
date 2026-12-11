@@ -5,6 +5,7 @@
 // permission seams) lives in RecordingGesture.swift; AppState forwards to it.
 
 import Foundation
+import os
 import DrumPadCore
 
 /// Owns the `PadSession` and mirrors its mapping, flash, and connection
@@ -59,6 +60,16 @@ final class AppState: ObservableObject {
     /// arms or a later recording commits. Reported by `RecordingGesture`
     /// through its `onCaptureFailure` callback.
     @Published private(set) var lastCaptureFailed: Bool = false
+    /// True when this state's launch degraded to silence: the audio session
+    /// configuration or the engine start threw, and `launch` kept the
+    /// default `SilentAudio`. The status area surfaces it (`RootView`), and
+    /// every foreground return retries audio (`AppStateLaunch.sceneBecameActive`
+    /// → `retryAudio()`). Cleared when a retry installs a started engine.
+    @Published private(set) var audioDegraded: Bool = false
+    /// Retry closure held only while `audioDegraded`: re-runs the session
+    /// configuration and engine start. `launch` sets it in the audio catch;
+    /// `retryAudio()` clears it after a successful retry.
+    private var audioRetry: (() async throws -> Void)?
     /// Seconds left before the 8 s recording auto-cap (nil when no recording
     /// is running), the pad's countdown read-out. Refreshed by
     /// `refreshCountdownMirror()` from the session's recording clock, assigned
@@ -236,7 +247,10 @@ final class AppState: ObservableObject {
     /// provider gates the gesture. The audio session is configured for
     /// play-and-record before the engine starts; if the session refuses or
     /// the engine cannot start (no audio hardware), the state keeps its
-    /// default `SilentAudio` — the app stays usable silently. The mic backend
+    /// default `SilentAudio` — the app stays usable — but the degraded state
+    /// is never silent: the failing stage and error are logged, `audioDegraded`
+    /// flips for the status area, and a foreground return retries the audio
+    /// bring-up. The mic backend
     /// is attached regardless: capture needs microphone access, not the
     /// audio engine.
     ///
@@ -258,41 +272,22 @@ final class AppState: ObservableObject {
                                  volumeStore: UserDefaultsVolumeStore(),
                                  haptics: launchDefaultHaptics())
         do {
-            // Before the engine starts: a play-and-record session must be
-            // live first, and a failure here degrades to silence through the
-            // same catch the engine failure uses.
-            try await audioSession.configureForPlayRecord()
-            var buffers = [Int: [Float]]()
-            for pad in PadLayout.padRange {
-                if let buffer = state.session.voiceBuffer(forPad: pad) {
-                    buffers[pad] = buffer
-                }
-            }
-            let playback = AudioPlayback(sampleRate: sampleRate, buffers: buffers)
-            try playback.start()
-            state.audio = playback
-            // Wire interruption/route-change recovery to the started engine:
-            // after an iOS interruption the pads would otherwise stay silent
-            // for the rest of the session. The no-op default keeps tests and
-            // non-iOS hosts unchanged.
-            audioInterruptionRecovery.startObserving(on: playback)
-            // A BEGAN interruption (Siri, a call, an alarm) takes the mic and
-            // stops the recorder: end any in-flight record gesture through the
-            // pinned abort path so the truncated capture is discarded, never
-            // committed. The state is captured weakly — the state retains the
-            // recovery object, so a strong capture would be a retain cycle.
-            // The downcast keeps the protocol unchanged: tests, previews, and
-            // macOS hosts keep the no-op recovery.
-            if let system = audioInterruptionRecovery as? SystemAudioInterruptionRecovery {
-                system.onInterruptionBegan = { [weak state] in
-                    await state?.abortRecordGesture()
-                }
-            }
-            // Retain the recovery for the life of the state (see the property
-            // doc): its observer blocks capture it weakly.
-            state.audioInterruptionRecovery = audioInterruptionRecovery
+            try await state.startEngine(audioSession: audioSession,
+                                        sampleRate: sampleRate,
+                                        interruptionRecovery: audioInterruptionRecovery)
         } catch {
-            // No audio hardware (or the engine refused to start): stay silent.
+            // No audio hardware (or the engine refused to start): stay
+            // silent, but never silently — `startEngine` logged the failing
+            // stage and error. Surface the degraded state so the status area
+            // can show it, and hold a retry closure so every foreground
+            // return can attempt recovery without an app restart.
+            state.audioDegraded = true
+            state.audioRetry = { [weak state] in
+                guard let state else { return }
+                try await state.startEngine(audioSession: audioSession,
+                                            sampleRate: sampleRate,
+                                            interruptionRecovery: audioInterruptionRecovery)
+            }
         }
         // A previous session's crash or force-quit mid-recording orphaned
         // its capture file (its stop() never ran, so its only deletion path
@@ -302,6 +297,85 @@ final class AppState: ObservableObject {
         AVMicCapture.sweepStaleCaptureFiles(in: URL(fileURLWithPath: NSTemporaryDirectory()))
         state.recording.attachMic(AVMicCapture(sampleRate: sampleRate))
         return state
+    }
+
+    /// The audio bring-up path shared by `launch` and the degraded-state
+    /// retry (`retryAudio()`): configure the play-and-record session first,
+    /// then start the engine and wire interruption recovery. Each stage logs
+    /// one line naming itself when it throws, so a degraded launch leaves a
+    /// diagnosable trace instead of a silent catch-all.
+    func startEngine(audioSession: AudioSessionConfiguring,
+                     sampleRate: Double,
+                     interruptionRecovery: AudioInterruptionRecovering) async throws {
+        do {
+            try await audioSession.configureForPlayRecord()
+        } catch {
+            logAudioFailure(stage: "session configuration", error: error)
+            throw error
+        }
+        var buffers = [Int: [Float]]()
+        for pad in PadLayout.padRange {
+            if let buffer = session.voiceBuffer(forPad: pad) {
+                buffers[pad] = buffer
+            }
+        }
+        let playback = AudioPlayback(sampleRate: sampleRate, buffers: buffers)
+        do {
+            try playback.start()
+        } catch {
+            logAudioFailure(stage: "engine start", error: error)
+            throw error
+        }
+        audio = playback
+        // Wire interruption/route-change recovery to the started engine:
+        // after an iOS interruption the pads would otherwise stay silent
+        // for the rest of the session. The no-op default keeps tests and
+        // non-iOS hosts unchanged.
+        interruptionRecovery.startObserving(on: playback)
+        // A BEGAN interruption (Siri, a call, an alarm) takes the mic and
+        // stops the recorder: end any in-flight record gesture through the
+        // pinned abort path so the truncated capture is discarded, never
+        // committed. The state is captured weakly — the state retains the
+        // recovery object, so a strong capture would be a retain cycle.
+        // The downcast keeps the protocol unchanged: tests, previews, and
+        // macOS hosts keep the no-op recovery.
+        if let system = interruptionRecovery as? SystemAudioInterruptionRecovery {
+            system.onInterruptionBegan = { [weak self] in
+                await self?.abortRecordGesture()
+            }
+        }
+        // Retain the recovery for the life of the state (see the property
+        // doc): its observer blocks capture it weakly.
+        audioInterruptionRecovery = interruptionRecovery
+    }
+
+    /// Attempts to recover a degraded launch: re-runs the session
+    /// configuration and engine start that `launch`'s catch held. On success
+    /// the started engine replaces `SilentAudio` and `audioDegraded` clears;
+    /// a failure stays degraded (`startEngine` has logged it) for the next
+    /// foreground return. No-op when audio is live or the state never
+    /// degraded.
+    func retryAudio() async {
+        guard audioDegraded, let retry = audioRetry else { return }
+        do {
+            try await retry()
+            audioDegraded = false
+            audioRetry = nil
+        } catch {
+            // startEngine logged this failure; stay degraded.
+        }
+    }
+
+    /// One line naming the audio stage that failed and the error, so a
+    /// degraded launch leaves a diagnosable trace instead of pure silence
+    /// (BUGS.md, found 2026-12-11). `os.Logger` needs macOS 14; below that
+    /// floor nothing is logged (the same availability floor as
+    /// `ScreenAwakeRearm`).
+    private func logAudioFailure(stage: String, error: any Error) {
+        if #available(macOS 14, iOS 17, *) {
+            Logger(subsystem: "com.drumpad.DrumPadApp", category: "Audio")
+                .error("audio unavailable at \(stage, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// The kit sound assigned to a pad, or `nil` outside `PadLayout.padRange`

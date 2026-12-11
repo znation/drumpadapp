@@ -57,6 +57,14 @@ struct RootView: View {
                 }
                 .accessibilityLabel("Grown-ups settings")
             }
+            // A degraded launch (the audio session or engine failed at
+            // launch) stays visible: the user must be able to tell a broken
+            // audio stack from a muted one.
+            if let note = Self.degradedAudioNote(audioDegraded: appState.audioDegraded) {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundColor(.orange)
+            }
             // Recording is a grown-up gesture with no visible affordance
             // until it happens; the hint keeps it discoverable without
             // putting any control within a child's reach.
@@ -237,6 +245,16 @@ struct RootView: View {
         let mapping = isMapped ? "Ready"
             : "Listening for pads… \(observedCount)/\(PadLayout.padRange.count)"
         return "\(connectionWord) — \(mapping)"
+    }
+
+    /// Status-area note shown when the launch degraded to silence (the audio
+    /// session configuration or engine start threw): separates a broken audio
+    /// stack from a muted one. Pure static formatter so `RootViewStatusTests`
+    /// can pin the exact wording.
+    static func degradedAudioNote(audioDegraded: Bool) -> String? {
+        audioDegraded
+            ? "Audio unavailable — pads are silent; retrying on the next foreground return"
+            : nil
     }
 
     /// VoiceOver announcement on the status dot — exhaustive switch, no

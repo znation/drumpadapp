@@ -140,11 +140,13 @@ final class AppStateLaunch: ObservableObject {
 
     init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
+         audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig(),
          screenAwake: ScreenAwake = launchDefaultScreenAwake()) {
         self.screenAwake = screenAwake
         Task { @MainActor in
             do {
-                let state = try await AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)
+                let state = try await AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment,
+                                                      audioSession: audioSession)
                 result = .success(state)
                 // Keep the display awake for pad-only play (Auto-Lock would
                 // otherwise dim and lock the screen minutes into a session);
@@ -196,9 +198,14 @@ final class AppStateLaunch: ObservableObject {
     /// so the launch-time arm alone leaves Auto-Lock to dim and lock the
     /// screen after the first backgrounding. Idempotent — every `.active`
     /// transition may call it. A failed launch keeps its contract and never
-    /// touches the idle timer.
+    /// touches the idle timer. A degraded launch (audio configuration or
+    /// engine start threw at launch) also retries the audio bring-up on every
+    /// transition, so the pads can recover without an app restart.
     func sceneBecameActive() {
-        guard case .success = result else { return }
+        guard case .success(let state) = result else { return }
         screenAwake.setKeptAwake(true)
+        if state.audioDegraded {
+            Task { await state.retryAudio() }
+        }
     }
 }
