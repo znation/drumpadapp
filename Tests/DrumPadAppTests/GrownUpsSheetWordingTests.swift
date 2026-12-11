@@ -85,4 +85,22 @@ final class GrownUpsSheetWordingTests: XCTestCase {
                 + "rebuild it, then strike every pad once.")
         XCTAssertNil(GrownUpsSheet.staleRemapRow(remapLooksStale: false))
     }
+
+    /// The Connection section's Bluetooth blocker row renders only on the
+    /// two definitive negatives: the exact pinned wording for `.denied`
+    /// (naming the Settings-app fix) and `.poweredOff` (naming the device
+    /// radio), and nil for no blocker. A flipped branch would either nag a
+    /// grown-up whose Bluetooth is fine or hide the only fix from one whose
+    /// Bluetooth is denied or off.
+    func testBluetoothBlockerRowOnlyForDenialOrPowerOff() {
+        XCTAssertEqual(
+            GrownUpsSheet.bluetoothBlockerRow(.denied),
+            "Bluetooth is off for DrumPad. Turn it on in the Settings "
+                + "app (Settings → DrumPad), then close and reopen this sheet.")
+        XCTAssertEqual(
+            GrownUpsSheet.bluetoothBlockerRow(.poweredOff),
+            "Bluetooth is off on this iPad. Turn Bluetooth on, then "
+                + "close and reopen this sheet.")
+        XCTAssertNil(GrownUpsSheet.bluetoothBlockerRow(nil))
+    }
 }

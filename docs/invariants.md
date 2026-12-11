@@ -1344,6 +1344,29 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift) and, for the
   mirror, `testAppStateMirrorsStaleRemapFlag`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift).
+- The Connection section's Bluetooth blocker row renders below the
+  controller row only while `appState.connectionStatus != .connected` and a
+  definitive blocker exists, via pure static wording through
+  `GrownUpsSheet.bluetoothBlockerRow(_:)`: for `.denied`, the exact line
+  "Bluetooth is off for DrumPad. Turn it on in the Settings app (Settings →
+  DrumPad), then close and reopen this sheet."; for `.poweredOff`, "Bluetooth
+  is off on this iPad. Turn Bluetooth on, then close and reopen this sheet.";
+  nil otherwise — a connected session is never second-guessed, and
+  `.notDetermined`/`.unknown` central states render no row (the seam reports
+  nil, so a host that never reports a definitive negative degrades to today's
+  behavior). The blocker comes from `AppState.bluetoothBlocker`, a live read
+  of the injected `BluetoothStatusProvider` seam
+  (Sources/DrumPadApp/BluetoothStatus.swift): `AllowedBluetoothStatusProvider`
+  (the tests/previews default) always reports nil; `SystemBluetoothStatusProvider`
+  maps `CBManager.authorization` `.denied`/`.restricted` → `.denied` and a
+  lazily-created `CBCentralManager`'s `.poweredOff`/`.unsupported` state →
+  `.poweredOff`. Plain tap-free text, same harmlessness class as the
+  mic-denied row; CoreBluetooth adds no required-reason API, so no privacy
+  manifest change. Pinned by `testBluetoothBlockerRowOnlyForDenialOrPowerOff`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift) and, for the
+  pass-through, `testBluetoothBlockerPassesThroughProvider` /
+  `testDefaultBluetoothProviderReportsNoBlocker`
+  (Tests/DrumPadAppTests/AppStateBluetoothTests.swift).
 - The "Controller activity" section is a read-only, grown-ups-only monitor of
   every decoded MIDI event: `AppState.routeStrike` appends one
   `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event
@@ -1452,7 +1475,8 @@ somewhere above: Error descriptions (PadErrors.swift), RecordingSession
 (PadMapper.swift), AppState (AppState.swift — including the AudioPlayback.swift
 audio seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
 the AudioSessionConfig.swift session seam, the MicCapture.swift
-capture seam, the MicPermission.swift permission seam, the PadHaptics.swift haptics seam, and the
+capture seam, the MicPermission.swift permission seam, the BluetoothStatus.swift Bluetooth
+seam, the PadHaptics.swift haptics seam, and the
 VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
 (MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/

@@ -157,6 +157,17 @@ struct GrownUpsSheet: View {
                         Text(Self.controllerRow(name: nil))
                             .foregroundStyle(.secondary)
                     }
+                    // Bluetooth blocker read-out: when Bluetooth is denied
+                    // for DrumPad or off on the device and no endpoint is
+                    // connected, say why no pad is found and where to fix
+                    // it — tap-free text, same harmlessness class as the
+                    // mic-denied row. A connected session is working: never
+                    // second-guess it with this row.
+                    if appState.connectionStatus != .connected,
+                       let blocked = Self.bluetoothBlockerRow(appState.bluetoothBlocker) {
+                        Text(blocked)
+                            .foregroundStyle(.secondary)
+                    }
                     Button(HowToConnectView.helpTitle) { showingHelp = true }
                 }
                 Section("Controller activity") {
@@ -233,6 +244,26 @@ struct GrownUpsSheet: View {
     static func controllerRow(name: String?) -> String {
         guard let name else { return "No controller connected" }
         return "Connected controller: \(name)"
+    }
+
+    /// The Connection section's Bluetooth blocker read-out: nil when
+    /// Bluetooth is not definitively blocking discovery, otherwise the exact
+    /// pinned wording naming the blocker and where to fix it — the
+    /// Bluetooth analogue of the mic-denied row. `.denied` is the app's
+    /// Bluetooth permission (Settings app); `.poweredOff` is the device's
+    /// radio. Pinned by `GrownUpsSheetWordingTests`. The render gate
+    /// (disconnected-only, blocker non-nil) lives in the view body.
+    static func bluetoothBlockerRow(_ blocker: BluetoothBlocker?) -> String? {
+        switch blocker {
+        case .denied:
+            return "Bluetooth is off for DrumPad. Turn it on in the Settings "
+                + "app (Settings → DrumPad), then close and reopen this sheet."
+        case .poweredOff:
+            return "Bluetooth is off on this iPad. Turn Bluetooth on, then "
+                + "close and reopen this sheet."
+        case nil:
+            return nil
+        }
     }
 
     /// One monitor row: "Note 60 · vel 100 · pad 6" for a routed strike —

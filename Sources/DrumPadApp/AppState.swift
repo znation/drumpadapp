@@ -142,6 +142,11 @@ final class AppState: ObservableObject {
     /// it; it reports the armed pad and committed overrides back through the
     /// callbacks `init` wires.
     private let recording: RecordingGesture
+    /// The Bluetooth-status seam: the grown-ups sheet re-reads `blocker` at
+    /// render (`bluetoothBlocker` below), the same live-read-at-render
+    /// pattern as `permissionStatus` — no `@Published` mirror, no `sync()`
+    /// work. `launch` swaps in the CoreBluetooth-backed provider.
+    private let bluetooth: BluetoothStatusProvider
     /// The remap persistence seam: bindings load from it at init (so a
     /// relaunch reconstructs the remapped session) and a successful learn-
     /// mode bind saves to it. `NoRemapStore` is the default so tests and
@@ -184,6 +189,7 @@ final class AppState: ObservableObject {
          audio: PadAudio = SilentAudio(),
          mic: MicCapture = UnavailableMicCapture(),
          permission: MicPermissionProvider = GrantedMicPermissionProvider(),
+         bluetooth: BluetoothStatusProvider = AllowedBluetoothStatusProvider(),
          remapStore: RemapStore = NoRemapStore(),
          volumeStore: VolumeStore = NoVolumeStore(),
          haptics: PadHaptics = SilentHaptics()) throws {
@@ -227,6 +233,7 @@ final class AppState: ObservableObject {
         }
         masterVolume = session.masterVolume
         self.recording = RecordingGesture(session: session, now: now, mic: mic, permission: permission)
+        self.bluetooth = bluetooth
         self.recording.onRecordingPadChange = { [weak self] pad in
             self?.recordingPad = pad
             // A newly armed gesture supersedes the previous recording's
@@ -285,6 +292,7 @@ final class AppState: ObservableObject {
                        audioInterruptionRecovery: AudioInterruptionRecovering = launchDefaultAudioInterruptionRecovery()) async throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, appVersion: appVersion, now: now,
                                  permission: SystemMicPermissionProvider(),
+                                 bluetooth: SystemBluetoothStatusProvider(),
                                  remapStore: UserDefaultsRemapStore(),
                                  volumeStore: UserDefaultsVolumeStore(),
                                  haptics: launchDefaultHaptics())
@@ -594,6 +602,12 @@ final class AppState: ObservableObject {
     /// The current microphone-access state, for the view's pre-prompt
     /// ordering; see `RecordingGesture.permissionStatus`.
     var permissionStatus: MicPermission { recording.permissionStatus }
+
+    /// The current Bluetooth blocker, read live from the seam at render —
+    /// the grown-ups sheet's Connection-section blocker row renders only on
+    /// a definitive `.denied`/`.poweredOff` and only while no endpoint is
+    /// connected. See `BluetoothStatus.swift`.
+    var bluetoothBlocker: BluetoothBlocker? { bluetooth.blocker }
 
     /// Restores every pad to its kit sound for this session — the grown-ups
     /// "restore pad sounds": discards this session's recorded overrides via
