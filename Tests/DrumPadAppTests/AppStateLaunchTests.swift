@@ -70,15 +70,39 @@ final class AppStateLaunchTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(interval))
     }
 
+    /// Settles the launch and unwraps its `.success` state, failing the test
+    /// with `what` (a phrase naming the expected outcome) when the launch
+    /// failed instead. Returns nil after failing, so callers write
+    /// `guard let state = await settledState(launch, "...") else { return }`;
+    /// tests that only need the success write `!= nil`.
+    private func settledState(_ launch: AppStateLaunch, _ what: String) async -> AppState? {
+        await launch.settled()
+        guard case .success(let state) = launch.result else {
+            XCTFail("expected .success for \(what), got \(String(describing: launch.result))")
+            return nil
+        }
+        return state
+    }
+
+    /// The failure-path mirror of `settledState`: settles the launch and
+    /// returns its `.failure` error, failing the test with `what` when the
+    /// launch succeeded instead. Tests that only need the failure write
+    /// `guard await settledError(launch, "...") != nil else { return }`.
+    private func settledError(_ launch: AppStateLaunch, _ what: String) async -> Error? {
+        await launch.settled()
+        guard case .failure(let error) = launch.result else {
+            XCTFail("expected .failure for \(what), got \(String(describing: launch.result))")
+            return nil
+        }
+        return error
+    }
+
     func testLaunchCapturesOutOfRangeSampleRateAsFailure() async {
         // 0 is below VoicePool.minSampleRate. The default kit validates
         // first, so the surfaced error is the pool's — documented as
         // "throws before anything is constructed, never trapping".
         let launch = AppStateLaunch(sampleRate: 0)
-        await launch.settled()
-        guard case .failure(let error) = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
-        }
+        guard let error = await settledError(launch, "sample rate 0") else { return }
         XCTAssertEqual(error as? VoicePoolError, .sampleRateOutOfRange(0))
     }
 
@@ -88,10 +112,7 @@ final class AppStateLaunchTests: XCTestCase {
         // (the key check runs before the completeness check).
         let badKit = KitAssignment.defaultKit.mapping.merging([16: .kick]) { _, new in new }
         let launch = AppStateLaunch(kitAssignment: badKit)
-        await launch.settled()
-        guard case .failure(let error) = launch.result else {
-            return XCTFail("expected .failure for a kit with pad key 16, got \(String(describing: launch.result))")
-        }
+        guard let error = await settledError(launch, "a kit with pad key 16") else { return }
         guard case KitAssignmentError.padOutOfRange(16) = error else {
             return XCTFail("expected padOutOfRange(16), got \(error)")
         }
@@ -109,10 +130,7 @@ final class AppStateLaunchTests: XCTestCase {
         // expiry pass in real time while the launch flash ticker drives the
         // session — no manual `tickFlashExpiry()` call anywhere in the test.
         let launch = AppStateLaunch()
-        await launch.settled()
-        guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard let state = await settledState(launch, "the flash-expiry launch") else { return }
         for note in 1...16 {
             state.feed(note: note, velocity: 100) // discovery
         }
@@ -136,10 +154,7 @@ final class AppStateLaunchTests: XCTestCase {
         // otherwise dim and lock the display minutes in.
         let fake = FakeScreenAwake()
         let launch = AppStateLaunch(screenAwake: fake)
-        await launch.settled()
-        guard case .success = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard await settledState(launch, "the screen-awake launch") != nil else { return }
         XCTAssertEqual(fake.keptAwakeCalls, [true])
     }
 
@@ -150,10 +165,7 @@ final class AppStateLaunchTests: XCTestCase {
         // the screen mid-session after a notification or a swipe-up.
         let fake = FakeScreenAwake()
         let launch = AppStateLaunch(screenAwake: fake)
-        await launch.settled()
-        guard case .success = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard await settledState(launch, "the re-arm launch") != nil else { return }
         XCTAssertEqual(fake.keptAwakeCalls, [true])
         launch.sceneBecameActive()
         XCTAssertEqual(fake.keptAwakeCalls, [true, true],
@@ -165,10 +177,7 @@ final class AppStateLaunchTests: XCTestCase {
         // that failed before any state existed never touches the idle timer.
         let fake = FakeScreenAwake()
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
-        await launch.settled()
-        guard case .failure = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
-        }
+        guard await settledError(launch, "sample rate 0") != nil else { return }
         launch.sceneBecameActive()
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
     }
@@ -181,10 +190,7 @@ final class AppStateLaunchTests: XCTestCase {
         // a second refusal keeps it for the next transition; a state whose
         // flag was never raised never calls the closure at all.
         let launch = AppStateLaunch()
-        await launch.settled()
-        guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard let state = await settledState(launch, "the MIDI-retry launch") else { return }
 
         // (a) Flag set + retry succeeds: the transition clears the flag.
         var retryCalls = 0
@@ -232,10 +238,7 @@ final class AppStateLaunchTests: XCTestCase {
         // up. If the launch left the seam nil (or wired a closure that never
         // starts the link), the flag would stay raised and this fails.
         let launch = AppStateLaunch()
-        await launch.settled()
-        guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard let state = await settledState(launch, "the wired-retry launch") else { return }
         XCTAssertNotNil(state.midiRetry, "a successful launch must wire the retry seam")
         // Whether the host's CoreMIDI client creation succeeds decides the
         // outcome, and the flag the launch left behind observes it: the
@@ -301,10 +304,7 @@ final class AppStateLaunchTests: XCTestCase {
         // alongside the idle timer.
         let screenAwake = FakeScreenAwake()
         let launch = AppStateLaunch(screenAwake: screenAwake)
-        await launch.settled()
-        guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard let state = await settledState(launch, "the engine-re-arm launch") else { return }
         let fake = FakeRestartablePlayback()
         state.audio = fake
         XCTAssertEqual(screenAwake.keptAwakeCalls, [true])
@@ -320,10 +320,7 @@ final class AppStateLaunchTests: XCTestCase {
         // touches nothing — no idle-timer call and no restart.
         let screenAwake = FakeScreenAwake()
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: screenAwake)
-        await launch.settled()
-        guard case .failure = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
-        }
+        guard await settledError(launch, "sample rate 0") != nil else { return }
         let fake = FakeRestartablePlayback()
         launch.sceneBecameActive()
         XCTAssertTrue(screenAwake.keptAwakeCalls.isEmpty)
@@ -335,10 +332,7 @@ final class AppStateLaunchTests: XCTestCase {
         // failed before any state existed must leave the idle timer alone.
         let fake = FakeScreenAwake()
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
-        await launch.settled()
-        guard case .failure = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
-        }
+        guard await settledError(launch, "sample rate 0") != nil else { return }
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
     }
 
@@ -416,10 +410,7 @@ final class AppStateLaunchTests: XCTestCase {
         let fake = FakeAudioSessionConfig()
         fake.shouldThrow = true
         let launch = AppStateLaunch(audioSession: fake)
-        await launch.settled()
-        guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(String(describing: launch.result))")
-        }
+        guard let state = await settledState(launch, "the degraded-audio launch") else { return }
         XCTAssertTrue(state.audioDegraded)
         launch.sceneBecameActive()
         // sceneBecameActive fires the retry through an unstructured Task;
