@@ -233,6 +233,18 @@ final class AppState: ObservableObject {
     /// The controller-activity log backing `midiActivity`: every event
     /// routed through `routeStrike` is appended; `sync()` mirrors it.
     private var midiLog = MIDIActivityLog()
+    /// Dual-transport echo window, in seconds: the documented Bluetooth-MIDI
+    /// transport latency (~10–30 ms) with margin. A note-on whose note number's
+    /// last accepted note-on came from a DIFFERENT endpoint within this window
+    /// is the same physical strike arriving over a second transport (the
+    /// SMC-PAD exposes both Bluetooth and USB-C endpoints at once), and is
+    /// dropped instead of double-triggering the voice pool and double-flashing
+    /// the pad.
+    private static let dualTransportEchoWindowSeconds: Double = 0.05
+    /// Per-note last accepted note-on: endpoint id + clock time, keyed by note
+    /// number so it stays bounded at ≤128 entries like the note store. The
+    /// echo guard in `routeStrike` reads it; every accepted note-on writes it.
+    private var lastNoteOnByNote: [Int: (endpointID: String, time: Double)] = [:]
     /// The in-flight "Test all pads" sweep's task (nil when idle). Cancelled
     /// by `toggleTestSweep` / `stopTestSweep` and by the sheet's dismissal;
     /// `runTestSweep`'s defer clears `isTestSweeping` when it ends.
@@ -640,11 +652,36 @@ final class AppState: ObservableObject {
     /// strike — nil outcome, no playback, no flash) instead of triggering; a
     /// velocity-0 release, an out-of-range note, or a remap throw leaves learn
     /// mode armed and plays nothing. Otherwise the event goes through the
-    /// session normally. Either way the event is appended to `midiLog` with
+    /// session normally. A dual-transport echo — a note-on whose note number's
+    /// last accepted note-on came from a different endpoint within
+    /// `dualTransportEchoWindowSeconds` — skips routing entirely (nil outcome)
+    /// but is still logged with a nil pad. Either way the event is appended to `midiLog` with
     /// the pad its outcome routed to (nil when it mapped to no pad), and the
     /// recording changes no routing or playback behavior.
     private func routeStrike(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
-        let outcome = routedOutcome(event, from: endpoint)
+        // Dual-transport echo guard: see `dualTransportEchoWindowSeconds`. The
+        // guard runs BEFORE learn-mode handling, so an echo can never bind to
+        // `learningPad` after the first copy already did. An echo must arrive
+        // STRICTLY later than the first copy (`now() > last.time`): the
+        // documented BLE latency is positive, and two events at the same
+        // clock instant are not a latency copy. Velocity-0 releases
+        // need no guard (`PadSession.handle` drops them). The echo skips
+        // routing (nil outcome — no playback, no flash) but still lands in
+        // `midiLog` and the diagnostics mirror with `pad: nil`, so the
+        // every-decoded-event-mirrored guarantee holds.
+        let isGuardedNoteOn = event.velocity > 0 && MIDINote.isValid(event.note)
+        var isEcho = false
+        if isGuardedNoteOn,
+           let last = lastNoteOnByNote[event.note],
+           last.endpointID != endpoint.id,
+           now() > last.time,
+           now() - last.time < Self.dualTransportEchoWindowSeconds {
+            isEcho = true
+        }
+        let outcome = isEcho ? nil : routedOutcome(event, from: endpoint)
+        if isGuardedNoteOn && !isEcho {
+            lastNoteOnByNote[event.note] = (endpoint.id, now())
+        }
         midiLog.append(MIDIActivityEntry(endpointName: endpoint.name, note: event.note,
                                           velocity: event.velocity, pad: outcome?.pad))
         midiDiagnostics.logEvent(endpointName: endpoint.name, note: event.note,

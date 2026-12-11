@@ -1715,6 +1715,26 @@ commit when a merge changes a guarantee.
   pass-through, `testBluetoothBlockerPassesThroughProvider` /
   `testDefaultBluetoothProviderReportsNoBlocker`
   (Tests/DrumPadAppTests/AppStateBluetoothTests.swift).
+- Dual-transport echo guard: the SMC-PAD exposes Bluetooth and USB-C
+  endpoints at once, so one physical strike arrives over both. A note-on
+  (velocity > 0, valid note) whose note number's last accepted note-on came
+  from a **different** endpoint id strictly later than that note-on within
+  `dualTransportEchoWindowSeconds` (0.05 s, pinned constant, injected-clock
+  timing; the strictly-later condition keeps same-instant cross-endpoint
+  events — fake-clock fixtures and genuine simultaneous sources — routable)
+  is dropped before routing
+  or learn-mode handling — no playback, no flash, no bind — but still lands
+  in `midiLog` and the diagnostics mirror with `pad: nil`, keeping the
+  every-decoded-event-mirrored guarantee. Every accepted note-on records
+  `(endpoint.id, now())` per note in `lastNoteOnByNote` (bounded ≤128
+  entries); velocity-0 releases and the `feed`-based single "simulated"
+  endpoint never consult the guard. Single-transport sessions are unchanged:
+  the different-endpoint condition never holds. Pinned by
+  Tests/DrumPadAppTests/AppStateEchoGuardTests.swift (echo dropped and logged
+  with nil pad, same-endpoint re-hit still triggers, beyond-window
+different-endpoint strike triggers and becomes the new record, velocity-0
+  releases ignore the guard, learn-mode echo cannot trigger, feed behavior
+  unchanged).
 - The "Controller activity" section is a read-only, grown-ups-only monitor of
   every decoded MIDI event: `AppState.routeStrike` appends one
   `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event
