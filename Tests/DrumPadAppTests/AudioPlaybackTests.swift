@@ -7,7 +7,7 @@
 // AppStateTests (testAudioPlaybackPreloadsAndPlaysWithoutHardware).
 //
 // The restart seam (`isRunning` / `restartIfStopped`, pinned in
-// docs/invariants.md's interruption-recovery section) is tested against the
+// docs/invariants-appstate.md's interruption-recovery section) is tested against the
 // REAL engine here — the AudioInterruptionRecoveryTests pin the same contract
 // only through a fake playback, so a broken real conformance (e.g. a restart
 // that never starts, the exact bug recovery exists for) would go unnoticed.
@@ -118,7 +118,7 @@ final class AudioPlaybackTests: XCTestCase {
     /// contract: repeated `play`/`replace` calls on one pad — including
     /// `replace` mid-storm, which swaps the buffer a later strike will
     /// schedule — complete without trapping and leave the pad playable.
-    /// The guarantee is pinned in docs/invariants.md's Audio seam section
+    /// The guarantee is pinned in docs/invariants-appstate.md's Audio seam section
     /// with its real-run audition gap named there.
     func testRapidRetriggerHammerOnOnePadNeverTrapsAndPadStaysPlayable() {
         let playback = AudioPlayback(sampleRate: 48_000, buffers: [5: [0.5, -0.5, 0.25]])
