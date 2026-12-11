@@ -7,7 +7,10 @@ import Foundation
 /// Inclusive rendering of `PadLayout.padRange` for error text ("0...15"): the
 /// range is half-open (`0..<16`), but the messages' pinned wording names the
 /// last valid index. Derived from the single definition, never a fresh literal.
-private var padRangeText: String {
+/// Internal (not file-private) so throw sites outside this file — e.g.
+/// `RemapPersistence.decodeBindingData`'s `invalidBindings` reasons — render
+/// the same bound from the same single definition.
+var padRangeText: String {
     "\(PadLayout.padRange.lowerBound)...\(PadLayout.padRange.upperBound - 1)"
 }
 

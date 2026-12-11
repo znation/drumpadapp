@@ -57,8 +57,8 @@ final class PadErrorDescriptionTests: XCTestCase {
             "Pad index 16 is outside 0...15."
         )
         XCTAssertEqual(
-            PadGridError.invalidBindings("note 200 outside 0–127").errorDescription,
-            "Persisted bindings are invalid: note 200 outside 0–127."
+            PadGridError.invalidBindings("note 200 outside 0...127").errorDescription,
+            "Persisted bindings are invalid: note 200 outside 0...127."
         )
     }
 

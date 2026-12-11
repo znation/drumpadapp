@@ -34,10 +34,10 @@ enum RemapPersistence {
         let decoded = try JSONDecoder().decode([Int: Int].self, from: data)
         for (note, pad) in decoded {
             guard MIDINote.isValid(note) else {
-                throw PadGridError.invalidBindings("note \(note) outside 0–127")
+                throw PadGridError.invalidBindings("note \(note) outside \(MIDINote.range)")
             }
             guard PadLayout.isValid(pad) else {
-                throw PadGridError.invalidBindings("pad \(pad) outside 0–15")
+                throw PadGridError.invalidBindings("pad \(pad) outside \(padRangeText)")
             }
         }
         return decoded

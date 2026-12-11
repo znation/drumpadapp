@@ -9,10 +9,16 @@ commit when a merge changes a guarantee.
   `PadGridError`, `SynthRenderError`, `PadMapper.RemapError`) conforms to `LocalizedError` so its
   `errorDescription` names the offending value and the accepted range. Range endpoints are
   interpolated from the single-definition boundary constants (`PadSession.volumeRange`,
-  `PadLayout.padRange`/`.count` — rendered inclusively as "0...15" by a file-local helper, and
-  `MIDINote.range`, `VoicePool.minSampleRate`/`maxSampleRate`), so a
+  `PadLayout.padRange`/`.count` — rendered inclusively as "0...15" by the `padRangeText`
+  helper in PadErrors.swift, internal so throw sites outside the file render the same
+  bound, and `MIDINote.range`, `VoicePool.minSampleRate`/`maxSampleRate`), so a
   message can never drift from the boundary it names. Descriptions live in
   Sources/DrumPadCore/PadErrors.swift; the enums' cases are unchanged.
+- `RemapPersistence.decodeBindingData`'s `invalidBindings` reasons follow the same convention:
+  the note bound interpolates `MIDINote.range` ("0...127") and the pad bound `padRangeText`
+  ("0...15") — no fresh literals at the throw sites. Pinned by
+  `testDecodeBindingDataRejectsOutOfPadRangeValues`, `testDecodeBindingDataRejectsNegativeNoteKeys`,
+  and `testDecodeBindingDataRejectsNotesAboveMIDIRange` (Tests/DrumPadCoreTests/RemapPersistenceTests.swift).
 - Pinned by: Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift (every case's exact text, plus
   one `localizedDescription`-through-`Error` check).
 - The app layer's `MicCaptureError` (Sources/DrumPadApp/MicCapture.swift) follows the same
