@@ -170,6 +170,7 @@ final class AppStateAnnounceTests: XCTestCase {
         XCTAssertEqual(AccessibilityAnnouncement.testSweepStarted, "Testing all pads")
         XCTAssertEqual(AccessibilityAnnouncement.testSweepEnded, "Pad test ended")
         XCTAssertEqual(AccessibilityAnnouncement.remapReset, "Remap reset to auto-map")
+        XCTAssertEqual(AccessibilityAnnouncement.recordingsRestored, "Pad sounds restored")
         XCTAssertEqual(AccessibilityAnnouncement.controllerConnected(name: "SMC-PAD"),
                        "Controller connected: SMC-PAD")
         XCTAssertEqual(AccessibilityAnnouncement.controllerConnected(name: nil),

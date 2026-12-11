@@ -797,8 +797,17 @@ final class AppState: ObservableObject {
     /// mirrors changes; the reset is observable per strike through
     /// `PadSessionOutcome.voiceIsOverride`. Remap bindings, master volume,
     /// and flash state are untouched.
+    ///
+    /// Announces `recordingsRestored` through the accessibility seam when the
+    /// reset reverts at least one recording; a no-recordings restore (and any
+    /// repeat restore) stays silent, per the no-op-paths-announce-nothing
+    /// contract.
     func restorePadSounds() {
+        let hadRecordings = !session.recordedPads().isEmpty
         session.resetOverrides()
+        if hadRecordings {
+            announcer.announce(AccessibilityAnnouncement.recordingsRestored)
+        }
         sync()
     }
 

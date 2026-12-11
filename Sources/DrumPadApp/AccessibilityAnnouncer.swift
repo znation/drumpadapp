@@ -40,6 +40,8 @@ enum AccessibilityAnnouncement {
     static let testSweepEnded = "Pad test ended"
     /// The remap reset to auto-map.
     static let remapReset = "Remap reset to auto-map"
+    /// The "Restore pad sounds" reset reverted at least one recording.
+    static let recordingsRestored = "Pad sounds restored"
     /// A MIDI controller connected; `name` is the controller's endpoint name
     /// when known, nil otherwise (bare "Controller connected").
     static func controllerConnected(name: String?) -> String {

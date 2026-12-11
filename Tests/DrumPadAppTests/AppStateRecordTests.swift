@@ -1270,6 +1270,52 @@ final class AppStateRecordTests: XCTestCase {
                        "the master volume must survive the restore")
     }
 
+    /// A restore that reverts at least one recording announces
+    /// "Pad sounds restored" through the accessibility seam — exactly once,
+    /// on top of the gesture's own arm/commit announcements — and empties
+    /// the `recordedPads` mirror. A second consecutive restore reverts
+    /// nothing and stays silent.
+    func testRestorePadSoundsAnnouncesWhenRecordingsRevert() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+
+        await longPress(kit)
+        await releasePastMinimumDuration(kit)
+        XCTAssertEqual(kit.state.recordedPads, [3])
+        // The gesture already announced arm + commit on top of discovery's
+        // connection flip; only the delta from here is the restore's.
+        let beforeRestore = announcer.announcements.count
+
+        kit.state.restorePadSounds()
+
+        XCTAssertEqual(Array(announcer.announcements.dropFirst(beforeRestore)),
+                       ["Pad sounds restored"],
+                       "the restore must announce exactly once")
+        XCTAssertEqual(kit.state.recordedPads, [])
+
+        kit.state.restorePadSounds()
+
+        XCTAssertEqual(Array(announcer.announcements.dropFirst(beforeRestore)),
+                       ["Pad sounds restored"],
+                       "a repeat restore reverts nothing and must stay silent")
+    }
+
+    /// A restore on a session with no recordings announces nothing — the
+    /// no-op-paths-announce-nothing contract of the seam.
+    func testRestorePadSoundsWithoutRecordingsAnnouncesNothing() throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+        // Discovery's feeds already flipped the connection once.
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")])
+
+        kit.state.restorePadSounds()
+
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")],
+                       "the no-recordings restore must add no announcement")
+    }
+
     // MARK: - Recorded-pads mirror + Recordings-section wording
 
     /// The override-commit callback refreshes `recordedPads` the moment a

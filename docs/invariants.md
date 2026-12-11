@@ -634,13 +634,16 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
   `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
   `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
-- VoiceOver announcement seam: the six grown-up state transitions announce
+- VoiceOver announcement seam: the seven grown-up state transitions announce
   through the injected `AccessibilityAnnouncer` exactly once on a real change
   — `startLearning` (valid pad only), `stopLearning` (only when armed), the
   record gesture's arm and commit (via `RecordingGesture`'s
   `onRecordingPadChange`/`onOverrideCommit`), `runTestSweep` (start at entry,
   end in the existing `defer`, so completion, cancellation, and backgrounding
-  each announce the end exactly once), `clearRemap`, and the MIDI connection
+  each announce the end exactly once), `clearRemap`, `restorePadSounds`
+  (announces `recordingsRestored` exactly once when the reset reverts at
+  least one recording; a no-recordings restore and any repeat restore
+  announce nothing), and the MIDI connection
   flip: `sync()`'s status-mirror guard announces `controllerConnected` (named
   with `session.connectedControllerName`) or `controllerDisconnected` exactly
   once per real connected ↔ disconnected flip, so launch (`init` assigns the
@@ -655,7 +658,10 @@ commit when a merge changes a guarantee.
   `RootView.padAccessibilityLabel`). Pinned by `AppStateAnnounceTests`
   (including `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent` and
   `testDefaultAnnouncerConnectionSequenceIsSilent`) and
-  `testRecordArmAndCommitAnnouncePads` (AppStateRecordTests.swift).
+  `testRecordArmAndCommitAnnouncePads`, and the restore-announcement cases
+  `testRestorePadSoundsAnnouncesWhenRecordingsRevert` and
+  `testRestorePadSoundsWithoutRecordingsAnnouncesNothing`
+  (AppStateRecordTests.swift).
 - `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
   (now `public private(set)`), refreshed by `init` and every `sync()`;
   `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`
