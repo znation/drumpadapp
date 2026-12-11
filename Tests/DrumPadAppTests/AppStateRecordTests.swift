@@ -201,6 +201,49 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
     }
 
+    /// The foreground re-entry abort: a gesture can outlive the transition
+    /// that ended it (a missed `.background`), so the `.active` transition
+    /// calls `abortRecordGesture()` again. The first abort disarms and stops
+    /// the capture, so the second call lands on the idle session — the
+    /// pinned no-op half: no second mic stop, no commit, mirrors clear —
+    /// and a fresh long-press on another pad afterwards arms and commits
+    /// normally.
+    func testForegroundReentryAbortAfterAbortedGestureIsSafeAndFreshGestureCommits() async throws {
+        let kit = try makeKit()
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        // The first abort (the background transition's call): the armed
+        // capture is discarded.
+        await kit.state.abortRecordGesture()
+        XCTAssertEqual(kit.mic.stopCalls, 1)
+        XCTAssertNil(kit.state.recordingPad)
+
+        // The second abort: the foreground re-entry call. The session is
+        // already idle, so this must change nothing observable — no double
+        // mic stop, no commit.
+        await kit.state.abortRecordGesture()
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the second abort must not stop the mic again")
+        XCTAssertNil(kit.state.recordingPad)
+        XCTAssertNil(kit.state.recordingSecondsRemaining)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
+                      "neither abort commits the discarded capture")
+
+        // A fresh long-press on another pad arms and commits normally:
+        // the aborted gestures left the session unpoisoned.
+        kit.clock.time = 1.0
+        await kit.state.recordPress(pad: 4)
+        kit.clock.time = 1.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 4)
+        XCTAssertEqual(kit.mic.startCalls, 2)
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.samples, [1.0, -0.5])
+    }
+
 
     // MARK: - Refusal while learn mode is armed
 

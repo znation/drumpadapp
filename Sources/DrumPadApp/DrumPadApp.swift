@@ -27,6 +27,7 @@ struct DrumPadApp: App {
                 }
             }
             .modifier(BackgroundRecordAbort(launch: launch, scenePhase: scenePhase))
+            .modifier(ForegroundRecordAbort(launch: launch, scenePhase: scenePhase))
         }
     }
 }
@@ -34,8 +35,10 @@ struct DrumPadApp: App {
 /// Aborts an in-flight record gesture when the app goes to the background:
 /// a recording that started and then keeps running unattended contradicts
 /// the pre-prompt's "Nothing is saved or shared." promise even though
-/// nothing is persisted. Only `.background` aborts — `.active`/`.inactive`
-/// change nothing, so a control-center pull must not kill a recording.
+/// nothing is persisted. Only `.background` aborts here — the `.active`
+/// transition has its own modifier (`ForegroundRecordAbort`), and
+/// `.inactive` changes nothing, so a control-center pull must not kill a
+/// recording.
 /// Below the macOS 14 / iOS 17 floor (the shipping app is iOS 17+; the
 /// macOS floor is a dev-only convenience) no observer attaches, matching
 /// the ticker's availability fallback pattern.
@@ -55,6 +58,41 @@ private struct BackgroundRecordAbort: ViewModifier {
 
     private func abortIfBackground(_ phase: ScenePhase) {
         guard phase == .background else { return }
+        guard case .success(let appState) = launch.result else { return }
+        Task { @MainActor in
+            await appState.abortRecordGesture()
+        }
+    }
+}
+
+/// Aborts an in-flight record gesture when the scene returns to the
+/// foreground: the transition to `.background` is the app's last moment to
+/// end a gesture before the child is back, but a gesture can outlive the
+/// transition that ended it (the app suspended or was reinstalled while
+/// `captureArmed` was still true, so the `.background` handler never ran).
+/// The `.active` transition is the last moment the app controls before the
+/// child is back, so any in-flight gesture ends there, unconditionally.
+/// `.inactive` changes nothing, so a control-center pull must not kill a
+/// recording. `abortRecordGesture()` on an idle session is a pinned no-op,
+/// so the common `.active` transition (no gesture in flight) changes nothing
+/// observable. Below the macOS 14 / iOS 17 floor no observer attaches,
+/// matching `BackgroundRecordAbort`.
+private struct ForegroundRecordAbort: ViewModifier {
+    let launch: AppStateLaunch
+    let scenePhase: ScenePhase
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14, iOS 17, *) {
+            content.onChange(of: scenePhase) { _, phase in
+                abortIfActive(phase)
+            }
+        } else {
+            content
+        }
+    }
+
+    private func abortIfActive(_ phase: ScenePhase) {
+        guard phase == .active else { return }
         guard case .success(let appState) = launch.result else { return }
         Task { @MainActor in
             await appState.abortRecordGesture()

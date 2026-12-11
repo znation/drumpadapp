@@ -1157,19 +1157,28 @@ commit when a merge changes a guarantee.
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
 - A record gesture never outlives the foreground: when the scene goes to
   `.background`, `DrumPadApp`'s `BackgroundRecordAbort` modifier calls
-  `AppState.abortRecordGesture()`, which forwards to `RecordingGesture.abort()`
+  `AppState.abortRecordGesture()`, and when the scene returns to `.active`
+  its sibling `ForegroundRecordAbort` calls the same method again — the
+  `.background` transition can be missed (the app suspended or was
+  reinstalled while a capture was armed), so the `.active` transition is the
+  last moment the app controls before the child is back and ends any
+  in-flight gesture there, unconditionally. `abortRecordGesture()` forwards
+  to `RecordingGesture.abort()`
   — an armed capture is disarmed and stopped with its buffer discarded (never
   committed as an override, and the backend's capture-file defer deletes it),
   a pending long-press candidate is cleared, the `recordingPad` mirror and
   `recordingSecondsRemaining` clear, and the session is left idle (a later
   tick does not resurrect the countdown, and a fresh long-press arms
-  normally). Only `.background` aborts; `.active`/`.inactive` change nothing,
-  so a control-center pull must not kill a recording. The scenePhase glue
+  normally). Only `.background` and `.active` abort; `.inactive` changes
+  nothing, so a control-center pull must not kill a recording, and the
+  common `.active` transition with no gesture in flight is the pinned idle
+  no-op. The scenePhase glue
   itself stays untested host-side, like the other SwiftUI chrome; its
   guarantee is pinned at the `abortRecordGesture()` level by
   `testAbortDiscardsArmedCaptureWithoutCommitting`,
-  `testAbortClearsPendingCandidateWithoutPoisoningTheSession`, and
-  `testAbortOnIdleSessionIsANoOp`
+  `testAbortClearsPendingCandidateWithoutPoisoningTheSession`,
+  `testAbortOnIdleSessionIsANoOp`, and
+  `testForegroundReentryAbortAfterAbortedGestureIsSafeAndFreshGestureCommits`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 - The user-facing privacy and hardware promises are pure statics on the
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
