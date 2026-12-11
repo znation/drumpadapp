@@ -14,6 +14,24 @@ var padRangeText: String {
     "\(PadLayout.padRange.lowerBound)...\(PadLayout.padRange.upperBound - 1)"
 }
 
+/// The identical "Pad N is outside 0...15." wording shared by the three
+/// pad-range error cases (`KitAssignmentError.padOutOfRange`,
+/// `VoicePoolError.padOutOfRange`, `PadMapper.RemapError.padOutOfRange`): the
+/// sentence lives here once so an edit cannot desynchronize the enums. The
+/// wording is pinned by `PadErrorDescriptionTests`. File-private — the error
+/// descriptions are the only consumers. `PadGridError.indexOutOfRange` renders
+/// a distinct "Pad index N …" sentence and deliberately does not use this.
+private func padOutOfRangeText(_ pad: Int) -> String {
+    "Pad \(pad) is outside \(padRangeText)."
+}
+
+/// The identical sample-rate sentence shared by `VoicePoolError` and
+/// `SynthRenderError`'s `sampleRateOutOfRange` cases, for the same reason:
+/// the wording lives here once. Pinned by `PadErrorDescriptionTests`.
+private func sampleRateOutOfRangeText(_ rate: Double) -> String {
+    "Sample rate \(rate) is outside \(VoicePool.minSampleRate)...\(VoicePool.maxSampleRate) or not finite."
+}
+
 // Each error enum conforms to `LocalizedError` so a thrown error renders a
 // single-line description naming the offending value and the accepted range.
 // Range endpoints are interpolated from the single-definition boundary
@@ -35,7 +53,7 @@ extension KitAssignmentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .padOutOfRange(let pad):
-            return "Pad \(pad) is outside \(padRangeText)."
+            return padOutOfRangeText(pad)
         case .incomplete(let count):
             return "Kit assignment is incomplete: \(count) of \(PadLayout.padRange.count) pads mapped."
         }
@@ -46,7 +64,7 @@ extension VoicePoolError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .padOutOfRange(let pad):
-            return "Pad \(pad) is outside \(padRangeText)."
+            return padOutOfRangeText(pad)
         case .emptyBuffer:
             return "The supplied buffer contained no samples."
         case .nonFiniteSample(let index):
@@ -56,7 +74,7 @@ extension VoicePoolError: LocalizedError {
         case .quietRecording(let peak):
             return "Recording peak \(peak) is below the quiet threshold \(VoicePool.quietPeakThreshold) — the capture is near-silent."
         case .sampleRateOutOfRange(let rate):
-            return "Sample rate \(rate) is outside \(VoicePool.minSampleRate)...\(VoicePool.maxSampleRate) or not finite."
+            return sampleRateOutOfRangeText(rate)
         }
     }
 }
@@ -76,7 +94,7 @@ extension SynthRenderError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .sampleRateOutOfRange(let rate):
-            return "Sample rate \(rate) is outside \(VoicePool.minSampleRate)...\(VoicePool.maxSampleRate) or not finite."
+            return sampleRateOutOfRangeText(rate)
         }
     }
 }
@@ -87,7 +105,7 @@ extension PadMapper.RemapError: LocalizedError {
         case .noteOutOfRange(let note):
             return "Note \(note) is outside the MIDI note range \(MIDINote.range)."
         case .padOutOfRange(let pad):
-            return "Pad \(pad) is outside \(padRangeText)."
+            return padOutOfRangeText(pad)
         }
     }
 }
