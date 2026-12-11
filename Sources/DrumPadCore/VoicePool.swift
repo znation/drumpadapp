@@ -37,6 +37,12 @@ enum VoicePoolError: Error, Equatable {
     /// The supplied buffer is longer than the maximum allowed at the pool's
     /// sample rate (`samples` actual, `cap` allowed).
     case bufferTooLong(samples: Int, cap: Int)
+    /// The supplied buffer is near-silent: its peak lies below
+    /// `VoicePool.quietPeakThreshold` (including an all-zero buffer). A
+    /// recording that captured only room tone must be rejected, not
+    /// normalized — full-scale normalization would amplify its noise floor
+    /// into a loud hiss that replaces the pad's sound.
+    case quietRecording(peak: Double)
     /// The supplied sample rate is not finite or lies outside
     /// `minSampleRate`…`maxSampleRate`.
     case sampleRateOutOfRange(Double)
@@ -51,6 +57,11 @@ enum VoicePoolError: Error, Equatable {
 /// Supports session-only per-pad sound overrides (memory-only; a fresh pool never
 /// sees them).
 public final class VoicePool {
+    /// Peak level below which a recording is rejected as near-silent
+    /// (≈ −40 dBFS): room tone on an iPad mic sits well below it, while a
+    /// child's voice or a strike sound at toy distance peaks far above it.
+    public static let quietPeakThreshold: Double = 0.01
+
     /// Maximum override buffer length: 8 seconds at the pool's sample rate.
     /// Public so the app target's recording backend can truncate captures to
     /// the cap the pool accepts (recording plan part 2/2).
@@ -128,14 +139,19 @@ public final class VoicePool {
     /// Replaces the pad's sound for the session. The buffer is peak-normalized
     /// to 1.0. Throws `VoicePoolError` for an out-of-range pad, an empty buffer,
     /// a buffer longer than 8 seconds at the pool's sample rate, or any
-    /// non-finite sample (`.nonFiniteSample(index:)` naming the first one).
+    /// non-finite sample (`.nonFiniteSample(index:)` naming the first one),
+    /// or a buffer whose peak is below `quietPeakThreshold` — a near-silent
+    /// capture, rejected so its noise floor cannot be normalized into a loud
+    /// hiss that replaces the pad's sound.
     ///
     /// The non-finite guard is what keeps a corrupt recording (e.g. mic capture
     /// returning NaN) from being normalized into garbage: Swift's `max` ignores
-    /// NaN, so an all-NaN buffer reads as "peak 0" and would be stored as-is,
-    /// and a mixed buffer's NaN samples would survive scaling by any finite
-    /// peak — the pad would play noise while reporting `voiceIsOverride ==
-    /// true`. A rejected buffer leaves the pad's previous voice untouched.
+    /// NaN, so an all-NaN buffer reads as "peak 0" and would otherwise slip
+    /// through to the quiet guard, and a mixed buffer's NaN samples would
+    /// survive scaling by any finite peak — the pad would play noise while
+    /// reporting `voiceIsOverride == true`. Peaks below the quiet threshold
+    /// (including peak 0, an all-zero buffer) are rejected next. A rejected
+    /// buffer leaves the pad's previous voice untouched.
     ///
     /// The override is memory-only: a fresh `VoicePool` never sees it.
     func setOverride(_ buffer: [Float], forPad index: Int) throws {
@@ -162,17 +178,24 @@ public final class VoicePool {
         // the buffer (up to 8 s of Floats, ~1.5 MB at 48 kHz) just to take
         // its max.
         let peak = buffer.reduce(0.0) { max($0, abs($1)) }
-        guard peak > 0 else {
-            // All zeros: store as-is (already normalized to 0, which is ≤ 1.0).
-            overrides[index] = buffer
-            return
+        // Compare in the Float domain: a buffer whose peak is the Float
+        // literal 0.01 is AT the threshold and must be accepted — the
+        // boundary is `<`, not `<=`. (Comparing Double(peak) against the
+        // Double threshold would reject Float(0.01), whose exact value is
+        // 0.00999999977… — below the Double 0.01.)
+        guard peak >= Float(VoicePool.quietPeakThreshold) else {
+            // Near-silent capture (or all zeros): reject rather than amplify
+            // the noise floor to full scale — the pad keeps its current sound
+            // and the app layer reports the lost recording. Subsumes the old
+            // store-as-is branch for all-zero buffers (peak 0 < threshold).
+            throw VoicePoolError.quietRecording(peak: Double(peak))
         }
 
         // Scale in the Double domain: `Float(1.0 / peak)` would overflow to
         // .infinity for denormal peaks (below ~Float.leastNormalMagnitude),
-        // turning every sample into ±inf or NaN (0 * inf) — a near-silent
-        // recording would be stored as garbage. Double holds 1/peak for any
-        // positive finite Float peak, and each product is ≤ 1 in magnitude.
+        // turning every sample into ±inf or NaN (0 * inf) — the quiet guard
+        // above now rejects such peaks first, but the Double-domain scaling
+        // stays correct for every accepted buffer regardless.
         let scale = 1.0 / Double(peak)
         let normalized = buffer.map { Float(Double($0) * scale) }
         overrides[index] = normalized

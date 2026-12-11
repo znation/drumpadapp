@@ -306,10 +306,10 @@ struct GrownUpsSheet: View {
 
     /// The Recordings section's failed-recording read-out: nil while the
     /// last recording outcome is healthy, otherwise the exact pinned wording
-    /// reporting that the last recording didn't take and how to retry —
-    /// a thrown mic finalization is the one capture loss the sheet can name
-    /// (a too-short discard is intended, not a failure, and never raises the
-    /// flag). Pinned by `GrownUpsSheetWordingTests`. The flag itself
+    /// reporting that the last recording didn't take and how to retry — a
+    /// rejected commit (quiet, over-length, or non-finite) or a thrown mic
+    /// finalization is a capture loss the sheet can name (a too-short discard
+    /// is intended, not a failure, and never raises the flag). Pinned by `GrownUpsSheetWordingTests`. The flag itself
     /// (`AppState.lastCaptureFailed`) is the mirror this reads.
     static func captureFailedRow(captureFailed: Bool) -> String? {
         guard captureFailed else { return nil }

@@ -192,29 +192,28 @@ final class VoicePoolTests: XCTestCase {
     }
 
     // A near-silent recording whose peak is a denormal Float (e.g. mic capture
-    // of silence with DC offset) must still normalize cleanly: `Float(1.0 / peak)`
-    // would overflow to .infinity for peaks below ~Float.leastNormalMagnitude,
-    // turning every sample into ±inf or NaN — the same garbage the non-finite
-    // input guard exists to prevent, smuggled in through the normalization math.
+    // of silence with DC offset) must be REJECTED, not normalized: full-scale
+    // normalization would amplify its noise floor into a loud hiss that
+    // replaces the pad's sound — the same harm the quiet-rejection guard
+    // exists to prevent. (It also can no longer reach the Double-domain
+    // scaling, which the guard sits before.)
     func testSetOverrideNormalizesDenormalPeakWithoutOverflow() throws {
         let pool = try makePool()
 
-        // Denormal peak: 1/peak ≈ 7.1e44 overflows Float (max ≈ 3.4e38).
+        // Denormal peak: far below the quiet threshold, so this is a
+        // near-silent capture and must be rejected.
         let denormalPeak = Float.leastNonzeroMagnitude
         let buffer: [Float] = [denormalPeak, 0.0, -denormalPeak]
-        XCTAssertNoThrow(try pool.setOverride(buffer, forPad: 5))
-
-        let voice = pool.voice(forPad: 5)
-        XCTAssertNotNil(voice)
-        for sample in voice?.buffer ?? [] {
-            XCTAssertTrue(sample.isFinite,
-                          "Normalized samples must stay finite: got \(sample)")
-            XCTAssertLessThanOrEqual(abs(sample), 1.0)
+        XCTAssertThrowsError(try pool.setOverride(buffer, forPad: 5)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .quietRecording(peak: Double(denormalPeak)))
         }
-        // The peak sample normalizes to 1.0, the zero sample stays 0.
-        XCTAssertEqual(voice?.buffer[0], 1.0)
-        XCTAssertEqual(voice?.buffer[1], 0.0)
-        XCTAssertEqual(voice?.buffer[2], -1.0)
+        // The pad keeps its kit voice: no override installed.
+        XCTAssertFalse(pool.hasOverride(pad: 5))
+        let kitVoice = pool.voice(forPad: 5)
+        XCTAssertNotNil(kitVoice)
+        XCTAssertEqual(kitVoice?.buffer,
+                       try SynthKit.render(KitSound.allCases[5], sampleRate: 48000.0),
+                       "the pad must keep its kit voice")
     }
 
     func testSetOverrideThrowsBufferTooLong() throws {
@@ -284,21 +283,46 @@ final class VoicePoolTests: XCTestCase {
     func testSetOverrideWithAllZeroBufferStoresItAsIs() throws {
         let pool = try makePool()
 
-        // An all-zero buffer (a silent recording) has peak 0: the pool must
-        // store it as-is instead of scaling by 1/0, which would poison every
-        // sample with NaN (0.0 * infinity).
+        // An all-zero buffer has peak 0 — below the quiet threshold — so it is
+        // now REJECTED like any other near-silent capture (the old
+        // store-as-is branch, a silently dead pad, is gone): the pad keeps
+        // its kit sound.
         let zeros: [Float] = [0.0, 0.0, 0.0, 0.0]
-        XCTAssertNoThrow(try pool.setOverride(zeros, forPad: 2))
-
-        let voice = pool.voice(forPad: 2)
-        XCTAssertNotNil(voice)
-        guard let stored = voice?.buffer else { return }
-        XCTAssertEqual(stored, zeros,
-                       "An all-zero override should be stored unchanged")
-        for sample in stored {
-            XCTAssertTrue(sample.isFinite,
-                          "No stored sample may be NaN or infinite")
+        XCTAssertThrowsError(try pool.setOverride(zeros, forPad: 2)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .quietRecording(peak: 0.0))
         }
+        XCTAssertFalse(pool.hasOverride(pad: 2))
+        let voice = pool.voice(forPad: 2)
+        XCTAssertNotNil(voice, "the pad must still play its kit voice")
+    }
+
+    func testSetOverrideThrowsQuietRecordingBelowThreshold() throws {
+        let pool = try makePool()
+
+        // Peak 0.0078125 (exactly 2^-7, Float-exact) is below the 0.01
+        // threshold: rejected, previous voice untouched (here: no override was
+        // ever set, kit sound plays).
+        let buffer: [Float] = [0.0078125, -0.001, 0.002]
+        XCTAssertThrowsError(try pool.setOverride(buffer, forPad: 7)) { error in
+            XCTAssertEqual(error as? VoicePoolError, .quietRecording(peak: 0.0078125))
+        }
+        XCTAssertFalse(pool.hasOverride(pad: 7))
+    }
+
+    func testSetOverrideAcceptsBufferAtThreshold() throws {
+        let pool = try makePool()
+
+        // The boundary is `<`, not `<=`: a peak exactly at the threshold is
+        // accepted and normalized to 1.0 at the peak sample.
+        let threshold = Float(VoicePool.quietPeakThreshold)
+        let buffer: [Float] = [threshold, -0.005]
+        XCTAssertNoThrow(try pool.setOverride(buffer, forPad: 9))
+        XCTAssertTrue(pool.hasOverride(pad: 9))
+        let voice = pool.voice(forPad: 9)
+        // Scale = 1/0.01 = 100: peak sample → 1.0, other → -0.5.
+        let stored = voice?.buffer ?? []
+        XCTAssertEqual(abs(stored[0] - 1.0), 0.0, accuracy: 1e-6)
+        XCTAssertEqual(abs(stored[1] + 0.5), 0.0, accuracy: 1e-6)
     }
 
     func testVoiceForBoundaryPad15WithOverride() throws {

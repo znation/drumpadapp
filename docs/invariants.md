@@ -93,13 +93,27 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadCoreTests/VoicePoolTests.swift) and by
   `testVoicePoolErrorDescriptions` (Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift).
 
-- `setOverride` normalization scales in the `Double` domain (`scale = 1.0 /
-  Double(peak)`, each sample `Float(Double(sample) * scale)`), so a denormal
-  peak (near-silent recording) cannot overflow the scale to `.infinity` and
-  store ±inf/NaN samples — every accepted override's samples are finite and
-  within ±1.0. Pinned by
+- `setOverride` rejects a near-silent buffer — one whose peak is below
+  `VoicePool.quietPeakThreshold` (0.01, ≈ −40 dBFS) — with
+  `.quietRecording(peak:)`, leaving the pad's previous voice untouched: a
+  room-tone capture must never be normalized to full scale, which would blast
+  its amplified noise floor out of the pad. This subsumes the old store-as-is
+  branch for all-zero buffers (peak 0 < threshold): a silent buffer never
+  becomes an override. The boundary is strict — a peak exactly at the
+  threshold is accepted. Pinned by
+  `testSetOverrideThrowsQuietRecordingBelowThreshold`,
+  `testSetOverrideAcceptsBufferAtThreshold`,
+  `testSetOverrideWithAllZeroBufferStoresItAsIs`,
   `testSetOverrideNormalizesDenormalPeakWithoutOverflow`
-  (Tests/DrumPadCoreTests/VoicePoolTests.swift).
+  (Tests/DrumPadCoreTests/VoicePoolTests.swift) and by
+  `testVoicePoolErrorDescriptions` (Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift).
+
+- `setOverride` normalization scales in the `Double` domain (`scale = 1.0 /
+  Double(peak)`, each sample `Float(Double(sample) * scale)`), so the scale
+  can never overflow to `.infinity` and store ±inf/NaN samples — every
+  accepted override's samples are finite and within ±1.0 (the quiet-rejection
+  guard sits before the scaling, so denormal peaks never reach it; the
+  Double-domain scaling stays correct regardless).
 
 ## GridSessionState (flash state)
 
@@ -321,9 +335,15 @@ commit when a merge changes a guarantee.
   The app layer commits a finished gesture's buffer through `applyRecordingOverride`, so a late
   commit — whose release awaited the mic's finalization while the user armed a NEW recording on
   another pad — cannot end the newer recording, and the `recordingPad` mirror is republished after
-  the await instead of being left stale. Pinned by:
+  the await instead of being left stale. A REJECTED commit (quiet, over-length, or non-finite)
+  raises `AppState.lastCaptureFailed` — the grown-ups sheet's pinned capture-failed row then
+  reports the lost recording — while a later successful commit clears the stale flag. Pinned by:
   `testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the core by
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift),
+  `testQuietCaptureBufferEndsGestureWithoutCommitAndReports`,
+  `testOversizedCaptureBufferEndsGestureWithoutCommit`,
+  `testNonFiniteCaptureBufferEndsGestureWithoutCommit`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift), and at the core by
   `testRecordingPadReportsTheArmedPadAndNilWhenIdle`,
   `testApplyRecordingOverrideDuringRecordingInstallsOverrideWithoutEndingGesture`,
   `testApplyRecordingOverrideWithInvalidBufferThrowsAndKeepsGestureAlive`, and

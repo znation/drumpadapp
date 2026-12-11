@@ -39,6 +39,10 @@ final class PadErrorDescriptionTests: XCTestCase {
             VoicePoolError.bufferTooLong(samples: 5000, cap: 4800).errorDescription,
             "Buffer of 5000 samples exceeds the 4800-sample cap for this pool's sample rate."
         )
+        XCTAssertEqual(
+            VoicePoolError.quietRecording(peak: 0.005).errorDescription,
+            "Recording peak 0.005 is below the quiet threshold 0.01 — the capture is near-silent."
+        )
         // The range endpoints are interpolated, so pin them by composition
         // rather than a literal (VoicePool.minSampleRate/maxSampleRate).
         XCTAssertEqual(

@@ -50,6 +50,8 @@ extension VoicePoolError: LocalizedError {
             return "Sample \(index) of the supplied buffer is not finite (NaN or infinity)."
         case .bufferTooLong(let samples, let cap):
             return "Buffer of \(samples) samples exceeds the \(cap)-sample cap for this pool's sample rate."
+        case .quietRecording(let peak):
+            return "Recording peak \(peak) is below the quiet threshold \(VoicePool.quietPeakThreshold) — the capture is near-silent."
         case .sampleRateOutOfRange(let rate):
             return "Sample rate \(rate) is outside \(VoicePool.minSampleRate)...\(VoicePool.maxSampleRate) or not finite."
         }

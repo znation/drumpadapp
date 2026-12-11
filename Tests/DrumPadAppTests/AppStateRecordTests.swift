@@ -984,6 +984,52 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
 
+    /// A NEAR-SILENT capture (peak below `VoicePool.quietPeakThreshold`) is
+    /// rejected by the pool's quiet-rejection guard: normalizing it to full
+    /// scale would blast the room's noise floor out of the pad. The gesture
+    /// ends, no override installs, the audio seam is never asked to swap, the
+    /// loss is REPORTED via `lastCaptureFailed` — and the grown-ups sheet's
+    /// Recordings section then shows its pinned capture-failed row. A later
+    /// successful recording on another pad clears the stale flag (the
+    /// supersede rule).
+    func testQuietCaptureBufferEndsGestureWithoutCommitAndReports() async throws {
+        let kit = try makeKit()
+        // Peak 0.001: below the 0.01 quiet threshold — room tone, not a voice.
+        kit.mic.stopResult = [Float](repeating: 0.001, count: 4_800)
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
+        await kit.state.recordRelease()
+        XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit is rejected")
+        XCTAssertEqual(kit.mic.stopCalls, 1)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
+                      "a near-silent capture must not reach the audio seam")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+        XCTAssertTrue(kit.state.lastCaptureFailed,
+                      "a rejected near-silent capture is a lost recording: the flag must be raised")
+        XCTAssertNotNil(GrownUpsSheet.captureFailedRow(captureFailed: kit.state.lastCaptureFailed),
+                        "the sheet's Recordings section must show the capture-failed row")
+        let outcome = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertEqual(outcome?.voiceIsOverride, false,
+                       "the rejected buffer must not become the pad's override")
+
+        // The supersede rule: a successful recording on another pad clears
+        // the stale failure flag.
+        kit.clock.time = 2.0
+        await kit.state.recordPress(pad: 5)
+        kit.clock.time = 2.6
+        await kit.state.tickRecordGesture()
+        kit.mic.stopResult = [0.5, -0.25]
+        kit.clock.time = 3.2  // release clock past the minimum-duration floor
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 5)
+        XCTAssertFalse(kit.state.lastCaptureFailed,
+                       "the newer successful commit supersedes the stale failure")
+    }
+
     /// The same supersede contract the thrown-`mic.stop()` path pins
     /// (`testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`),
     /// for a POOL-REJECTED commit that lands late: the finalization stalls
