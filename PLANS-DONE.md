@@ -417,7 +417,7 @@ No behavior changes: strike, learn-retarget, record gestures, flash, and the nam
 
 **Plausible-bug guard.** The realistic failures are a default flip (`?? false` would ship fresh installs with haptics off, contradicting the brief's core experience — criterion 2's nil-load test fails on it) and a gate placed above the nil-outcome check (which would change the silent-strike contract — the pinned strike tests catch a trigger-count change on nil outcomes).
 
-### The documented headless xcodebuild flow never runs in CI: ci.yml's header says it is "deliberately absent until its open BUGS.md entry resolves", but the BUGS entry's own repro re-run (2026-12-11) recorded that the command now exits 0 with `** BUILD SUCCEEDED **` — the omission's premise is disproven, and nothing in CI ever compiles the Xcode project, its scheme, or its Info.plist (planned 2026-12-11 by the plan role — done 2026-12-11 by the feature role)
+### The documented headless xcodebuild flow never runs in CI: ci.yml's header says it is "deliberately absent until its open BUGS.md entry resolves", but the BUGS entry's own repro re-run (2026-12-11) recorded that the command now exits 0 with `** BUILD SUCCEEDED **` — the omission's premise is disproven, and nothing in CI ever compiles the Xcode project, its scheme, or its Info.plist (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** Run the documented headless Xcode build in CI, so a change that breaks the Xcode project (scheme, synchronized group, Info.plist, signing config) turns GitHub red instead of only being caught when someone opens Xcode. Verified against main's tip: the command documented in `docs/ios-app.md` ("The shared scheme `DrumPad` also builds headlessly") succeeds — the open BUGS.md entry's own re-run note (2026-12-11) records exit 0 and `** BUILD SUCCEEDED **` on main f8970b2 with Xcode 27.2, and the synchronized-group commit c39704eb closed the build half. This plan does NOT touch the blocked BUGS.md entry — settling it to Fixed is the bugfix lane's call on that evidence.
 
@@ -4517,7 +4517,7 @@ the existing AppState section).
    import; `VoicePool.swift` is unchanged.
 5. `swift build` and `swift test` pass with the new tests included.
 
-### Add the DrumPadApp executable target: app entry, session-backed AppState, and a status + flash view (planned 2026-12-09 by the plan role — part 1/5 of the app-target series — done 2026-12-09 by the feature role)
+### Add the DrumPadApp executable target: app entry, session-backed AppState, and a status + flash view (planned 2026-12-09 by the plan role — part 1/5 of the app-target series) — done 2026-12-09 by the feature role
 
 **Goal.** The user answered the QUESTIONS.md app-target fork on 2026-12-09 with
 Option 1 — "build an iPadOS app target here" — starting PLAN.md §11's app
@@ -5571,7 +5571,7 @@ are decided and tested here.
 - `RemapPersistence.decode(try encode(bindings: [5: 3, 12: 8]))` returns `[5: 3, 12: 8]`;
   `decode(Data("not json".utf8))` returns nil.
 
-### Implement MIDIService endpoint-discovery core as pure logic (planned 2026-12-08 by the plan role — done 2026-12-08 by the feature role)
+### Implement MIDIService endpoint-discovery core as pure logic (planned 2026-12-08 by the plan role) — done 2026-12-08 by the feature role
 
 **Goal.** Build the MIDI layer's decision logic (PLAN.md §6 `MIDIService.swift`, §7 filtering and
 port selection) as pure, unit-tested code in the existing `DrumPadCore` package — no CoreMIDI
