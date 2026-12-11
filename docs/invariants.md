@@ -647,7 +647,11 @@ commit when a merge changes a guarantee.
   set when the gesture arms (0.6 s via tick) and cleared when it stops.
   `recordPress(pad:)` ends an in-flight "Test all pads" sweep through
   `stopTestSweep()` before pressing — pinned by
-  `testRecordPressEndsAnInFlightSweep` (Tests/DrumPadAppTests/).
+  `testRecordPressEndsAnInFlightSweep` (Tests/DrumPadAppTests/). The other
+  direction: `toggleTestSweep()` also refuses a pending candidate
+  (`PadSession.pendingRecordPad`, a held long-press below the 0.6 s
+  threshold), so a sweep never starts under a press that is about to arm —
+  pinned by `testToggleTestSweepIsIgnoredWhileLongPressIsPending`.
   `recordingSecondsRemaining` is the pad's countdown read-out: refreshed inside
   `tickRecordGesture()` from `PadSession.recordingRemainingSeconds(now:)`, assigned only when it
   differs so idle ticks do not republish, and nil whenever no recording runs (the countdown clears
@@ -1407,8 +1411,12 @@ commit when a merge changes a guarantee.
   `toggleTestSweep()` tap (the "Stop test" title) cancels the in-flight
   sweep instead of starting another, pinned by
   `testToggleTestSweepCancelsAnInFlightSweep`. The toggle is
-  ignored while a recording gesture is armed (`recordingPad != nil`), so a
-  sweep never bleeds into a child's recording; the counterpart in the other
+  ignored while a record gesture is armed or pending — a held long-press
+  below the 0.6 s threshold (`PadSession.pendingRecordPad`, delegating to
+  `RecordingSession.pendingPad`) — so a
+  sweep never bleeds into a child's recording — pinned by
+  `testToggleTestSweepIsIgnoredWhileRecordingIsArmed` and
+  `testToggleTestSweepIsIgnoredWhileLongPressIsPending`; the counterpart in the other
   direction: a record press ends an in-flight sweep through `stopTestSweep()`
   (`AppState.recordPress` calls it after the `learningPad` guard, before the
   press), pinned by `testRecordPressEndsAnInFlightSweep`;

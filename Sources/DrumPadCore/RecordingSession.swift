@@ -64,6 +64,11 @@ final class RecordingSession {
     /// The candidate pad index during a pending long-press (nil when idle or recording).
     private var candidatePad: Int?
 
+    /// The candidate pad read-out: non-nil only while a long-press is held
+    /// below `longPressThreshold` (`.idle` with a held candidate). Cleared by
+    /// `padUp` and by the arming `tick`, so it is never stale.
+    var pendingPad: Int? { candidatePad }
+
     /// The time the candidate pad was pressed.
     private var candidateDownTime: Double?
 

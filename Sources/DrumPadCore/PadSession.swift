@@ -95,6 +95,12 @@ public final class PadSession {
         return nil
     }
 
+    /// The pad of a long-press held below the 0.6 s threshold — pending, not
+    /// yet armed — or nil when no gesture is in flight. Delegates to
+    /// `RecordingSession.pendingPad`; the app layer refuses to start a "Test
+    /// all pads" sweep under a press that is about to arm.
+    public var pendingRecordPad: Int? { recording.pendingPad }
+
     /// Seconds left before the 8 s recording auto-cap stops the recording,
     /// or nil when no recording is running. The countdown read-out for the
     /// UI (PLAN.md §8); delegates to `RecordingSession.recordingRemaining(now:)`.

@@ -503,15 +503,15 @@ final class AppState: ObservableObject {
     }
 
     /// Toggles the sweep from the grown-ups sheet's Sounds row: cancels the
-    /// in-flight sweep, or — when a recording gesture is armed — does
-    /// nothing (a sweep must never bleed into a child's armed recording),
-    /// otherwise starts one.
+    /// in-flight sweep, or — when a record gesture is armed or pending (a
+    /// held long-press below the threshold) — does nothing (a sweep must
+    /// never bleed into a child's recording), otherwise starts one.
     func toggleTestSweep() {
         if isTestSweeping {
             testSweepTask?.cancel()
             return
         }
-        guard recordingPad == nil else { return }
+        guard recordingPad == nil, session.pendingRecordPad == nil else { return }
         testSweepTask = Task { await self.runTestSweep() }
     }
 

@@ -1,6 +1,7 @@
 // AppStateTestSweepTests.swift — Pins the grown-ups "Test all pads" sweep:
 // the kit plays back once, in reading order, at the master volume (sound
-// only); the sweep is ignored while a recording gesture is armed, ends
+// only); the sweep is ignored while a record gesture is armed or pending,
+// ends
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
 // makes — a second `toggleTestSweep()` ends the sweep it started, and a
@@ -94,6 +95,35 @@ final class AppStateTestSweepTests: XCTestCase {
         XCTAssertFalse(state.isTestSweeping, "the second toggle stops the in-flight sweep")
         XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
                           "the stopped sweep never sounds the remaining pads")
+    }
+
+    /// A pending long-press — held below the 0.6 s threshold, `recordingPad`
+    /// still nil — also refuses the sweep: the next tick arms the gesture, and
+    /// a sweep started inside the candidate window would keep playing pads
+    /// into the open mic. (A guard that checked only `recordingPad` would
+    /// start the sweep here: the spin lets the wrongly-started task raise its
+    /// flag, failing the assertion.)
+    func testToggleTestSweepIsIgnoredWhileLongPressIsPending() async throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: ArmedTestMic(),
+                                  testSweepInterval: 0.001)
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        XCTAssertNil(state.recordingPad, "the press is pending, not yet armed")
+
+        state.toggleTestSweep()
+
+        // Give a wrongly-started sweep task a chance to raise its flag.
+        await spinUntil { state.isTestSweeping }
+        XCTAssertFalse(state.isTestSweeping, "a pending long-press refuses the sweep")
+        XCTAssertTrue(audio.calls.isEmpty, "the refused sweep never sounds a pad")
+
+        // The gesture still arms normally on the threshold tick.
+        clock.time = RecordingSession.longPressThreshold
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3, "the long-press threshold arms the recording")
+        XCTAssertFalse(state.isTestSweeping, "the refused sweep never started")
     }
 
     /// Cancellation ends the sweep early: with a 1 s interval the sweep

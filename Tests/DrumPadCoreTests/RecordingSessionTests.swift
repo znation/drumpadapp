@@ -67,6 +67,33 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .recording(pad: 3))
     }
 
+    /// The pending-candidate read-out tracks the held long-press: nil with no
+    /// gesture, the pad index while a candidate is held below the threshold,
+    /// and nil again once the tick arms the recording or a release cancels it.
+    func testPendingPadTracksTheHeldCandidate() {
+        let session = RecordingSession()
+        XCTAssertNil(session.pendingPad, "a fresh session holds no candidate")
+
+        _ = session.padDown(pad: 3, at: 0.0)
+        XCTAssertEqual(session.pendingPad, 3, "the held candidate is readable while pending")
+
+        // A tick below the threshold keeps the candidate pending.
+        XCTAssertNil(session.tick(now: 0.5))
+        XCTAssertEqual(session.pendingPad, 3)
+
+        // The arming tick clears it: the recording lives in `state`.
+        XCTAssertEqual(session.tick(now: 0.6), .recordingStarted(pad: 3))
+        XCTAssertNil(session.pendingPad)
+
+        // A release cancels the pending candidate — fresh session, so the
+        // armed recording above is not in the way.
+        let cancelled = RecordingSession()
+        _ = cancelled.padDown(pad: 7, at: 0.0)
+        XCTAssertEqual(cancelled.pendingPad, 7)
+        _ = cancelled.padUp(at: 0.2)
+        XCTAssertNil(cancelled.pendingPad, "a release cancels the candidate")
+    }
+
     func testFurtherTicksBeforeCapReturnNil() {
         let session = RecordingSession()
 
