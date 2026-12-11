@@ -1,9 +1,12 @@
 // MIDILinkTests.swift — Pins MIDILink.deliver's MIDIPacketList byte
-// extraction. The list is built with CoreMIDI's own MIDIPacketListInit /
-// MIDIPacketListAdd (the real struct layout), so a wrong offset or stride in
-// deliver's pointer arithmetic shows up as bytes that never reach AppState.
-// Delivery lands on the main actor via a Task, so each test awaits the
-// observable effect through a Combine sink.
+// extraction and its source-identity routing. The list is built with
+// CoreMIDI's own MIDIPacketListInit / MIDIPacketListAdd (the real struct
+// layout), so a wrong offset or stride in deliver's pointer arithmetic shows
+// up as bytes that never reach AppState. The identity tests pin that a
+// non-nil SourceIdentity's id/name reach the seam (readCallback passes one
+// per connected source) and that nil falls back to the "unknown" /
+// "MIDI source" defaults. Delivery lands on the main actor via a Task, so
+// each test awaits the observable effect through a Combine sink.
 
 import Combine
 import CoreMIDI
@@ -147,6 +150,46 @@ final class MIDILinkTests: XCTestCase {
         link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
         await awaitFlash(state)
         XCTAssertTrue(state.flashingPads.contains(15))
+    }
+
+    /// A non-nil identity's id and name must reach AppState: the name
+    /// names the connected controller (the grown-ups sheet's Connection row),
+    /// and the id registers the endpoint — removing that id afterwards
+    /// severs the stream and the status drops back to disconnected. A bug
+    /// that dropped the identity (always "unknown"/"MIDI source") would
+    /// leave the endpoint registered under "unknown", so the disappearance
+    /// of "pad-abc" would not reconnect-status-flip and this test fails.
+    func testDeliverWithIdentityRoutesIdAndNameToAppState() async throws {
+        let state = try makeState()
+        let link = MIDILink(appState: state)
+        let identity = SourceIdentity(id: "pad-abc", name: "SMC-PAD Mini")
+        let buffer = makePacketList([noteOnBytes(Array(1...16))])
+        defer { buffer.deallocate() }
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: identity)
+        await awaitStatus(state)
+        // The identity's name — not the "MIDI source" default — is the
+        // endpoint name the session registered.
+        XCTAssertEqual(state.connectedControllerName, "SMC-PAD Mini")
+        // The identity's id is the endpoint id the stream registered under:
+        // removing it empties the registry, flipping status back to
+        // disconnected. (If deliver had ignored the identity's id, the
+        // endpoint would sit under "unknown" and this removal would be a
+        // no-op, leaving the status connected.)
+        state.midiEndpointDisappeared(id: "pad-abc")
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+    }
+
+    /// A nil identity — what CoreMIDI's read callback passes when a source
+    /// connection carries no refCon — falls back to the documented defaults:
+    /// endpoint id "unknown", endpoint name "MIDI source".
+    func testDeliverWithNilIdentityUsesDefaultSourceName() async throws {
+        let state = try makeState()
+        let link = MIDILink(appState: state)
+        let buffer = makePacketList([noteOnBytes(Array(1...16))])
+        defer { buffer.deallocate() }
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        await awaitStatus(state)
+        XCTAssertEqual(state.connectedControllerName, "MIDI source")
     }
 
     func testDeliverEmptyPacketListReachesNoSeam() async throws {

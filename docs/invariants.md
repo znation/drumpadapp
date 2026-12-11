@@ -853,7 +853,11 @@ commit when a merge changes a guarantee.
   `index * stride`. Pinned by `MIDILinkTests` (single-packet extraction,
   packed-message order, a genuine two-packet variable-length walk split by a
   sysex terminator, empty-list silence) against lists built with CoreMIDI's
-  own `MIDIPacketListInit`/`MIDIPacketListAdd`.
+  own `MIDIPacketListInit`/`MIDIPacketListAdd`. A non-nil `SourceIdentity`
+  routes its `id`/`name` to the seam (the id registers the endpoint, so
+  removing that id flips the status back to disconnected); a nil identity
+  falls back to "unknown"/"MIDI source". Pinned by `MIDILinkTests`
+  (identity routing; nil-identity default name).
 - `MIDILink.start()` runs its CoreMIDI lifecycle through the injectable
   `MIDILinkBackend` seam (`.live` wraps the real `MIDIClientCreate` /
   `MIDIInputPortCreate` / `MIDIClientDispose`). A refused **port** creation
