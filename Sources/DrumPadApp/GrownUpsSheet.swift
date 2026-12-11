@@ -67,6 +67,24 @@ struct GrownUpsSheet: View {
         }
     }
 
+    /// A read-only, tap-free read-out row in secondary style — the sheet's
+    /// one styling decision for state read-outs (remap shortfall, stale
+    /// remap, blocked mic, Bluetooth blocker, empty activity log), so a
+    /// styling change moves all of them, same rationale as `LongPressRow`.
+    /// Renders nothing when `text` is nil (the read-out's own condition).
+    private struct ReadoutRow: View {
+        let text: String?
+
+        var body: some View {
+            if let text {
+                Text(text)
+                    .foregroundStyle(.secondary)
+            } else {
+                EmptyView()
+            }
+        }
+    }
+
     var body: some View {
         NavigationView {
             List {
@@ -75,13 +93,10 @@ struct GrownUpsSheet: View {
                     // unmapped, say how many pads auto-map has seen and point
                     // at manual remap — tap-free, nothing persisted, and gone
                     // the moment auto-map completes.
-                    if let shortfall = Self.remapShortfallRow(
+                    ReadoutRow(text: Self.remapShortfallRow(
                         isMapped: appState.isMapped,
                         observedCount: appState.autoMapObservedCount
-                    ) {
-                        Text(shortfall)
-                            .foregroundStyle(.secondary)
-                    }
+                    ))
                     // Long-press starts learning; while learning, a plain
                     // tap stops it (stopping never persists anything).
                     LongPressRow(
@@ -103,10 +118,9 @@ struct GrownUpsSheet: View {
                     // so and point at "Reset remap" — tap-free, nothing
                     // persisted, gone the moment a bound note sounds again or
                     // the remap is reset.
-                    if let stale = Self.staleRemapRow(remapLooksStale: appState.remapLooksStale) {
-                        Text(stale)
-                            .foregroundStyle(.secondary)
-                    }
+                    ReadoutRow(text: Self.staleRemapRow(
+                        remapLooksStale: appState.remapLooksStale
+                    ))
                     // Destructive and persisted: same long-press gate as
                     // "Start remap" — a plain tap never erases the bindings.
                     LongPressRow(
@@ -129,10 +143,9 @@ struct GrownUpsSheet: View {
                     // Read-only, tap-free text; the row disappears when
                     // access is granted again (the sheet re-reads the
                     // permission seam at render).
-                    if let blocked = Self.recordingBlockedRow(permission: appState.permissionStatus) {
-                        Text(blocked)
-                            .foregroundStyle(.secondary)
-                    }
+                    ReadoutRow(text: Self.recordingBlockedRow(
+                        permission: appState.permissionStatus
+                    ))
                     // Read-only answer to "did my recording actually take?":
                     // the pads recorded this session, in-memory only. No
                     // gesture — a plain tap-free text row, same harmlessness
@@ -163,10 +176,8 @@ struct GrownUpsSheet: View {
                     // it — tap-free text, same harmlessness class as the
                     // mic-denied row. A connected session is working: never
                     // second-guess it with this row.
-                    if appState.connectionStatus != .connected,
-                       let blocked = Self.bluetoothBlockerRow(appState.bluetoothBlocker) {
-                        Text(blocked)
-                            .foregroundStyle(.secondary)
+                    if appState.connectionStatus != .connected {
+                        ReadoutRow(text: Self.bluetoothBlockerRow(appState.bluetoothBlocker))
                     }
                     Button(HowToConnectView.helpTitle) { showingHelp = true }
                 }
@@ -176,8 +187,7 @@ struct GrownUpsSheet: View {
                     // Clear is a plain tap — same harmlessness class as
                     // reading About.
                     if appState.midiActivity.isEmpty {
-                        Text(Self.emptyActivityRow)
-                            .foregroundStyle(.secondary)
+                        ReadoutRow(text: Self.emptyActivityRow)
                     } else {
                         ForEach(Array(appState.midiActivity.enumerated()), id: \.offset) { _, entry in
                             Text(Self.activityRow(entry))
