@@ -22,16 +22,33 @@ struct NoAudioSessionConfig: AudioSessionConfiguring {
     func configureForPlayRecord() async throws {}
 }
 
+/// Runs `work` on a background queue and awaits the result, so a blocking
+/// synchronous call never executes on (or blocks) the caller's thread. Used
+/// by the below-iOS-27 activation path, where the only available API —
+/// synchronous `setActive` — warns and can hang the main thread while audio
+/// hardware responds when called from it.
+func performOffMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                cont.resume(returning: try work())
+            } catch {
+                cont.resume(throwing: error)
+            }
+        }
+    }
+}
+
 #if os(iOS)
 import AVFoundation
 
 /// `AudioSessionConfiguring` backed by `AVAudioSession`: category
 /// `.playAndRecord` with `.defaultToSpeaker` (iPad has no earpiece, and the
 /// speaker route plays even with the hardware mute switch set). Activation
-/// awaits the system's asynchronous activate API on iOS 27+ — the synchronous
-/// `setActive` warns and can block the main thread while audio hardware
-/// responds; below iOS 27 there is no asynchronous API, and those platforms
-/// do not warn.
+/// awaits the system's asynchronous activate API on iOS 27+; below iOS 27
+/// there is no asynchronous API, and the synchronous `setActive` warns and
+/// can block the main thread while audio hardware responds when called from
+/// it — so it runs off the main thread via `performOffMain` and is awaited.
 struct SystemAudioSessionConfig: AudioSessionConfiguring {
     func configureForPlayRecord() async throws {
         let session = AVAudioSession.sharedInstance()
@@ -52,7 +69,7 @@ struct SystemAudioSessionConfig: AudioSessionConfiguring {
                 }
             }
         } else {
-            try session.setActive(true)
+            try await performOffMain { try session.setActive(true) }
         }
     }
 }

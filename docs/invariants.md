@@ -798,13 +798,18 @@ commit when a merge changes a guarantee.
   `.playAndRecord` + `.defaultToSpeaker` and activates the session through the
   system's asynchronous activate API on iOS 27+ (awaited with a continuation —
   the synchronous `setActive` warns and can block the main thread while audio
-  hardware responds); below iOS 27 the synchronous call remains, where the
-  platform does not warn. The async seam is why `AppState.launch` is `async`
-  end to end; the session-before-engine order is unchanged. Every other host
-  gets the `NoAudioSessionConfig` no-op. `AppState.init` never touches the
+  hardware responds); below iOS 27 there is no asynchronous API, so the
+  synchronous `setActive(true)` runs on a background queue via `performOffMain`
+  and is awaited — the main thread never executes it, which is the call shape
+  the system warning describes. The async seam is why `AppState.launch` is
+  `async` end to end; the session-before-engine order is unchanged. Every other
+  host gets the `NoAudioSessionConfig` no-op. `AppState.init` never touches the
   session (tests and previews stay silent). Manual iPad check: with the
   hardware mute switch set, striking a pad still produces sound, and a
-  long-press recording plays back from its pad. Pinned by
+  long-press recording plays back from its pad. `performOffMain` (any platform)
+  is pinned by `AudioSessionConfigTests` (work runs off the main thread,
+  result and error propagate); the iOS-27-and-below activation paths themselves
+  need a real device/simulator launch to observe. Pinned by
   `testLaunchConfiguresAudioSessionExactlyOnce` and
   `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).

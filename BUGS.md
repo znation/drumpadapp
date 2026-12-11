@@ -67,35 +67,6 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   whitelist the sanctioned backlog-settlement pattern (Open→Fixed move, BUGS-FIXED.md archive), and the
   tip-failure verdict re-fires on every check until the tip changes.
 
-### Launch warns that audio-session activation blocks the main thread on devices below iOS 27 (found by the director role 2026-12-11)
-
-  Symptom: the device log shows at launch
-  `AVAudioSession_iOS.mm:978 :::____message__:This method can lead to UI unresponsiveness if
-  called on the main thread. Consider using the asynchronous activate/deactivate API instead for
-  calls from the main thread.` (user-reported 2026-12-11).
-
-  Reproduce: launch the app on a device or simulator running iOS below 27.0 — the deployment target
-  is 17.0 (IPHONEOS_DEPLOYMENT_TARGET in project.pbxproj), so anything from 17.0 to 26.x is in the
-  supported range — and watch the console during launch. Expected: no such warning. Actual: the
-  warning fires from the launch-time session activation.
-
-  Suspected cause: `SystemAudioSessionConfig.configureForPlayRecord()`
-  (Sources/DrumPadApp/AudioSessionConfig.swift) gates the asynchronous
-  `session.activate(options:)` API behind `#available(iOS 27.0, *)` — the iOS 27.2 SDK header
-  confirms that API (`activateWithOptions:completionHandler:`) is `API_AVAILABLE(ios(27.0))` — and
-  falls back to the synchronous `try session.setActive(true)` on older OSes. `AppState.launch`
-  awaits this from `Task { @MainActor in }` in `AppStateLaunch.init` (DrumPadApp.swift), so
-  the synchronous `setActive` runs on the main thread — exactly the call shape the warning
-  describes. Grep shows this is the only synchronous `setActive` call in Sources. The SDK header's
-  own guidance says activation is blocking and should not run on a thread where blocking is
-  problematic. Fix direction: on iOS below 27, hop the synchronous `setActive(true)` off the main
-  thread (run it on a background queue and await the result) to silence the warning and avoid the
-  block; the iOS 27+ async path needs no change. Caveats for the fixer: first confirm the reporter's
-  runtime version — on iOS 27+ this cause is ruled out and the warning would instead come from
-  `AVAudioEngine.start()`'s internal session activation (no async alternative exists for engine
-  start); and this code is app-target-only (`#if os(iOS)`), so the macOS `swift test` check does
-  not compile it — note the validation gap accordingly.
-
 ### BLE MIDI pads are never discovered: Info.plist declares no NSBluetoothAlwaysUsageDescription (found by the director role 2026-12-11)
 
   Symptom: with the SMC-PAD in pairing mode the status line stays "Disconnected —
