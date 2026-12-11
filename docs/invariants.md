@@ -549,7 +549,8 @@ commit when a merge changes a guarantee.
   `testKitNameDefaultsToDefaultKitNameAndForwardsArgument`
   (AppStateTests.swift) and the `name` tests in KitAssignmentTests.swift.
 - `appVersion` is fixed for a state's life and defaults to
-  `AppVersion.summary()`: the bundle's `CFBundleShortVersionString` when
+  `AppVersion.summary()` (Sources/DrumPadApp/AppVersion.swift): the bundle's
+  `CFBundleShortVersionString` when
   non-empty, else `CFBundleVersion` when non-empty, else the fixed fallback
   `"Version unavailable"`. `AppState.init` takes a defaulted `appVersion:`
   parameter and `launch` forwards its own defaulted parameter to `init` —
