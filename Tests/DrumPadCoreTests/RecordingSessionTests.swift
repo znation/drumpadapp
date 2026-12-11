@@ -22,6 +22,32 @@ final class RecordingSessionTests: XCTestCase {
         _ = session.tick(now: 0.6)
     }
 
+    /// Arms a recording on pad 3, commits `buffer` for `pad`, and asserts the
+    /// commit throws `expected` (a `VoicePoolError`) — and that the recording
+    /// still ends in `.idle`, because commit always ends the recording even
+    /// when it throws. Returns the session and pool so callers can add
+    /// residue/override assertions. Any error other than a `VoicePoolError`
+    /// propagates and fails the test, matching the inlined pattern this replaces.
+    private func assertCommitThrows(
+        _ buffer: [Float],
+        pad: Int,
+        expected: VoicePoolError,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> (session: RecordingSession, pool: VoicePool) {
+        let session = RecordingSession()
+        let pool = try makePool()
+        armRecordingOnPad3(session)
+        do {
+            try session.commit(buffer, forPad: pad, to: pool)
+            XCTFail("Expected an error to be thrown", file: file, line: line)
+        } catch let error as VoicePoolError {
+            XCTAssertEqual(error, expected, file: file, line: line)
+        }
+        XCTAssertEqual(session.state, .idle, file: file, line: line)
+        return (session, pool)
+    }
+
     // MARK: - Acceptance Criteria Tests
 
     func testFreshSessionIsIdle() {
@@ -240,43 +266,14 @@ final class RecordingSessionTests: XCTestCase {
     }
 
     func testCommitWithEmptyBufferThrowsButEndsRecording() throws {
-        let session = RecordingSession()
-        let pool = try makePool()
-
-        // Start recording pad 3.
-        armRecordingOnPad3(session)
-        XCTAssertEqual(session.state, .recording(pad: 3))
-
         // Commit an empty buffer: should throw but end the recording.
-        do {
-            try session.commit([], forPad: 3, to: pool)
-            XCTFail("Expected an error to be thrown")
-        } catch let error as VoicePoolError {
-            XCTAssertEqual(error, .emptyBuffer)
-        }
-
-        // State is idle even though the commit threw.
-        XCTAssertEqual(session.state, .idle)
+        _ = try assertCommitThrows([], pad: 3, expected: .emptyBuffer)
     }
 
     func testCommitPropagatesOutOfRangeError() throws {
-        let session = RecordingSession()
-        let pool = try makePool()
-
-        // Start recording pad 3.
-        armRecordingOnPad3(session)
-
         // Commit for pad 16 (out of range): should throw.
-        let buffer = Array(repeating: Float(0.5), count: 48000)
-        do {
-            try session.commit(buffer, forPad: 16, to: pool)
-            XCTFail("Expected an error to be thrown")
-        } catch let error as VoicePoolError {
-            XCTAssertEqual(error, .padOutOfRange(16))
-        }
-
-        // State is idle.
-        XCTAssertEqual(session.state, .idle)
+        let (session, _) = try assertCommitThrows(
+            Array(repeating: Float(0.5), count: 48000), pad: 16, expected: .padOutOfRange(16))
 
         // The rejected pad left no residue: a new long-press on a valid pad
         // still arms cleanly after the failed commit.
@@ -288,45 +285,22 @@ final class RecordingSessionTests: XCTestCase {
     }
 
     func testCommitWithNegativePadThrowsAndLeavesIdle() throws {
-        let session = RecordingSession()
-        let pool = try makePool()
-
-        // Start recording pad 3.
-        armRecordingOnPad3(session)
-
         // Commit for pad -1: the pool's negative-side pad guard must fire.
-        let buffer = Array(repeating: Float(0.5), count: 48000)
-        do {
-            try session.commit(buffer, forPad: -1, to: pool)
-            XCTFail("Expected an error to be thrown")
-        } catch let error as VoicePoolError {
-            XCTAssertEqual(error, .padOutOfRange(-1))
-        }
+        let (_, pool) = try assertCommitThrows(
+            Array(repeating: Float(0.5), count: 48000), pad: -1, expected: .padOutOfRange(-1))
 
-        // commit always ends the recording, even when it throws.
-        XCTAssertEqual(session.state, .idle)
+        // commit always ends the recording, even when it throws, and the
+        // rejected negative pad left no override behind.
         XCTAssertFalse(pool.hasOverride(pad: 3))
         XCTAssertFalse(pool.hasOverride(pad: 15))
     }
 
     func testCommitPropagatesBufferTooLongError() throws {
-        let session = RecordingSession()
-        let pool = try makePool()
-
-        // Start recording pad 3.
-        armRecordingOnPad3(session)
-
         // Commit a buffer that's 8 s + 1 sample: should throw.
-        let buffer = Array(repeating: Float(0.5), count: 48000 * 8 + 1)
-        do {
-            try session.commit(buffer, forPad: 3, to: pool)
-            XCTFail("Expected an error to be thrown")
-        } catch let error as VoicePoolError {
-            XCTAssertEqual(error, .bufferTooLong(samples: 48000 * 8 + 1, cap: 48000 * 8))
-        }
-
-        // State is idle.
-        XCTAssertEqual(session.state, .idle)
+        _ = try assertCommitThrows(
+            Array(repeating: Float(0.5), count: 48000 * 8 + 1),
+            pad: 3,
+            expected: .bufferTooLong(samples: 48000 * 8 + 1, cap: 48000 * 8))
     }
 
     func testReleaseAfterThresholdCancelsCandidate() {
