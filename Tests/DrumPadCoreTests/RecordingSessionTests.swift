@@ -14,6 +14,14 @@ final class RecordingSessionTests: XCTestCase {
         return try VoicePool(sampleRate: 48000.0, kitAssignment: kit.mapping)
     }
 
+    /// Arms recording on pad 3 by pressing at time 0 and ticking past the
+    /// long-press threshold (0.6 s). Use in tests that need an active recording
+    /// without caring about the arm transition's return value.
+    private func armRecordingOnPad3(_ session: RecordingSession) {
+        _ = session.padDown(pad: 3, at: 0.0)
+        _ = session.tick(now: 0.6)
+    }
+
     // MARK: - Acceptance Criteria Tests
 
     func testFreshSessionIsIdle() {
@@ -63,8 +71,7 @@ final class RecordingSessionTests: XCTestCase {
         let session = RecordingSession()
 
         // Press and reach the threshold to start recording.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
         // Further ticks before the cap (8 s) return nil.
@@ -81,8 +88,7 @@ final class RecordingSessionTests: XCTestCase {
         let session = RecordingSession()
 
         // Press at 0, start recording at 0.6.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
         // Tick just before the 8 s auto-cap.
@@ -123,9 +129,7 @@ final class RecordingSessionTests: XCTestCase {
 
     func testRecordingRemainingCountsDownFromTheAutoCap() {
         let session = RecordingSession()
-        _ = session.padDown(pad: 3, at: 0.0)
-        // Arm at 0.6: the full 8 s remains at the arm instant.
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.recordingRemaining(now: 0.6), 8.0)
         // Halfway through the cap: 4 s left.
         XCTAssertEqual(session.recordingRemaining(now: 4.6)!, 4.0, accuracy: 1e-9)
@@ -139,8 +143,7 @@ final class RecordingSessionTests: XCTestCase {
 
     func testRecordingRemainingNilAfterManualStop() {
         let session = RecordingSession()
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(try XCTUnwrap(session.recordingRemaining(now: 1.0)), 7.6, accuracy: 1e-9)
         // A manual stop ends the recording: the countdown clears.
         _ = session.padUp()
@@ -151,8 +154,7 @@ final class RecordingSessionTests: XCTestCase {
         let session = RecordingSession()
 
         // Press pad 3, start recording.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
         // Press pad 7 during recording: stops the current recording manually.
@@ -187,8 +189,7 @@ final class RecordingSessionTests: XCTestCase {
         let pool = try makePool()
 
         // Start recording pad 3.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
         // Prepare a test buffer (1 second of audio at 48 kHz).
@@ -215,8 +216,7 @@ final class RecordingSessionTests: XCTestCase {
         let pool = try makePool()
 
         // Start recording pad 3.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
         // Commit an empty buffer: should throw but end the recording.
@@ -236,8 +236,7 @@ final class RecordingSessionTests: XCTestCase {
         let pool = try makePool()
 
         // Start recording pad 3.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
 
         // Commit for pad 16 (out of range): should throw.
         let buffer = Array(repeating: Float(0.5), count: 48000)
@@ -265,8 +264,7 @@ final class RecordingSessionTests: XCTestCase {
         let pool = try makePool()
 
         // Start recording pad 3.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
 
         // Commit for pad -1: the pool's negative-side pad guard must fire.
         let buffer = Array(repeating: Float(0.5), count: 48000)
@@ -288,8 +286,7 @@ final class RecordingSessionTests: XCTestCase {
         let pool = try makePool()
 
         // Start recording pad 3.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
 
         // Commit a buffer that's 8 s + 1 sample: should throw.
         let buffer = Array(repeating: Float(0.5), count: 48000 * 8 + 1)
@@ -389,8 +386,7 @@ final class RecordingSessionTests: XCTestCase {
         let session = RecordingSession()
 
         // Start recording pad 3.
-        _ = session.padDown(pad: 3, at: 0.0)
-        _ = session.tick(now: 0.6)
+        armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
         // A press on an invalid pad index is ignored and does not stop the recording.
