@@ -727,7 +727,11 @@ commit when a merge changes a guarantee.
   `KitAssignment.sound(forPad:)`); the map is stored at init and never
   mutated, so the grid's colors are stable for the session's life. A recorded
   override swaps the pad's buffer, not its `KitSound`, so colors never change
-  when a pad is recorded. `RootView` fills each non-flashing, non-recording
+  when a pad is recorded; the recorded-state marker is purely additive —
+  `RootView` draws a 10×10 pt `Color.white` filled circle with a 1 pt
+  `Color.black.opacity(0.35)` stroke, inset 6 pt from the trailing-top corner,
+  on each pad whose index is in `AppState.recordedPads`, over the unchanged
+  fill. `RootView` fills each non-flashing, non-recording
   pad with `KitPalette.hue(for:)` (even 1/16 step over `KitSound.allCases`);
   flashing keeps `Color.accentColor`, recording keeps solid red with the countdown read-out
   (`ceil` of `recordingSecondsRemaining`, white bold) centered on the pad while it records — a pure
@@ -1726,6 +1730,16 @@ commit when a merge changes a guarantee.
   and flash are
   unchanged. Pinned by `testPadLabelMatchesVisibleNumberOverlay`
   (`RootViewStatusTests.swift`).
+- A pad holding a session recording also carries a visible marker on the
+  main-screen grid: for each index in `AppState.recordedPads`, `RootView`
+  overlays a 10×10 pt `Color.white` filled circle with a 1 pt
+  `Color.black.opacity(0.35)` stroke, inset 6 pt from the pad's
+  trailing-top corner. Static — no animation attached, so Reduce Motion is
+  unaffected — and purely additive: it overlays the unchanged `padFillColor`
+  fill (colors never change when a pad is recorded) and never touches the
+  centered number overlay, the recording countdown, the learn border, the
+  flash fill, or any gesture. The VoiceOver label still carries the recorded
+  state in parallel.
 - Each grid pad also exposes a named VoiceOver rotor action whose wording
   follows the in-flight recording mirror: `RootView.padRecordActionName(recording:)`
   returns "Record" when `recordingPad == nil` and "Stop recording" while any

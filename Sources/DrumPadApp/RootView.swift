@@ -174,6 +174,25 @@ struct RootView: View {
                                     .foregroundColor(.white)
                             }
                         }
+                        // Session-recording marker: a small white circle with
+                        // a dark stroke inset into the trailing-top corner of
+                        // pads still holding today's recording, so a sighted
+                        // grown-up sees which pads sound replaced at a glance.
+                        // Purely additive over the unchanged pad fill — the
+                        // corner placement clears the centered number, the
+                        // centered countdown, and the edge-hugging learn
+                        // border. Static: no animation attached, so Reduce
+                        // Motion is unaffected.
+                        .overlay(alignment: .topTrailing) {
+                            if appState.recordedPads.contains(index) {
+                                Circle()
+                                    .fill(Color.white)
+                                    .overlay(Circle()
+                                        .stroke(Color.black.opacity(0.35), lineWidth: 1))
+                                    .frame(width: 10, height: 10)
+                                    .padding(6)
+                            }
+                        }
                         // Press response: a flashing pad swells briefly
                         // (scale + brightness) so a strike reads as a hit;
                         // non-flashing pads stay static. Fill colors and the
