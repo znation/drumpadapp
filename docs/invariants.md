@@ -1585,7 +1585,6 @@ commit when a merge changes a guarantee.
   Tests/DrumPadAppTests/MIDIActivityLogTests.swift (recorded fields and pad,
   nil-pad discovery/unmapped/release/learn-consumed entries, cap eviction,
   clear, unchanged routing outcomes, and the monitor row wording pinned by
-  `testActivityRowFormatsRoutedStrikeAndUnmappedEntry` and
   `testActivityRowWordingUsesOneBasedPadNumbers` — "Note 60 · vel 100
   · pad 6" for a pad-5 entry (1-based, matching the grid labels), "Note 24 ·
   vel 127 · unmapped" for a nil pad), including the updated
