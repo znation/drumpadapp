@@ -93,4 +93,29 @@ final class AudioPlaybackTests: XCTestCase {
         // The pad must still play its original buffer afterwards.
         playback.play(pad: 2, gain: 1.0)
     }
+
+    /// A child mashing one pad: rapid re-hits schedule with `.interrupts`,
+    /// so each strike chokes the pad's playing buffer instead of queueing
+    /// behind it. The choke semantics are render-bound (the test host cannot
+    /// audition the engine's output), so this pins the real-backend edge
+    /// contract: repeated `play`/`replace` calls on one pad — including
+    /// `replace` mid-storm, which swaps the buffer a later strike will
+    /// schedule — complete without trapping and leave the pad playable.
+    /// The guarantee is pinned in docs/invariants.md's Audio seam section
+    /// with its real-run audition gap named there.
+    func testRapidRetriggerHammerOnOnePadNeverTrapsAndPadStaysPlayable() {
+        let playback = AudioPlayback(sampleRate: 48_000, buffers: [5: [0.5, -0.5, 0.25]])
+        for i in 0..<32 {
+            // Alternate gains the clamp accepts (0...1) across the storm.
+            playback.play(pad: 5, gain: i % 2 == 0 ? 1.0 : 0.3)
+            // Swap the buffer mid-storm, as a committed recording would:
+            // the next strike must schedule the rebuilt buffer fine.
+            if i % 8 == 7 {
+                playback.replace(pad: 5, samples: [Float(i) * 0.01, -0.1, 0.05, 0.02])
+            }
+        }
+        // A strike after the storm still plays: interrupts did not leave the
+        // node in a broken state.
+        playback.play(pad: 5, gain: 0.8)
+    }
 }

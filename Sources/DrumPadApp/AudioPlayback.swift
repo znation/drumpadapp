@@ -36,7 +36,11 @@ struct SilentAudio: PadAudio {
 /// AVAudioEngine playback: one `AVAudioPlayerNode` per pad, each with its
 /// kit buffer preloaded as an `AVAudioPCMBuffer`, connected to the engine's
 /// main mixer. `play(pad:gain:)` sets that node's volume to the gain and
-/// schedules the buffer immediately.
+/// schedules the buffer with the `.interrupts` option: a strike on a pad
+/// chokes any buffer already playing on that pad's node (standard drum-machine
+/// retrigger — the latest hit sounds immediately instead of queueing behind
+/// the previous one); strikes on different pads are independent nodes and
+/// still sound together.
 ///
 /// Build with the session's sample rate and the 16 kit buffers from
 /// `PadSession.voiceBuffer(forPad:)` (pads with no buffer get no node and
@@ -107,11 +111,14 @@ final class AudioPlayback: PadAudio, AudioPlaybackRestarting {
 
     /// Plays the pad's preloaded buffer at the given linear gain: sets the
     /// node's volume to the gain and schedules the buffer at the current
-    /// time. Pads with no node (unassigned or empty buffer) play nothing.
+    /// time with `.interrupts`, so a rapid re-hit of the same pad chokes
+    /// whatever that pad was still playing and sounds immediately instead of
+    /// queueing behind it. Pads with no node (unassigned or empty buffer)
+    /// play nothing; other pads' nodes are untouched and keep playing.
     func play(pad: Int, gain: Double) {
         guard let node = nodes[pad], let buffer = pcmBuffers[pad] else { return }
         node.volume = Float(max(0, min(1, gain)))
-        node.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        node.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
     }
 
     /// Swaps the pad's preloaded PCM buffer for one rebuilt from the given

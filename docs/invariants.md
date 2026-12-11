@@ -820,9 +820,24 @@ commit when a merge changes a guarantee.
   and no-op rules — empty buffers (and an empty `buffers` dictionary) get
   no player node, and `replace` on an unassigned pad or with empty samples
   is a no-op that never reaches the frame-count force-unwrap — are pinned
-  by the four tests in
+  by the tests in
   Tests/DrumPadAppTests/AudioPlaybackTests.swift.
   (added by the coverage role 2026-12-09)
+- Retrigger choke: `AudioPlayback.play(pad:gain:)` schedules with
+  `AVAudioPlayerNodeBufferOptions.interrupts`, so a rapid re-hit of one pad
+  chokes whatever that pad's player node was still playing and sounds at its
+  strike time — it never queues behind the previous hit (the mashable-pad
+  fix; standard drum-machine retrigger semantics). Each pad has its own
+  player node, so strikes on different pads are independent and still sound
+  together. The edge contract — repeated `play`/`replace` on one pad, with
+  `replace` interleaved mid-storm, never traps and leaves the pad playable
+  — is pinned by
+  `testRapidRetriggerHammerOnOnePadNeverTrapsAndPadStaysPlayable`
+  (Tests/DrumPadAppTests/AudioPlaybackTests.swift). Validation gap: the
+  choke itself is render-bound — the test host cannot audition engine
+  output, so confirmation is a real-iPad audition (rapid re-hits sound at
+  strike time; re-hitting a pad mid-recording chokes the recording).
+  (added by the feature role 2026-12-11)
 - Interruption/route-change recovery: `AudioPlayback` exposes `isRunning`
   (read-through to `engine.isRunning`) and `restartIfStopped()` (restarts
   only when stopped — a no-op while running; the preloaded graph survives an

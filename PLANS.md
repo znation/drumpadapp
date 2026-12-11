@@ -6,6 +6,7 @@ Each plan: goal, approach, files touched, acceptance criteria. Move finished pla
 tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
+_None yet.
 
 ### A silent recording never replaces a pad's sound: a near-silent capture is rejected and the failure says so (planned 2026-12-11 by the plan role)
 
@@ -117,65 +118,6 @@ recording that did not land is reported.
 5. The `.quietRecording` description is a single line naming the peak and
    the accepted minimum, pinned by `PadErrorDescriptionTests`.
 6. `swift build` and `swift test` pass.
-
-### Rapid re-hits of one pad choke the previous sound: every strike sounds at once (planned 2026-12-11 by the plan role)
-
-**Goal.** `AVAudioEnginePlayback.play(pad:gain:)` (Sources/DrumPadApp/AudioPlayback.swift)
-schedules each strike's buffer with `options: []`, so hits on the same pad line up in that
-pad's `AVAudioPlayerNode` queue and play back-to-back. A child mashing one pad — the most
-natural 4–6-year-old behavior — hears delayed, stacked hits instead of one hit per strike,
-and a committed 8-second recording makes it worst: re-hitting the pad queues another copy
-behind up to 8 s of audio, so the second strike is inaudible for seconds. Every pad has its
-own player node, so strikes on different pads are unaffected. The fix is the platform's
-purpose-built retrigger option: schedule with `AVAudioPlayerNodeBufferOptions.interrupts`
-("The buffer interrupts any buffer already playing" — macOS SDK header
-AVAudioPlayerNode.h), the standard drum-machine retrigger semantics: the latest strike
-chokes whatever that pad was playing and sounds immediately.
-
-**Approach.**
-
-- `Sources/DrumPadApp/AudioPlayback.swift`:
-  - In `play(pad:gain:)`, change the `scheduleBuffer` call's `options: []` to
-    `options: .interrupts`. Keep the `node.volume = ...` assignment before the schedule:
-    with interrupts the previous buffer stops when the new one starts, so the gain applies
-    to the new hit only.
-  - Update the doc comments that promise the old behavior: the `AudioPlayback` type doc
-    ("`play(pad:gain:)` sets that node's volume to the gain and schedules the buffer
-    immediately") and `play`'s own doc gain the retrigger contract — a strike on a pad
-    interrupts any buffer already playing on that pad's node; strikes on different pads
-    still sound together (separate nodes).
-- Tests — `Tests/DrumPadAppTests/AudioPlaybackTests.swift` (real-backend edge-contract
-  style, matching the file's existing tests): add one case that hammers a single pad —
-  repeated `play(pad:gain:)` on the same pad, interleaved with `replace(pad:samples:)` —
-  and asserts every call completes without trapping and leaves the pad playable. The choke
-  semantics themselves are render-bound: the test host cannot start the engine (the file's
-  existing tests pin "started or not" no-trap behavior only), so the guarantee is pinned in
-  `docs/invariants.md` with an explicit real-run gap — a real-iPad audition (rapid re-hits
-  sound at strike time; re-hitting a pad mid-recording chokes the recording) is the only
-  confirmation, recorded in the fix's Validation gap line.
-- `docs/invariants.md`: the "Audio seam (app-target playback…)" section gains a bullet
-  pinning the retrigger-choke guarantee (same-pad strike interrupts the pad's playing
-  buffer via `.interrupts`; distinct pads independent), naming the new test and the
-  real-run gap.
-
-**Files touched.** `Sources/DrumPadApp/AudioPlayback.swift`,
-`Tests/DrumPadAppTests/AudioPlaybackTests.swift`, `docs/invariants.md`.
-
-**Acceptance criteria.**
-
-1. On a real device, striking the same pad twice in quick succession sounds two distinct
-   hits, each at its strike time — the second chokes the first; it never queues behind it.
-   Re-hitting a pad mid-way through an 8 s session recording chokes the recording and plays
-   the recording again from its start. (Render-bound: confirmed by real-run audition; the
-   fix's Validation gap records this, per the repo's existing hardware-behavior pattern.)
-2. Strikes on different pads still sound together — the change is per-node; no shared state
-   is touched. The existing multi-pad pins pass unmodified
-   (`testAudioPlaybackPreloadsAndPlaysWithoutHardware` plays pads 0 and 7).
-3. Repeated `play`/`replace` calls on one pad against the real backend complete without
-   trapping (new `AudioPlaybackTests` case, real-backend edge-contract style).
-4. `docs/invariants.md`'s Audio seam section states the retrigger-choke guarantee and names
-   the pinning test and the real-run gap.
-5. `swift build` and `swift test` pass.
 
 ## Done
 _None yet._
