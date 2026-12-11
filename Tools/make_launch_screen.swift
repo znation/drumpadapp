@@ -9,7 +9,7 @@
 // brightness 0.9. Update both if KitPalette changes, then re-run this script
 // and commit the PNG.
 //
-// Usage: swift Tools/make_launch_screen.swift
+// Usage: swift Tools/make_launch_screen.swift (from any working directory)
 // Writes DrumPad/Assets.xcassets/LaunchScreen.imageset/LaunchScreen.png plus
 // its Contents.json. Generation is deterministic: the same run twice produces
 // pixel-identical files.
@@ -96,12 +96,19 @@ for i in 0..<padCount {
 
 // MARK: - Output (LaunchScreen.imageset)
 
-let outDir = "DrumPad/Assets.xcassets/LaunchScreen.imageset"
+// Output anchors to this file's location, not the working directory, so the
+// script works from any cwd (a relative path would silently create a stray
+// DrumPad/Assets tree wherever the script happened to run from).
+let repoRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent() // Tools
+    .deletingLastPathComponent() // repo root
+let outDir = repoRoot
+    .appendingPathComponent("DrumPad/Assets.xcassets/LaunchScreen.imageset")
 try FileManager.default.createDirectory(
-    atPath: outDir, withIntermediateDirectories: true)
+    at: outDir, withIntermediateDirectories: true)
 
 let image = ctx.makeImage()!
-let url = URL(fileURLWithPath: outDir).appendingPathComponent("LaunchScreen.png")
+let url = outDir.appendingPathComponent("LaunchScreen.png")
 let dest = CGImageDestinationCreateWithURL(
     url as CFURL, UTType.png.identifier as CFString, 1, nil)!
 // No metadata: keep output byte-identical across runs.
@@ -128,7 +135,7 @@ let json = """
 
 """
 try json.write(
-    to: URL(fileURLWithPath: outDir).appendingPathComponent("Contents.json"),
+    to: outDir.appendingPathComponent("Contents.json"),
     atomically: true, encoding: .utf8)
 
 print("Wrote LaunchScreen.png + Contents.json to \(outDir)")

@@ -7,7 +7,7 @@
 // reading order), saturation 0.75, brightness 0.9. Update both if KitPalette
 // changes, then re-run this script and commit the PNGs.
 //
-// Usage: swift Tools/make_app_icon.swift
+// Usage: swift Tools/make_app_icon.swift (from any working directory)
 // Writes every PNG under DrumPad/Assets.xcassets/AppIcon.appiconset/ plus its
 // Contents.json. Generation is deterministic: the same run twice produces
 // pixel-identical files.
@@ -92,7 +92,14 @@ let masterImage = masterCtx.makeImage()!
 
 // MARK: - Output sizes (AppIcon.appiconset)
 
-let outDir = "DrumPad/Assets.xcassets/AppIcon.appiconset"
+// Output anchors to this file's location, not the working directory, so the
+// script works from any cwd (a relative path would silently create a stray
+// DrumPad/Assets tree wherever the script happened to run from).
+let repoRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent() // Tools
+    .deletingLastPathComponent() // repo root
+let outDir = repoRoot
+    .appendingPathComponent("DrumPad/Assets.xcassets/AppIcon.appiconset")
 
 // (pixel size, Contents.json filename, idiom, scale-string, "Nnp" size)
 struct IconEntry {
@@ -121,14 +128,14 @@ func scaleString(_ pixels: Int, _ sizeString: String) -> String {
 }
 
 try FileManager.default.createDirectory(
-    atPath: outDir, withIntermediateDirectories: true)
+    at: outDir, withIntermediateDirectories: true)
 
 for entry in entries {
     let ctx = makeContext(size: entry.pixels, alpha: false)
     ctx.interpolationQuality = .high
     ctx.draw(masterImage, in: CGRect(x: 0, y: 0, width: entry.pixels, height: entry.pixels))
     let image = ctx.makeImage()!
-    let url = URL(fileURLWithPath: outDir).appendingPathComponent(entry.filename)
+    let url = outDir.appendingPathComponent(entry.filename)
     let dest = CGImageDestinationCreateWithURL(
         url as CFURL, UTType.png.identifier as CFString, 1, nil)!
     // No metadata: keep output byte-identical across runs.
@@ -172,7 +179,7 @@ json += """
 
 """
 try json.write(
-    to: URL(fileURLWithPath: outDir).appendingPathComponent("Contents.json"),
+    to: outDir.appendingPathComponent("Contents.json"),
     atomically: true, encoding: .utf8)
 
 print("Wrote \(entries.count) PNGs + Contents.json to \(outDir)")

@@ -83,6 +83,30 @@ final class AssetGeneratorMirrorTests: XCTestCase {
                     + "— the mirror of KitPalette.hue(for:)'s index/count division; see docs/ios-app.md")
     }
 
+    /// The generators anchor their output directory to the script's own
+    /// location (`#filePath`), not the working directory — a relative
+    /// `let outDir = "DrumPad/..."` would silently create a stray asset tree
+    /// wherever the script ran from. Pin both halves: the anchor is present,
+    /// and the bare relative literal is gone.
+    private func assertAnchoredToRepoRoot(script name: String) throws {
+        let text = try readScript(name)
+        XCTAssertTrue(text.contains("URL(fileURLWithPath: #filePath)"),
+                      "\(name): output directory must anchor to the script's repo "
+                    + "root via `URL(fileURLWithPath: #filePath)` so the script runs "
+                    + "from any working directory; see docs/ios-app.md")
+        XCTAssertFalse(text.contains(#"let outDir = "DrumPad"#),
+                      "\(name): `let outDir = \"DrumPad/...\"` is working-directory "
+                    + "relative — anchor it to `repoRoot` via #filePath instead")
+    }
+
+    func testAppIconScriptAnchoredToRepoRoot() throws {
+        try assertAnchoredToRepoRoot(script: "make_app_icon.swift")
+    }
+
+    func testLaunchScreenScriptAnchoredToRepoRoot() throws {
+        try assertAnchoredToRepoRoot(script: "make_launch_screen.swift")
+    }
+
     func testAppIconScriptMirrorsKitPalette() throws {
         try assertMirror(script: "make_app_icon.swift")
     }

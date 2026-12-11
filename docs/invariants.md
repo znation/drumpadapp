@@ -1031,8 +1031,11 @@ commit when a merge changes a guarantee.
   `let brightness` declarations must equal `KitSound.allCases.count`,
   `KitPalette.saturation`, `KitPalette.brightness`, and each must still carry
   the hue-formula line `Double(index) / Double(padCount)`. Drift fails
-  `swift test` instead of shipping stale colors. Pinned by
-  `AssetGeneratorMirrorTests` (Tests/DrumPadAppTests).
+  `swift test` instead of shipping stale colors. Each script also anchors its
+  output directory to the script's own location (`URL(fileURLWithPath:
+  #filePath)` → repo root) rather than the working directory, so
+  `swift Tools/<script>` works from any cwd and cannot create a stray asset
+  tree. Pinned by `AssetGeneratorMirrorTests` (Tests/DrumPadAppTests).
 
 ## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
 
