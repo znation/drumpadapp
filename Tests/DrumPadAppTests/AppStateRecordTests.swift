@@ -118,6 +118,11 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 3)
         XCTAssertEqual(kit.audio.replaceCalls.first?.samples, [1.0, -0.5])
 
+        // The audition plays once at master volume (default 1.0).
+        XCTAssertEqual(kit.audio.calls.count, 1)
+        XCTAssertEqual(kit.audio.calls.first?.pad, 3)
+        XCTAssertEqual(kit.audio.calls.first?.gain, kit.state.masterVolume)
+
         // A later strike of pad 3's mapped note reports the override.
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
@@ -139,6 +144,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.startCalls, 0, "an unarmed gesture never starts capture")
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false, "the pad keeps its kit sound")
     }
@@ -158,6 +164,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.mic.stopCalls, 1, "the armed capture is stopped exactly once")
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "the half-captured buffer is discarded, never committed as an override")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         // The session is not left recording: a later tick must not resurrect
         // the countdown, and the pad keeps its kit sound.
         await kit.state.tickRecordGesture()
@@ -180,6 +187,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 0, "an unarmed gesture never stops a capture")
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
 
         // A fresh long-press arms normally afterwards: the abort cleared the
         // candidate without leaving the session poisoned.
@@ -231,6 +239,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingSecondsRemaining)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "neither abort commits the discarded capture")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
 
         // A fresh long-press on another pad arms and commits normally:
         // the aborted gestures left the session unpoisoned.
@@ -244,6 +253,9 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
         XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
         XCTAssertEqual(kit.audio.replaceCalls.first?.samples, [1.0, -0.5])
+        XCTAssertEqual(kit.audio.calls.count, 1,
+                       "the fresh commit after abort auditions once")
+        XCTAssertEqual(kit.audio.calls.first?.pad, 4)
     }
 
 
@@ -268,6 +280,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.mic.startCalls, 0, "the refused gesture never starts capture")
         XCTAssertEqual(kit.mic.stopCalls, 0)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "nothing is ever captured or swapped")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         XCTAssertEqual(kit.state.learningPad, 4, "the refusal leaves learn mode armed")
         XCTAssertTrue(store.saved.isEmpty, "the refusal persists nothing")
     }
@@ -315,6 +328,9 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.calls.count, 1,
+                       "the auto-cap commit auditions once")
+        XCTAssertEqual(kit.audio.calls.first?.pad, 3)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, true)
     }
@@ -332,6 +348,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 0)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
@@ -348,6 +365,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "nothing recorded: no commit, no swap")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
@@ -369,10 +387,13 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad, "the gesture still ends")
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "no buffer can commit from a failed stop")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         XCTAssertTrue(kit.state.lastCaptureFailed,
                       "a thrown finalization must be reported, not swallowed")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
+        // The strike above triggered a kit-voice play (1 call).
+        let strikesBeforeRecommit = kit.audio.calls.count
 
         // A fresh gesture supersedes the failure: arming clears the flag,
         // and a successful commit keeps it clear.
@@ -383,6 +404,9 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.recordRelease()
         XCTAssertFalse(kit.state.lastCaptureFailed)
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        // One additional audition on top of the strike play.
+        XCTAssertEqual(kit.audio.calls.count, strikesBeforeRecommit + 1,
+                       "the re-attempted commit auditions once")
     }
 
     /// A mic whose FIRST `stop()` suspends on a gate the test opens AFTER it
@@ -542,6 +566,8 @@ final class AppStateRecordTests: XCTestCase {
         await release.value
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(audio.replaceCalls.count, 1, "the commit lands once finalization completes")
+        XCTAssertEqual(audio.calls.count, 1,
+                       "the commit auditions once after finalization completes")
     }
 
     /// A mic whose FIRST `stop()` suspends on a gate the test opens: models a
@@ -614,6 +640,9 @@ final class AppStateRecordTests: XCTestCase {
         await release.value
         XCTAssertEqual(audio.replaceCalls.count, 1)
         XCTAssertEqual(audio.replaceCalls.first?.pad, 3)
+        // The late commit auditions the committed pad (3), not the recording pad (5).
+        XCTAssertEqual(audio.calls.count, 1)
+        XCTAssertEqual(audio.calls.first?.pad, 3)
 
         // The pad-5 recording must still be running: its strike is still
         // suppressed as the record gesture (a killed recording would let it
@@ -625,7 +654,30 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(mic.stopCalls, 2)
         XCTAssertEqual(audio.replaceCalls.count, 2)
         XCTAssertEqual(audio.replaceCalls.last?.pad, 5)
+        // Two auditions: one for pad 3's late commit, one for pad 5's release.
+        XCTAssertEqual(audio.calls.count, 2)
+        XCTAssertEqual(audio.calls.last?.pad, 5)
         XCTAssertNil(state.recordingPad)
+    }
+
+    // MARK: - Audition on commit
+
+    /// A successful commit auditions the recorded pad once at master volume.
+    /// With master volume set to 0.5, the audition gain is 0.5 (not 1.0).
+    func testCommitAuditionsTheRecordedSoundOnceAtMasterVolume() async throws {
+        let kit = try makeKit()
+        kit.state.setMasterVolume(0.5)
+        XCTAssertEqual(kit.state.masterVolume, 0.5)
+
+        await longPress(kit)
+        await kit.state.recordRelease()
+
+        // Exactly one replace and one play (audition).
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.calls.count, 1)
+        XCTAssertEqual(kit.audio.calls.first?.pad, 3)
+        XCTAssertEqual(kit.audio.calls.first?.gain, 0.5,
+                       "the audition gain tracks the session master volume")
     }
 
     // MARK: - Audio seam default
@@ -650,6 +702,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.mic.startCalls, 0)
         XCTAssertEqual(kit.mic.stopCalls, 0)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
@@ -682,6 +735,8 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.calls.count, 1,
+                       "the granted-permission commit auditions once")
     }
 
     func testNotDeterminedWithDeniedRequestStaysBlocked() async throws {
@@ -759,6 +814,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "an over-length capture must not reach the audio seam")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
         XCTAssertEqual(outcome?.voiceIsOverride, false,
@@ -778,6 +834,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "a non-finite capture must not reach the audio seam")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
@@ -793,10 +850,14 @@ final class AppStateRecordTests: XCTestCase {
         let before = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(before?.pad, 3)
         XCTAssertEqual(before?.voiceIsOverride, false)
+        let strikesBeforeCommit = kit.audio.calls.count
 
         await longPress(kit)
         await kit.state.recordRelease()
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        // One strike + one audition.
+        XCTAssertEqual(kit.audio.calls.count, strikesBeforeCommit + 1,
+                       "the commit auditions once on top of the pre-commit strike")
         let overridden = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(overridden?.voiceIsOverride, true)
 

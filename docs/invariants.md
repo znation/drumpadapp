@@ -304,6 +304,13 @@ commit when a merge changes a guarantee.
   `testRecordedPadsMirrorFollowsCommitsAndRestore`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 
+- A successful commit (manual release, auto-cap, or late commit) auditions the committed pad
+  once by calling `PadAudio.play(pad:gain:)` with the session master volume after `replace`
+  swaps the buffer, so the record gesture ends with audible confirmation.  The audition is
+  silent in tests and previews (`SilentAudio.play` is a no-op).  Pinned by:
+  `testCommitAuditionsTheRecordedSoundOnceAtMasterVolume`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+
 ## PadSession endpoint lifecycle
 
 - A fresh session reports `connectionStatus == .disconnected`; the first

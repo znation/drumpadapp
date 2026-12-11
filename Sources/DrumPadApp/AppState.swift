@@ -213,6 +213,12 @@ final class AppState: ObservableObject {
         }
         self.recording.onOverrideCommit = { [weak self] pad, samples in
             self?.audio.replace(pad: pad, samples: samples)
+            // Audition the committed buffer immediately: the pad plays its
+            // new sound once, so the record gesture ends with audible
+            // confirmation.  Gain is the session master volume (velocity 127
+            // → PadMapper.gain is 1.0), so the audition matches a strike at
+            // full velocity scaled by the slider.
+            self?.audio.play(pad: pad, gain: self?.masterVolume ?? 1.0)
             // A committed recording succeeded: the previous failure is
             // superseded, so the flag goes back to false.
             self?.lastCaptureFailed = false
