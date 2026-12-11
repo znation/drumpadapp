@@ -1,0 +1,24 @@
+name: CI
+
+# The project's declared check is plain `swift build`; the suite is
+# `swift test`. Both run on macOS (the package builds an AppKit/SwiftUI app,
+# so the Linux toolchain is not an option). The headless `xcodebuild` flow is
+# deliberately absent until its open BUGS.md entry resolves — a job pinned to
+# it would be red on arrival.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Build (the project's declared check)
+        run: swift build
+      - name: Test (the suite)
+        run: swift test

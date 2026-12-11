@@ -1683,6 +1683,12 @@ commit when a merge changes a guarantee.
   `@MainActor` code, optional interpolation, global mutable state — fails the
   build instead of hiding behind a plain build. Pinned by
   `StrictConcurrencyManifestTests` (Tests/DrumPadAppTests).
+- CI runs the declared check then the suite — `swift build` followed by
+  `swift test`, in that order — on a macOS runner (`.github/workflows/ci.yml`)
+  on every push to `main` and every pull request, so a red build or failing
+  test shows up on GitHub instead of only locally. The headless `xcodebuild`
+  flow is deliberately not a CI job until its open BUGS.md entry resolves.
+  Pinned by `CIWorkflowTests` (Tests/DrumPadAppTests).
 
 ## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
 
