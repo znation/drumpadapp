@@ -79,14 +79,6 @@ final class FakeRemapStore: RemapStore {
     }
 }
 
-/// Gated fake mic: its FIRST `stop()` suspends on a gate the test opens with
-/// `openFirstStop()`, modeling a backend finalization that outlives the release
-/// call (the user starts another record gesture during the stall, or a
-/// finalization whose duration the test controls); later stops return
-/// immediately. The committed buffer is programmable via `stopResult`, and
-/// `stopInFlight` lets the test observe the suspension window while the caller
-/// keeps running. MainActor-isolated so the gate is race-free between the
-/// release task and the test's poll.
 /// The gating seam shared by the gated fake mics: the FIRST `stop()`
 /// suspends on a gate the test opens with `openFirstStop()`, and
 /// `stopInFlight` lets the test observe the suspension window while the
@@ -97,6 +89,14 @@ protocol GatedMic: MicCapture {
     func openFirstStop()
 }
 
+/// Gated fake mic: its FIRST `stop()` suspends on a gate the test opens with
+/// `openFirstStop()`, modeling a backend finalization that outlives the release
+/// call (the user starts another record gesture during the stall, or a
+/// finalization whose duration the test controls); later stops return
+/// immediately. The committed buffer is programmable via `stopResult`, and
+/// `stopInFlight` lets the test observe the suspension window while the caller
+/// keeps running. MainActor-isolated so the gate is race-free between the
+/// release task and the test's poll.
 @MainActor
 final class GatedFakeMic: MicCapture, GatedMic {
     private(set) var startCalls = 0
