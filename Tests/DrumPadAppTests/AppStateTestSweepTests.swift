@@ -80,11 +80,7 @@ final class AppStateTestSweepTests: XCTestCase {
 
         let task = Task { await state.runTestSweep() }
         // Let the sweep play its first pad, then park in its 1 s sleep.
-        var spins = 0
-        while audio.calls.isEmpty && spins < 10_000 {
-            await Task.yield()
-            spins += 1
-        }
+        await spinUntil { !audio.calls.isEmpty }
         XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
 
         task.cancel()
@@ -127,20 +123,13 @@ final class AppStateTestSweepTests: XCTestCase {
 
         state.toggleTestSweep()
         // Let the sweep play its first pad, then park in its 1 s sleep.
-        var spins = 0
-        while audio.calls.isEmpty && spins < 10_000 {
-            await Task.yield()
-            spins += 1
-        }
+        await spinUntil { !audio.calls.isEmpty }
         XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
 
         state.stopTestSweep()
 
         // The cancelled sweep finishes on its own; its defer clears the flag.
-        while state.isTestSweeping && spins < 10_000 {
-            await Task.yield()
-            spins += 1
-        }
+        await spinUntil { !state.isTestSweeping }
         XCTAssertFalse(state.isTestSweeping, "a stopped sweep clears the flag")
         XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
                           "the stop ends the sweep between pads, not after all 16")
@@ -161,11 +150,7 @@ final class AppStateTestSweepTests: XCTestCase {
                                   testSweepInterval: 1.0)
 
         state.toggleTestSweep()
-        var spins = 0
-        while audio.calls.isEmpty && spins < 10_000 {
-            await Task.yield()
-            spins += 1
-        }
+        await spinUntil { !audio.calls.isEmpty }
         XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
 
         clock.time = 0
@@ -174,13 +159,23 @@ final class AppStateTestSweepTests: XCTestCase {
         await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3, "the record press arms the gesture")
 
-        var settle = 0
-        while state.isTestSweeping && settle < 10_000 {
-            await Task.yield()
-            settle += 1
-        }
+        await spinUntil { !state.isTestSweeping }
         XCTAssertFalse(state.isTestSweeping, "the record press ends the in-flight sweep")
         XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
                           "the ended sweep never sounds the remaining pads")
+    }
+
+    /// Yield until `done()` holds or the spin budget runs out. Waiting for
+    /// real async settling — the sweep parking in its inter-pad sleep, a
+    /// stopped sweep's defer clearing its flag — has no expectation to await,
+    /// so these tests poll; the budget is the flake guard: if the condition
+    /// never arrives the loop stops and the caller's assertion fails instead
+    /// of the suite hanging. Used by every in-flight-sweep test in this file.
+    private func spinUntil(_ done: () -> Bool, budget: Int = 10_000) async {
+        var spins = 0
+        while !done() && spins < budget {
+            await Task.yield()
+            spins += 1
+        }
     }
 }
