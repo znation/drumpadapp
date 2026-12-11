@@ -22,20 +22,22 @@ final class AppStateStrikeTests: XCTestCase {
         let haptics = HapticsSpy()
         let state = try makeState(clock: Clock(), audio: audio, haptics: haptics)
 
+        // A tap strikes at the hardware's full level (velocity 127 → gain 1.0).
+        XCTAssertEqual(RootView.tapStrikeVelocity, 127,
+                       "tap velocity must be the hardware's full level")
+
         // No discovery has happened: a direct strike must play immediately.
-        let outcome = state.strike(pad: 4, velocity: 100)
+        let outcome = state.strike(pad: 4, velocity: RootView.tapStrikeVelocity)
         XCTAssertNotNil(outcome, "a direct strike sounds before auto-map completes")
         XCTAssertEqual(outcome?.pad, 4)
         // A direct strike implies no hardware note: the outcome reports -1.
         XCTAssertEqual(outcome?.note, -1)
 
-        // Wired through the audio seam at the velocity's mapped gain.
+        // Wired through the audio seam at full level.
         XCTAssertEqual(audio.calls.count, 1)
         XCTAssertEqual(audio.calls.first?.pad, 4)
-        // PadMapper contract: velocity 1–127 maps linearly onto gain 0.3–1.0,
-        // so velocity 100 → 0.3 + 0.7·(100−1)/126 (masterVolume 1.0).
-        XCTAssertEqual(audio.calls.first?.gain ?? 0,
-                       0.3 + 0.7 * 99.0 / 126.0, accuracy: 1e-9)
+        // velocity 127 → PadMapper.gain == 1.0 exactly (masterVolume 1.0).
+        XCTAssertEqual(audio.calls.first?.gain ?? 0, 1.0, accuracy: 1e-9)
 
         // Haptics fires exactly once, alongside the audio (playStrike).
         XCTAssertEqual(haptics.triggerCount, 1)

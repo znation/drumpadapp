@@ -85,7 +85,7 @@ struct RootView: View {
                             if appState.learningPad != nil {
                                 appState.startLearning(pad: index)
                             } else {
-                                appState.strike(pad: index, velocity: 100)
+                                appState.strike(pad: index, velocity: Self.tapStrikeVelocity)
                             }
                         }
                         // Zero-distance drag: the first change presses the
@@ -173,6 +173,10 @@ struct RootView: View {
     /// promise, and stay inline.
     static let micPromptTitle = "Record from the microphone?"
     static let micPromptMessage = "Hold a pad down for a moment to record its sound; release keeps the new sound. DrumPad records only to replace a pad's sound. Nothing is saved or shared."
+
+    /// On-screen taps strike at the hardware's full level (velocity 127 → gain 1.0),
+    /// matching the SMC-PAD's fixed velocity so a tap sounds as loud as a physical strike.
+    static let tapStrikeVelocity = 127
 
     /// Routes the start of a pad long-press: the pre-prompt shows on the
     /// first press while access is `.notDetermined` (its confirm button then

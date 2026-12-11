@@ -519,12 +519,14 @@ commit when a merge changes a guarantee.
   `AppState.strike(pad:velocity:)`): the on-screen tap seam. Bypasses the
   hardware pipeline — no note observed, no mapper gate, nothing in the note
   store or activity log — so GUI taps sound and flash with or without a
-  controller, including before auto-map completes. Suppressed for the pad
+  controller, including before auto-map completes. On-screen taps strike at
+  `RootView.tapStrikeVelocity` (127), the hardware's fixed velocity, so a tap
+  plays at gain 1.0 — the same level as a physical strike. Suppressed for the pad
   being recorded, like `handle`. Pinned by
   `testStrikePlaysWithoutMappingAndSuppressesRecordingPad`
   (PadSessionTests.swift) for the core seam, and by `AppStateStrikeTests`
-  (AppStateStrikeTests.swift) for the app-layer wrapper: a tap plays, flashes,
-  and fires haptics before auto-map completes, leaves the activity log and
+  (AppStateStrikeTests.swift) for the app-layer wrapper: a tap plays at full
+  gain, flashes, and fires haptics before auto-map completes, leaves the activity log and
   connection state untouched, and a nil outcome (out-of-range pad, release)
   plays nothing.
 - Haptics seam: a mapped strike fires the injected `PadHaptics.trigger()`
