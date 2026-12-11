@@ -629,7 +629,11 @@ Every file under `Sources/DrumPadCore/` and `Sources/DrumPadApp/` is named
 somewhere above: Error descriptions (PadErrors.swift), RecordingSession
 (RecordingSession.swift), VoicePool (VoicePool.swift), GridSessionState
 (GridSessionState.swift), PadSession (PadSession.swift), PadMapper
-(PadMapper.swift), AppState (AppState.swift — including the AudioPlayback.swift
+(PadMapper.swift), AppState (AppState.swift — the stored state, init,
+launch, sync(), and audio forwarders — plus the AppState+Routing.swift
+routing extension, the AppState+Recording.swift record-gesture extension,
+and the AppState+GrownUps.swift grown-ups-controls extension; including
+the AudioPlayback.swift
 audio seam, the AudioBringUp.swift
 bring-up seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
 the AudioSessionConfig.swift session seam, the MicCapture.swift
