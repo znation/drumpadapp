@@ -89,7 +89,7 @@ final class AppStateAnnounceTests: XCTestCase {
     func testLearnBindEchoAnnouncesOnlyOnce() throws {
         let clock = Clock()
         let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let state = try makePreconnectedState(announcer: announcer, clock: clock)
 
         state.startLearning(pad: 2)
         state.midiData(endpointID: "usb", endpointName: "SMC-PAD USB",
@@ -179,8 +179,9 @@ final class AppStateAnnounceTests: XCTestCase {
     /// `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent`). Pre-
     /// registering the same endpoint id spends that flip before discovery so
     /// this test pins only the mapping announcements.
-    private func makePreconnectedState(announcer: RecordingAnnouncer) throws -> AppState {
-        let state = try makeState(clock: Clock(), announcer: announcer)
+    private func makePreconnectedState(announcer: RecordingAnnouncer,
+                                       clock: Clock = Clock()) throws -> AppState {
+        let state = try makeState(clock: clock, announcer: announcer)
         state.midiEndpointAppeared(id: "simulated", name: "Simulated SMC-PAD")
         XCTAssertEqual(announcer.announcements,
                        [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")])
