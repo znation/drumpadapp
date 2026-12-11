@@ -7,86 +7,108 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-### A preset/bank switch mid-session re-arms auto-map instead of silencing the grid (planned 2026-12-11 by the plan role)
-
-**Needs review 2026-12-11 by feature: plan defect — (1) the step-3 re-arm seam is unreachable: `PadSession.handle` step 1 records the strike in the store before the gate runs, so a valid in-range strike from a live, selected endpoint always self-passes `MIDIFilter.isPadNote` (pinned by the code comment in `testRemapRoutesStruckNoteToNewPad`); on the plan's own bank-switch scenario the gate never rejects, `isMapped` stays true, and the grid stays silent — the exact bug the plan fixes. The working seam is the trigger-failure path (gate passes, `pool.trigger` returns nil because the mapper holds no binding). (2) AC 1 and AC 5 are mutually exclusive: AC 1 pins that ONE valid unmapped strike (note 20) flips `isMapped` to false, while the existing pinned test `testEndpointCrossingQualificationAfterMappingJoinsGate` requires post-map strikes of unmapped in-range notes (endpoint B's 107…115 — the mechanism by which B crosses the qualification threshold) to leave the mapped session untouched; verified by implementation attempt on 2026-12-11: with re-arm on the trigger-failure path, that test fails at the crossing loop's first unmapped strike (and `testMappedSessionIgnoresOutOfRangeStrikesWithoutResidue` fails on its boundary-note 0/127 strikes, same category). No single-strike re-arm trigger can satisfy both criteria; the trigger needs redesign (e.g. evidence beyond one strike, or a narrower bank-switch signature), which is the plan role's call.
+### A preset/bank switch mid-session rebuilds the map from strike evidence instead of silencing the grid (planned 2026-12-11 by the plan role)
 
 **Goal.** The SMC-PAD's note numbers vary by preset/bank (PLAN.md §4: 1–16 in one
 preset, 101–116 in another; §13 rates this a High risk), and the brief demands the
 mapping be number-agnostic with zero-config auto-map. Today a mid-session bank switch
-kills the grid until relaunch: `PadMapper.observe` ignores every note once
-`isMapped` is true (`Sources/DrumPadCore/PadMapper.swift`), and `PadSession.handle`
-step 2 drops any strike whose note is not in the mapped set (`MIDIFilter.isPadNote`
-over the selected connections' notes, `Sources/DrumPadCore/PadSession.swift`) — the
-child strikes pads, nothing sounds, and the status line still says "Ready". Grep finds
-no re-arm/rediscoverty path anywhere in `Sources/` or the archives: every finished
-plan maps presets at first launch, none recovers a switch.
+kills the grid until relaunch: `PadMapper.observe` ignores every note once `isMapped`
+is true (`Sources/DrumPadCore/PadMapper.swift`), and `PadSession.handle` step 2 drops
+any strike whose note is not in the mapped set (`MIDIFilter.isPadNote` over the
+selected connections' notes, `Sources/DrumPadCore/PadSession.swift`) — the child
+strikes pads, nothing sounds, and the status line still says "Ready". Grep finds no
+re-arm/rediscoverty path anywhere in `Sources/` or the archives: every finished plan
+maps presets at first launch, none recovers a switch. Recovery under this plan is
+evidence-based: the first strikes of the new bank are silent — indistinguishable from
+stray notes — and once 16 distinct new-bank notes have been struck, the map rebuilds
+itself from them. No relaunch, no grown-up action.
 
-**Approach.** Core-only — no app-layer change. The existing status-line mirror
-(`AppState.isMapped`/`autoMapObservedCount` in `sync()`, `RootView.statusText`) already
-flips back to "Listening for pads… n/16" whenever the session is unmapped, so recovery
-is visible for free once the session re-enters discovery.
+**Approach.** Core-only — no app-layer change. Two facts fix the design's shape.
 
-1. `Sources/DrumPadCore/PadMapper.swift` — add a re-arm seam: a `hasManualBindings:
-   Bool` computed property (`!manuallyRemappedNotes.isEmpty`) and a
-   `rearmForRediscoverty()` that clears `padForNote`, `noteForPad`, `observedNotes`,
-   and sets `isMapped = false` (it must only ever run when there are no manual
-   bindings — document that precondition; the caller gates on `hasManualBindings`).
-2. `Sources/DrumPadCore/DiscoveryState.swift` — add `EndpointNoteStore.clearNotes(id:
-   String)` clearing one collector's `notes` set while keeping the collector, its
-   endpoint info, and its live marking (the reappearance-keeps-collector guarantee is
-   untouched; only the stale bank's notes go).
-3. `Sources/DrumPadCore/PadSession.swift` — in `handle`, on the path where the event
-   was a strike (`velocity > 0`) with a valid in-range note that `MIDIFilter.isPadNote`
-   rejects, while the mapper was mapped when the call started and
-   `!mapper.hasManualBindings`: re-arm — call `store.clearNotes(id:)` for the event's
-   endpoint, `mapper.rearmForRediscoverty()`, then `store.observe(event, from: endpoint)`
-   again so the triggering strike occupies the first discovery slot — and return nil
-   (discovery semantics: nothing triggers until mapping re-completes). Any other
-   rejected note (release, out-of-range, or a session holding manual bindings) keeps
-   today's silent drop. A grown-up who remapped keeps their bindings through a bank
-   switch and must use the sheet's "Reset remap" to recover — deliberately, because
-   silently discarding a saved grown-ups configuration is worse than a silent grid an
-   adult can fix. `feedMapperUntilMapped()` then re-collects the new bank's notes as
-   they are struck; the old notes are gone from the store, so the re-map cannot mix
-   banks. A bank switch during an in-flight record gesture does not touch recording
-   state — the gesture commits normally.
+1. The gate can never reject a strike from a live selected endpoint: `handle` step 1
+   observes the note into the store *before* the gate is built from
+   `store.liveConnections()`, so the note self-joins the gate set (pinned by the code
+   comment in `testRemapRoutesStruckNoteToNewPad`). The reachable seam is the
+   trigger-failure path: the note passes the gate, but `pool.trigger` returns nil
+   because the mapper holds no binding — `VoicePool.trigger` returns nil for exactly
+   that reason.
+2. A single-strike trigger is impossible: the pinned
+   `testEndpointCrossingQualificationAfterMappingJoinsGate` requires up to 10 distinct
+   post-map unmapped strikes to leave the mapped session untouched, and
+   `testMappedSessionIgnoresOutOfRangeStrikesWithoutResidue` requires the same for
+   boundary notes 0/127. So the re-arm trigger is *evidence*: **16 distinct unmapped
+   in-range notes from a single endpoint** — the whole grid gone silent — is the
+   bank-switch signature. Below that count, stray notes are indistinguishable from a
+   second controller's discovery and must not touch a working map.
+
+1. `Sources/DrumPadCore/PadMapper.swift` — add `var hasManualBindings: Bool
+   { !manuallyRemappedNotes.isEmpty }`. The reset seam is the existing
+   `clearManualBindings()` (documented as returning the mapper to its freshly-
+   constructed state); it is safe here because the caller gates on
+   `!hasManualBindings`, so no manual bindings exist to discard.
+2. `Sources/DrumPadCore/PadSession.swift` — add `private var bankSwitchEvidence:
+   [String: Set<Int>] = [:]` keyed by endpoint id. In `handle`, replace the
+   trigger-failure `guard … else { return nil }` with: when `!mapper.hasManualBindings`,
+   insert the event's note into `bankSwitchEvidence[endpoint.id, default: []]`; if that
+   set now holds `PadMapper.padCount` (16) distinct notes, re-map immediately —
+   `mapper.clearManualBindings()`, then feed the evidence notes ascending through
+   `mapper.observe(PadEvent(note: n, velocity: 100))` (the 16th observation runs
+   `completeAutoMap`, so `isMapped` is true again), clear all evidence sets, and
+   return nil (the triggering strike stays silent; the next strike triggers). A
+   successful trigger clears that endpoint's evidence set — an old-bank note sounding
+   is evidence against a switch. Releases and out-of-range notes never reach this path
+   (step 2's velocity guard and the collector/gate drop them first), so they never
+   count. A session holding manual bindings never accumulates evidence and never
+   re-maps: a grown-up who remapped keeps their bindings through a bank switch and
+   uses the sheet's "Reset remap" to recover — deliberately, because silently
+   discarding a saved grown-ups configuration is worse than a silent grid an adult can
+   fix.
+
+The store is untouched: the old bank's notes stay in the endpoint's collector, and
+after the re-map a strike of an old note fails the trigger and counts toward the next
+evidence round — correct, since the old note is no longer bound. Recording state is
+untouched: evidence accumulation and the re-map never read or write `recording`, and a
+strike of the pad being recorded keeps returning nil via step 3b. `isMapped` is true
+throughout evidence accumulation and after the re-map, so the status line never leaves
+"Ready" and no app-layer file changes.
 
 No AVFoundation, no CoreMIDI, no SwiftUI: builds and tests with `swift test`.
 
 **Files touched.** `Sources/DrumPadCore/PadMapper.swift`,
-`Sources/DrumPadCore/DiscoveryState.swift`, `Sources/DrumPadCore/PadSession.swift`,
-`Tests/DrumPadCoreTests/PadSessionTests.swift`, `docs/invariants.md` (a new bullet in
-the PadSession section: a bank switch re-arms discovery only for manual-binding-free
-sessions, naming the pinning tests). `Package.swift` untouched; no app-layer file is
-edited (the status line follows from the existing mirror).
+`Sources/DrumPadCore/PadSession.swift`, `Tests/DrumPadCoreTests/PadSessionTests.swift`,
+`docs/invariants.md` (a new bullet in the PadSession section: the evidence-based
+bank-switch guarantee, naming the pinning tests). `Package.swift` untouched;
+`DiscoveryState.swift` and every app-layer file are untouched (the status line follows
+from `isMapped`, which never goes false under this design).
 
 **Acceptance criteria.**
 
-1. **A bank switch recovers the grid.** A session auto-mapped on notes 1…16: a strike
-   of note 20 (velocity 127) returns nil, `isMapped` flips to false, and
-   `autoMapObservedCount` reads 1 (the triggering strike occupies the first slot).
-   Strikes of the old notes (e.g. 5) now return nil. Strikes of 101…115 (15 more
-   distinct notes) complete the re-map on the 16th distinct note; then strike 101
-   routes to pad 1 and strike 115 to pad 15 (ascending order over [20, 101…115]:
-   20→pad 0), and `isMapped` reads true again. Pinned as a new
-   `PadSessionTests` test (e.g. `testBankSwitchStrikeReArmsDiscoveryAndReMapCompletes`).
-2. **Manual bindings survive a bank switch.** After `remap(note: 3, toPad: 7)`, a
-   strike of unmapped note 20 returns nil but does NOT re-arm: `isMapped` stays true,
-   note 3 still routes to pad 7, and note 5 still routes to its auto-mapped pad.
-   Pinned as a new test (e.g. `testBankSwitchDoesNotRearmWhenManualBindingsExist`).
-3. **Only real strikes re-arm.** A velocity-0 release of note 20 and an out-of-range
-   note 200 leave a mapped session untouched: `isMapped` stays true and old-note
-   strikes still route (the existing release/out-of-range guards keep holding).
-   Pinned as a new test (e.g. `testReleaseAndOutOfRangeNotesNeverRearm`).
-4. **The switch clears only the triggering endpoint's stale notes.** With two
-   endpoints observed, a re-arm strike from endpoint A empties A's collector except
-   the re-observed triggering note, while endpoint B's collector still holds its
-   notes (asserted through the store's `connections()`/`liveConnections()` surface in
-   a core test). Pinned as a new test (e.g. `testRearmClearsOnlyTriggeringEndpointNotes`).
-5. Every existing discovery, mapping, remap, and record-lifecycle test passes
-   unchanged, and `swift build` and `swift test` pass.
-6. `docs/invariants.md`'s new PadSession bullet states the re-arm guarantee and names
-   the pinning tests from criteria 1–4.
+1. **A bank switch recovers the grid without a relaunch.** A session auto-mapped on
+   notes 1…16 from endpoint A: strikes of 15 distinct unmapped notes (102…116,
+   velocity 127) each return nil, and old note 5 still routes to pad 4 — the session
+   never goes silent below the threshold. The 16th distinct unmapped strike (note 101)
+   returns nil, and the session is now mapped from {101…116}: strike 101 routes to
+   pad 0, strike 116 to pad 15, `isMapped` reads true, and a strike of old note 5
+   returns nil. Pinned as a new `PadSessionTests` test (e.g.
+   `testSixteenDistinctUnmappedStrikesRemapWithoutRelaunch`).
+2. **Evidence is per endpoint: a second controller's stray notes cannot wipe a working
+   map.** A session mapped through the merged fallback (A supplies notes 1…9, B
+   supplies 100…106; neither qualifies alone): post-map, A strikes 8 distinct unmapped
+   notes (20…27) and B strikes 8 distinct unmapped notes (30…37) — every strike
+   returns nil and no re-map happens: `isMapped` stays true, note 3 still routes to
+   pad 2, note 100 still routes to pad 9. Pinned as a new test (e.g.
+   `testStrayUnmappedStrikesFromTwoEndpointsNeverRemap`).
+3. **Manual bindings block the re-map.** After `remap(note: 3, toPad: 7)`, 16 distinct
+   unmapped strikes from endpoint A all return nil and nothing re-maps: `isMapped`
+   stays true, note 3 still routes to pad 7, and note 5 still routes to its auto-mapped
+   pad 4. Pinned as a new test (e.g. `testManualBindingsBlockBankSwitchRemap`).
+4. Every existing discovery, mapping, remap, and record-lifecycle test passes
+   unchanged — in particular `testEndpointCrossingQualificationAfterMappingJoinsGate`
+   and `testMappedSessionIgnoresOutOfRangeStrikesWithoutResidue` — and `swift build`
+   and `swift test` pass.
+5. `docs/invariants.md`'s new PadSession bullet states the guarantee — 16 distinct
+   unmapped in-range notes from one endpoint re-map the session from those notes; fewer
+   than 16 never change a mapped session; a session with manual bindings never
+   re-maps — and names the pinning tests from criteria 1–3.
 
 ## Done
