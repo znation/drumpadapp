@@ -636,7 +636,9 @@ commit when a merge changes a guarantee.
   `testNotDeterminedWithDeniedRequestStaysBlocked`,
   `testGrantedProviderRunsThePartOneLifecycleUnchanged`,
   `testPermissionStatusMirrorsTheInjectedProvider`,
-  `testAVMicCaptureStopWithoutStartReturnsNil`
+  `testAVMicCaptureStopWithoutStartReturnsNil`,
+  `testUnavailableMicCaptureStartThrowsAndStopReturnsNil`,
+  `testDefaultMicBackendEndsGestureWithoutCommit`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift),
   `testDragEndingBeforeTheAnswerDiscardsTheDeferredPress`,
   `testAnswerWithLiveDragPressesThePendingPad`, and

@@ -764,4 +764,43 @@ final class AppStateRecordTests: XCTestCase {
         let samples = try await capture.stop()
         XCTAssertNil(samples)
     }
+
+    func testUnavailableMicCaptureStartThrowsAndStopReturnsNil() async throws {
+        // The default backend's contract (UnavailableMicCapture's doc): `start()`
+        // ALWAYS throws `.unavailable` — it never records — and `stop()` reports
+        // no samples rather than throwing.
+        let mic = UnavailableMicCapture()
+        XCTAssertThrowsError(try mic.start()) { error in
+            guard error is MicCaptureError else {
+                return XCTFail("expected MicCaptureError, got \(error)")
+            }
+        }
+        let samples = try await mic.stop()
+        XCTAssertNil(samples)
+    }
+
+    func testDefaultMicBackendEndsGestureWithoutCommit() async throws {
+        // An AppState built WITHOUT a mic argument gets `UnavailableMicCapture`
+        // — a long-press on it arms the session, the failed start ends the
+        // gesture immediately, and no buffer can commit: the pad keeps its kit
+        // sound. This pins the default-backend path the FakeMic-injected tests
+        // never reach.
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio)
+        discover(with: state)
+
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+
+        XCTAssertNil(state.recordingPad,
+                     "the failed start ends the gesture: the mirror clears")
+        XCTAssertTrue(audio.replaceCalls.isEmpty,
+                      "nothing the default backend could never capture commits")
+        let outcome = state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.voiceIsOverride, false,
+                       "pad 3 keeps its kit sound")
+    }
 }
