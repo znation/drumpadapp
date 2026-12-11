@@ -49,8 +49,8 @@ final class AppStateRecordTests: XCTestCase {
 
     /// A standard record test's harness: the driven clock, the counting fake
     /// mic, the recording audio seam, and a discovered `AppState` wired to
-    /// all three. Tests needing a different mic backend (e.g. `SlowFakeMic`)
-    /// build their state with `makeState` directly.
+    /// all three. Tests needing a different mic backend (e.g.
+    /// `GatedThrowingFakeMic`) build their state with `makeState` directly.
     private struct RecordKit {
         let clock: Clock
         let mic: FakeMic
@@ -542,26 +542,14 @@ final class AppStateRecordTests: XCTestCase {
 
     // MARK: - Non-blocking capture finalization
 
-    /// A mic whose `stop()` takes a measurable 0.3 s, like `AVAudioRecorder`'s
-    /// async file finalization: the record lifecycle must suspend around it,
-    /// not hold the caller — the main actor in the app — for the whole stall.
-    /// MainActor-isolated so the in-flight flag is race-free between the
-    /// release task and the test's poll.
-    @MainActor
-    private final class SlowFakeMic: MicCapture {
-        private(set) var stopInFlight = false
-        func start() throws {}
-        func stop() async throws -> [Float]? {
-            stopInFlight = true
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            stopInFlight = false
-            return [0.5]
-        }
-    }
-
+    /// A mic whose finalization suspends on a test-controlled gate: the record
+    /// lifecycle must suspend around it, not hold the caller — the main actor
+    /// in the app — for the whole stall. The shared `GatedFakeMic` (test
+    /// support) supplies the gate; its predecessor was a private 0.3 s-sleep
+    /// double whose timing window the gate now replaces.
     func testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller() async throws {
         let clock = Clock()
-        let mic = SlowFakeMic()
+        let mic = GatedFakeMic()
         let audio = RecordingAudio()
         let state = try makeState(clock: clock, audio: audio, mic: mic)
         discover(with: state)
@@ -573,14 +561,14 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(state.recordingPad, 3)
 
         // The release runs in its own task; while the fake's finalization is
-        // in flight, this task keeps running on the actor. A blocking stop()
-        // (Thread.sleep on the calling thread) would hold the thread for the
-        // whole 0.3 s window instead: this poll could never observe the
-        // in-flight flag, and the release would complete only after the stall
-        // ended — the fault this test's predecessor pinned.
+        // suspended on the gate, this task keeps running on the actor. A
+        // blocking stop() (Thread.sleep on the calling thread) would hold the
+        // thread for the whole stall instead: this poll could never observe the
+        // in-flight flag, and the release would complete only after the gate
+        // opened — the fault this test's predecessor pinned.
         let release = Task { @MainActor in await state.recordRelease() }
         var observedInFlight = false
-        let windowEnd = ProcessInfo.processInfo.systemUptime + 0.25
+        let windowEnd = ProcessInfo.processInfo.systemUptime + 2.0
         while ProcessInfo.processInfo.systemUptime < windowEnd {
             if mic.stopInFlight {
                 observedInFlight = true
@@ -590,44 +578,12 @@ final class AppStateRecordTests: XCTestCase {
         }
         XCTAssertTrue(observedInFlight,
                       "the caller runs on while capture finalization is in flight")
+        mic.openFirstStop()
         await release.value
         XCTAssertNil(state.recordingPad)
         XCTAssertEqual(audio.replaceCalls.count, 1, "the commit lands once finalization completes")
         XCTAssertEqual(audio.calls.count, 1,
                        "the commit auditions once after finalization completes")
-    }
-
-    /// A mic whose FIRST `stop()` suspends on a gate the test opens: models a
-    /// backend finalization that outlives the release call while the user
-    /// starts another record gesture on a different pad. Later stops return
-    /// immediately.
-    @MainActor
-    private final class GatedFakeMic: MicCapture {
-        private(set) var startCalls = 0
-        private(set) var stopCalls = 0
-        private var suspendFirstStop = true
-        private var gate: CheckedContinuation<Void, Never>?
-        private(set) var stopInFlight = false
-        func start() throws {
-            startCalls += 1
-        }
-        func stop() async throws -> [Float]? {
-            stopCalls += 1
-            if suspendFirstStop {
-                suspendFirstStop = false
-                stopInFlight = true
-                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                    gate = cont
-                }
-                stopInFlight = false
-            }
-            return [0.5, -0.25]
-        }
-        /// Opens the first stop's gate.
-        func openFirstStop() {
-            gate?.resume()
-            gate = nil
-        }
     }
 
     /// A late commit from a finished gesture (its release awaited the mic's

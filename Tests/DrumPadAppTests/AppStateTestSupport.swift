@@ -1,9 +1,11 @@
 // AppStateTestSupport.swift — Fixtures shared by the AppState test files
 // (AppStateTests, AppStateStrikeTests, AppStateRecordTests,
 // AppStateRemapTests, AppStateVolumeTests): the controllable clock, the
-// call-recording audio seam, the haptics spy, the fake remap store, the discovery feed
-// helper, and the makeState initializer wrapper. Each was a private copy inside every
-// test class; they live here once so the fixtures cannot drift apart.
+// call-recording audio seam, the haptics spy, the fake remap store, the
+// gated fake mic, the isolated UserDefaults suite helper, the discovery feed
+// helper, and the makeState initializer wrapper. Each was a private copy
+// inside every test class; they live here once so the fixtures cannot drift
+// apart.
 
 import XCTest
 @testable import DrumPadApp
@@ -71,6 +73,58 @@ final class FakeRemapStore: RemapStore {
         saved.append(data)
         stored = data
     }
+}
+
+/// Gated fake mic: its FIRST `stop()` suspends on a gate the test opens with
+/// `openFirstStop()`, modeling a backend finalization that outlives the release
+/// call (the user starts another record gesture during the stall, or a
+/// finalization whose duration the test controls); later stops return
+/// immediately. The committed buffer is programmable via `stopResult`, and
+/// `stopInFlight` lets the test observe the suspension window while the caller
+/// keeps running. MainActor-isolated so the gate is race-free between the
+/// release task and the test's poll.
+@MainActor
+final class GatedFakeMic: MicCapture {
+    private(set) var startCalls = 0
+    private(set) var stopCalls = 0
+    private(set) var stopInFlight = false
+    var stopResult: [Float]? = [0.5, -0.25]
+    private var suspendFirstStop = true
+    private var gate: CheckedContinuation<Void, Never>?
+
+    func start() throws {
+        startCalls += 1
+    }
+
+    func stop() async throws -> [Float]? {
+        stopCalls += 1
+        if suspendFirstStop {
+            suspendFirstStop = false
+            stopInFlight = true
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                gate = cont
+            }
+            stopInFlight = false
+        }
+        return stopResult
+    }
+
+    /// Opens the first stop's gate so it can finish.
+    func openFirstStop() {
+        gate?.resume()
+        gate = nil
+    }
+}
+
+/// Runs `body` against a uniquely named `UserDefaults` suite and removes the
+/// suite's persistent domain afterward, so real-backend tests never leak state
+/// to later tests or to disk. The unique name per call is the isolation
+/// guarantee: no two tests (even in parallel runs) share a domain.
+@MainActor
+func withIsolatedUserDefaultsSuite(_ body: @MainActor (String) throws -> Void) rethrows {
+    let suite = "drumpadapp-tests-\(UUID().uuidString)"
+    defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+    try body(suite)
 }
 
 /// Feeds notes 1…16 (velocity 100) to complete discovery. Every feed must

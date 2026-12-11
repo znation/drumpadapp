@@ -132,46 +132,37 @@ final class AppStateVolumeTests: XCTestCase {
     /// loads as non-nil 0.0. `UserDefaults.double(forKey:)` returns 0.0 for
     /// a missing key, so a backend built on it would mute every fresh launch.
     func testUserDefaultsBackendDistinguishesMissingFromZero() throws {
-        let suite = "drumpadapp-volume-tests-\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        let store = UserDefaultsVolumeStore(suite: suite)
-        XCTAssertNil(store.load(), "a never-stored key must load as nil, not 0.0")
+        withIsolatedUserDefaultsSuite { suite in
+            let store = UserDefaultsVolumeStore(suite: suite)
+            XCTAssertNil(store.load(), "a never-stored key must load as nil, not 0.0")
 
-        store.save(0.0)
-        XCTAssertEqual(store.load() ?? -1, 0.0, accuracy: 1e-9,
-                       "a stored 0.0 (deliberate mute) must load as 0.0")
-        store.save(0.7)
-        XCTAssertEqual(store.load() ?? -1, 0.7, accuracy: 1e-9,
-                       "a stored 0.7 must round trip without truncation")
+            store.save(0.0)
+            XCTAssertEqual(store.load() ?? -1, 0.0, accuracy: 1e-9,
+                           "a stored 0.0 (deliberate mute) must load as 0.0")
+            store.save(0.7)
+            XCTAssertEqual(store.load() ?? -1, 0.7, accuracy: 1e-9,
+                           "a stored 0.7 must round trip without truncation")
+        }
 
         // And AppState restores the 1.0 default with a fresh (never-saved)
         // UserDefaults-backed store — the exact fresh-launch path.
-        let freshSuite = "drumpadapp-volume-tests-fresh-\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: freshSuite)?.removePersistentDomain(forName: freshSuite) }
-        let fresh = UserDefaultsVolumeStore(suite: freshSuite)
-        let state = try AppState(sampleRate: 48_000, volumeStore: fresh)
-        XCTAssertEqual(state.masterVolume, 1.0)
+        try withIsolatedUserDefaultsSuite { suite in
+            let fresh = UserDefaultsVolumeStore(suite: suite)
+            let state = try AppState(sampleRate: 48_000, volumeStore: fresh)
+            XCTAssertEqual(state.masterVolume, 1.0)
+        }
     }
 
 
     // MARK: - Criterion 5b: the real UserDefaults backend degrades correctly
-
-    /// A unique suite name per test so the real UserDefaults backend is
-    /// exercised without cross-test contamination; the suite is removed
-    /// afterward so no test state leaks to disk.
-    private func withRealSuite(_ body: (UserDefaultsVolumeStore) -> Void) {
-        let suite = "drumpadapp-tests-\(UUID().uuidString)"
-        let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
-        body(store)
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
-    }
 
     /// A fresh suite (nothing ever stored) loads nil — not 0.0. `double(forKey:)`
     /// would answer 0.0 for a missing key, which AppState reads as a deliberate
     /// mute: a fresh install would come up silent. This is the fault the
     /// `object(forKey:)`-based load fixes.
     func testRealStoreLoadsNilForMissingKey() {
-        withRealSuite { store in
+        withIsolatedUserDefaultsSuite { suite in
+            let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
             XCTAssertNil(store.load(), "a key that was never stored must load nil, not 0.0")
         }
     }
@@ -179,7 +170,8 @@ final class AppStateVolumeTests: XCTestCase {
     /// Round trip through the real backend: a stored value loads back exactly,
     /// and a stored 0.0 (deliberate mute) stays non-nil.
     func testRealStoreRoundTripsValues() {
-        withRealSuite { store in
+        withIsolatedUserDefaultsSuite { suite in
+            let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
             store.save(0.25)
             XCTAssertEqual(store.load() ?? -1, 0.25, accuracy: 1e-9)
             store.save(0.0)
@@ -194,36 +186,36 @@ final class AppStateVolumeTests: XCTestCase {
     /// loads as 5.0, not nil. A `as? Double`-only cast would answer nil here
     /// and silently discard the stored volume.
     func testRealStoreLoadsWholeNumberStoredAsInt() {
-        let suite = "drumpadapp-tests-\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        UserDefaults(suiteName: suite)?.set(5, forKey: "masterVolume")
-        let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
-        let loaded = store.load()
-        XCTAssertNotNil(loaded, "a whole number stored as Int must load, not nil")
-        XCTAssertEqual(loaded ?? -1, 5.0, accuracy: 1e-9)
+        withIsolatedUserDefaultsSuite { suite in
+            UserDefaults(suiteName: suite)?.set(5, forKey: "masterVolume")
+            let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
+            let loaded = store.load()
+            XCTAssertNotNil(loaded, "a whole number stored as Int must load, not nil")
+            XCTAssertEqual(loaded ?? -1, 5.0, accuracy: 1e-9)
+        }
     }
 
     /// A stored non-number (corrupt storage) loads nil — degrading to the app's
     /// 1.0 default — instead of being read as a silent 0.0 mute.
     func testRealStoreLoadsNilForCorruptValue() {
-        let suite = "drumpadapp-tests-\(UUID().uuidString)"
-        let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
-        UserDefaults(suiteName: suite)?.set("not a number", forKey: "masterVolume")
-        XCTAssertNil(store.load(), "corrupt storage must load nil, not mute the app")
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        withIsolatedUserDefaultsSuite { suite in
+            let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
+            UserDefaults(suiteName: suite)?.set("not a number", forKey: "masterVolume")
+            XCTAssertNil(store.load(), "corrupt storage must load nil, not mute the app")
+        }
     }
 
     /// End to end: an AppState built on a real (empty) UserDefaults store comes
     /// up at the 1.0 default, not muted.
     func testAppStateWithRealEmptyStoreStartsAudible() throws {
-        let suite = "drumpadapp-tests-\(UUID().uuidString)"
-        let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
-        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        let state = try makeState(clock: Clock(), volumeStore: store)
-        XCTAssertEqual(state.masterVolume, 1.0)
-        discover(with: state)
-        let outcome = state.feed(note: 5, velocity: 127)
-        XCTAssertEqual(outcome?.gain ?? 0, 1.0, accuracy: 1e-9)
+        try withIsolatedUserDefaultsSuite { suite in
+            let store = UserDefaultsVolumeStore(suite: suite, key: "masterVolume")
+            let state = try makeState(clock: Clock(), volumeStore: store)
+            XCTAssertEqual(state.masterVolume, 1.0)
+            discover(with: state)
+            let outcome = state.feed(note: 5, velocity: 127)
+            XCTAssertEqual(outcome?.gain ?? 0, 1.0, accuracy: 1e-9)
+        }
     }
 
     // MARK: - Criterion 6: no store, no persistence
