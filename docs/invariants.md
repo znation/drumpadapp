@@ -165,10 +165,15 @@ commit when a merge changes a guarantee.
   `testZeroConfigFlow`, `testReleaseOnlyStreamDoesNotCompleteMapping`
   (Tests/DrumPadCoreTests/PadSessionTests.swift) and
   `storeIgnoresReleasesTowardQualificationCount`,
-  `collectorIgnoresVelocityZeroReleases` (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift).
-  Known gap: an all-release stream never creates the endpoint's collector at
-  all, so the collector-level guard cannot bind it; the mapper's own
-  velocity-0 guard (`testReleaseEventsDoNotCountTowardAutoMap`) is the backstop.
+  `collectorIgnoresVelocityZeroReleases`,
+  `releaseOnlyStreamCreatesEmptyCollectorThatNeverQualifies`
+  (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift).
+  An all-release stream does create the endpoint's collector —
+  `EndpointNoteStore.observe` creates it on the first event of any kind — but
+  the collector's velocity-0 guard keeps its note set empty, so the stream can
+  never complete the auto-map or cross PortSelector's 16-distinct-note
+  qualification; the mapper's own velocity-0 guard
+  (`testReleaseEventsDoNotCountTowardAutoMap`) is a second line of defense.
 
 - The MIDI note-number boundary itself has one definition: `MIDINote.range`
   (0...127) and `MIDINote.isValid` in Sources/DrumPadCore/MIDINote.swift — the note-index

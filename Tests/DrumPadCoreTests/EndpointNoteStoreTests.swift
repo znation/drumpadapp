@@ -152,6 +152,27 @@ private func observeNotesDescending(
     #expect(selected[0].notes == [15])
 }
 
+@Test func releaseOnlyStreamCreatesEmptyCollectorThatNeverQualifies() {
+    let store = EndpointNoteStore()
+    // An all-release stream of 16 distinct velocity-0 events from one
+    // endpoint: the store still creates the collector on its first event of
+    // any kind, and the collector's velocity-0 guard keeps its note set
+    // empty — so the endpoint can never complete the auto-map or cross
+    // PortSelector's 16-distinct-note qualification.
+    for note in 0..<16 {
+        store.observe(noteEvent(note, velocity: 0), from: infoA)
+    }
+    #expect(store.collectorCount == 1)
+    #expect(store.connections().first?.notes == [])
+    // No connection holds a run of 16 distinct notes, so padNoteRange is nil
+    // and select falls back to returning all connections: the selection
+    // holds the empty-note connection, which can never route a strike.
+    let selected = PortSelector.select(from: store.connections())
+    #expect(selected.count == 1)
+    #expect(selected[0].endpoint.id == "A")
+    #expect(selected[0].notes == [])
+}
+
 @Test func removeDropsCollectorSoItsNotesLeaveSelection() {
     let store = EndpointNoteStore()
     for note in 0..<16 {
