@@ -58,6 +58,24 @@ private final class HandlerCounter {
     var count = 0
 }
 
+// MARK: - Interruption payload builders
+
+/// The AVAudioSession interruption userInfo payloads `handleInterruption`
+/// parses, built from the wire format documented in `AVAudioSessionTypes.h`
+/// (the same keys/values `SystemAudioInterruptionRecovery` reads; its parsing
+/// constants stay private, and these tests pin the wire format independently
+/// of them). The malformed-payload tests deliberately keep inline literals —
+/// wrong shapes are their whole point.
+private func endedPayload(shouldResume: Bool) -> [String: Any] {
+    ["AVAudioSessionInterruptionType": 0,  // AVAudioSessionInterruptionTypeEnded
+     "AVAudioSessionInterruptionOption": shouldResume ? 1 : 0] // ...OptionShouldResume
+}
+
+private func beganPayload() -> [String: Any] {
+    ["AVAudioSessionInterruptionType": 1,  // AVAudioSessionInterruptionTypeBegan
+     "AVAudioSessionInterruptionOption": 1]
+}
+
 // MARK: - Tests
 
 @MainActor
@@ -89,10 +107,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         playback.simulateInterruption()
         let recovery = SystemAudioInterruptionRecovery()
         recovery.startObserving(on: playback)
-        recovery.handleInterruption(userInfo: [
-            "AVAudioSessionInterruptionType": 0,  // ended
-            "AVAudioSessionInterruptionOption": 1, // .shouldResume
-        ])
+        recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
         XCTAssertTrue(playback.isRunning)
         let outcome = state.feed(note: 5, velocity: 100)
         XCTAssertNotNil(outcome)
@@ -117,10 +132,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         playback.simulateInterruption()
         let recovery = SystemAudioInterruptionRecovery()
         recovery.startObserving(on: playback)
-        recovery.handleInterruption(userInfo: [
-            "AVAudioSessionInterruptionType": 0,  // ended
-            "AVAudioSessionInterruptionOption": 1, // .shouldResume
-        ])
+        recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
         XCTAssertEqual(playback.startCount, 1)
         XCTAssertTrue(playback.isRunning)
     }
@@ -131,15 +143,9 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         let recovery = SystemAudioInterruptionRecovery()
         recovery.startObserving(on: playback)
         // Ended, but no resume recommendation: leave the engine stopped.
-        recovery.handleInterruption(userInfo: [
-            "AVAudioSessionInterruptionType": 0,
-            "AVAudioSessionInterruptionOption": 0,
-        ])
+        recovery.handleInterruption(userInfo: endedPayload(shouldResume: false))
         // A began interruption must never restart either.
-        recovery.handleInterruption(userInfo: [
-            "AVAudioSessionInterruptionType": 1,
-            "AVAudioSessionInterruptionOption": 1,
-        ])
+        recovery.handleInterruption(userInfo: beganPayload())
         // A missing payload must not restart.
         recovery.handleInterruption(userInfo: nil)
         XCTAssertEqual(playback.startCount, 0)
@@ -176,10 +182,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
                 counter.count += 1
                 continuation.resume()
             }
-            recovery.handleInterruption(userInfo: [
-                "AVAudioSessionInterruptionType": 1, // began
-                "AVAudioSessionInterruptionOption": 1,
-            ])
+            recovery.handleInterruption(userInfo: beganPayload())
         }
         XCTAssertEqual(counter.count, 1, "the began handler must fire exactly once")
         XCTAssertEqual(playback.startCount, 0, "a began interruption never restarts playback")
@@ -196,10 +199,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         let fired = expectation(description: "began handler must not fire on ENDED")
         fired.isInverted = true
         recovery.onInterruptionBegan = { fired.fulfill() }
-        recovery.handleInterruption(userInfo: [
-            "AVAudioSessionInterruptionType": 0,  // ended
-            "AVAudioSessionInterruptionOption": 1, // .shouldResume
-        ])
+        recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
         XCTAssertEqual(playback.startCount, 1)
         XCTAssertTrue(playback.isRunning)
         await fulfillment(of: [fired], timeout: 0.1)
@@ -252,10 +252,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
                 failures.count += 1
                 continuation.resume()
             }
-            recovery.handleInterruption(userInfo: [
-                "AVAudioSessionInterruptionType": 0,  // ended
-                "AVAudioSessionInterruptionOption": 1, // .shouldResume
-            ])
+            recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
         }
         XCTAssertEqual(failures.count, 2)
         // With no hook set, a failed restart is still survivable (the seam
@@ -313,10 +310,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
                 successes.count += 1
                 continuation.resume()
             }
-            recovery.handleInterruption(userInfo: [
-                "AVAudioSessionInterruptionType": 0,  // ended
-                "AVAudioSessionInterruptionOption": 1, // .shouldResume
-            ])
+            recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
         }
         XCTAssertEqual(successes.count, 2)
     }
