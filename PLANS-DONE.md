@@ -5,7 +5,7 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
-### Correct the stale all-release-stream "Known gap" note in docs/invariants.md and pin the real behavior with a store-level test (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role)
+### Correct the stale all-release-stream "Known gap" note in docs/invariants.md and pin the real behavior with a store-level test (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 
 **Goal.** The PadSession section of `docs/invariants.md` (the bullet pinned by
