@@ -1336,8 +1336,15 @@ commit when a merge changes a guarantee.
   ignored while a recording gesture is armed (`recordingPad != nil`), so a
   sweep never bleeds into a child's recording; cancellation ends it between
   pads, and the sheet's dismissal cancels it through the `onDismiss:` wiring
-  above. Pinned by `AppStateTestSweepTests.swift` (order/gain/arm-guard/
-  cancellation/idle-stop) and `GrownUpsSheetWordingTests.swift`
+  above. The `.background` scene transition ends an in-flight sweep through
+  the same `stopTestSweep()` call — the `SweepStop` modifier in
+  `DrumPadApp.swift` — so a suspended sweep cannot resume and play the
+  remaining pads at foreground; the host-side `scenePhase` glue has no test
+  path (read-verified, matching `RecordAbort`), and the handler's call is
+  pinned by `testStopTestSweepEndsAnInFlightSweep`
+  (Tests/DrumPadAppTests/AppStateTestSweepTests.swift). Pinned by
+  `AppStateTestSweepTests.swift` (order/gain/arm-guard/
+  cancellation/idle-stop/in-flight-stop) and `GrownUpsSheetWordingTests.swift`
   (Tests/DrumPadAppTests/).
 - The main screen's top-bar status read-out is pure static wording: the
   combined status line comes from `RootView.statusText(connection:isMapped:observedCount:)`

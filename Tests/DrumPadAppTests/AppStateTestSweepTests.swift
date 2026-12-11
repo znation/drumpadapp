@@ -1,7 +1,9 @@
 // AppStateTestSweepTests.swift — Pins the grown-ups "Test all pads" sweep:
 // the kit plays back once, in reading order, at the master volume (sound
 // only); the sweep is ignored while a recording gesture is armed, ends
-// early on cancellation, and `stopTestSweep()` is a safe no-op when idle.
+// early on cancellation, `stopTestSweep()` is a safe no-op when idle and
+// ends an in-flight sweep — the call the `.background` scene transition
+// makes.
 
 import XCTest
 @testable import DrumPadApp
@@ -106,5 +108,41 @@ final class AppStateTestSweepTests: XCTestCase {
 
         XCTAssertTrue(audio.calls.isEmpty)
         XCTAssertFalse(state.isTestSweeping)
+    }
+
+    /// `stopTestSweep()` on a running sweep ends it: this is the exact
+    /// method the `.background` scene transition calls (the `SweepStop`
+    /// modifier in DrumPadApp.swift), so the test pins that wiring's effect.
+    /// With a 1 s interval the sweep parks in its first inter-pad sleep after
+    /// playing pad 0; `stopTestSweep()` there completes the sweep, clears the
+    /// flag, and leaves fewer than 16 calls. (A `stopTestSweep()` that failed
+    /// to cancel the registered task would leave the flag set and the count
+    /// growing toward 16; a sweep started via `runTestSweep()` directly
+    /// would never register `testSweepTask`, so this goes through
+    /// `toggleTestSweep()`.)
+    func testStopTestSweepEndsAnInFlightSweep() async throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, testSweepInterval: 1.0)
+
+        state.toggleTestSweep()
+        // Let the sweep play its first pad, then park in its 1 s sleep.
+        var spins = 0
+        while audio.calls.isEmpty && spins < 10_000 {
+            await Task.yield()
+            spins += 1
+        }
+        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+
+        state.stopTestSweep()
+
+        // The cancelled sweep finishes on its own; its defer clears the flag.
+        while state.isTestSweeping && spins < 10_000 {
+            await Task.yield()
+            spins += 1
+        }
+        XCTAssertFalse(state.isTestSweeping, "a stopped sweep clears the flag")
+        XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
+                          "the stop ends the sweep between pads, not after all 16")
     }
 }

@@ -5,6 +5,64 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Backgrounding ends an in-flight "Test all pads" sweep (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** The "Test all pads" sweep is the only session-owned behavior that ignores the
+scene lifecycle: a record gesture aborts on `.background` via `RecordAbort`, the sheet's
+dismissal stops the sweep (RootView's `onDismiss` — "closing the sheet must not leave the
+kit playing on its own"), and `ScreenAwakeRearm` re-arms on `.active`. Backgrounding does
+not stop it. The app holds no background-audio entitlement: iOS suspends the app mid-sweep
+and interrupts `AVAudioEngine`; the sweep's `Task` suspends with it, and on foreground
+`AppStateLaunch.sceneBecameActive()` restarts the engine — and the suspended sweep resumes,
+playing the remaining pads after the grown-up walked away from the iPad. The backgrounding
+transition should end the sweep exactly as sheet dismissal does.
+
+**Approach.** No AppState change: `stopTestSweep()` already cancels `testSweepTask`, is
+idempotent, and is a pinned no-op when idle, and `runTestSweep`'s `defer` clears
+`isTestSweeping` however the sweep ends.
+
+- `DrumPadApp.swift`: a new private `ViewModifier` `SweepStop`, modeled exactly on
+  `RecordAbort` — `if #available(macOS 14, iOS 17, *)` gate, `content.onChange(of:
+  scenePhase)`, `guard newPhase == .background`, `guard case .success(let appState) =
+  launch.result`, then `appState.stopTestSweep()` — a synchronous cancel, so no `Task`
+  wrapper is needed. Attach it beside the existing modifiers on the `WindowGroup`'s root.
+  `.inactive` (a Control Center pull) changes nothing — the same reading `RecordAbort`'s
+  doc gives.
+- No `.active` counterpart is needed: `Task.isCancelled` survives suspension, so a sweep
+  cancelled at `.background` cannot resume at foreground — unlike the record gesture's
+  `captureArmed` case, no state can outlive the transition.
+
+**Files touched.** `Sources/DrumPadApp/DrumPadApp.swift`,
+`Tests/DrumPadAppTests/AppStateTestSweepTests.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+
+1. Given a sweep in flight, when the scene transitions to `.background`, the sweep ends
+   and cannot resume: `isTestSweeping` is false, no further `play` calls occur, and the
+   later `.active` transition (which restarts the engine) has nothing left to play. The
+   host-side SwiftUI `scenePhase` glue has no test path (existing precedent: `RecordAbort`
+   — AppStateRecordTests does not exercise the glue, "this pins the abort the handler
+   performs"); the `.background` handler calling `AppState.stopTestSweep()` is verifiable
+   by reading `DrumPadApp.swift`.
+2. New test in `AppStateTestSweepTests` (e.g. `testStopTestSweepEndsAnInFlightSweep`):
+   with `testSweepInterval: 1.0`, after the first pad plays, `state.stopTestSweep()`
+   completes the sweep, clears `isTestSweeping`, and leaves fewer than
+   `PadLayout.padRange.count` audio calls — pinning the exact method the backgrounding
+   wiring calls. (`testCancelTestSweepEndsItEarly` cancels the `Task` directly and
+   `testStopTestSweepIsANoOpWhenIdle` covers only the idle state; neither goes through
+   `stopTestSweep()` on a running sweep.)
+3. `stopTestSweep()` on an idle state stays a pinned no-op
+   (`testStopTestSweepIsANoOpWhenIdle` passes unmodified), and sheet-dismissal behavior is
+   unchanged (RootView's `onDismiss` untouched).
+4. Below the macOS 14 / iOS 17 floor the modifier attaches nothing, matching `RecordAbort`'s
+   availability fallback — the macOS host build is unaffected.
+5. `docs/invariants.md`: the RootView + GrownUpsSheet + DrumPadApp section's sweep bullet
+   (the one describing `toggleTestSweep`/`runTestSweep`) gains a sentence that the
+   `.background` scene transition ends an in-flight sweep through the same
+   `stopTestSweep()` call, naming the new test and the read-verify of the `DrumPadApp`
+   wiring.
+6. `swift build` and `swift test` pass.
+
 ### Split AppState's audio bring-up cluster into an AudioBringUp seam (planned 2026-12-11 by the organize role) — done 2026-12-11 by the feature role
 
 **Goal.** `Sources/DrumPadApp/AppState.swift` is 852 lines — several times the project's median source file — and holds two responsibilities: session coordination (routing, strikes, recording gesture, remap, volume, MIDI lifecycle) and audio bring-up / degraded-recovery. The audio cluster has its own failure contract ("never silent": log the failing stage, flip `audioDegraded`, retry on foreground return), its own stored state (`audioRetry`), and its own docs, and the app-target already groups the rest of the audio machinery into sibling seams (`AudioSessionConfig.swift`, `AudioPlayback.swift`, `AudioInterruptionRecovery.swift`). Extract the cluster into `Sources/DrumPadApp/AudioBringUp.swift` so AppState is a coordinator again and the audio responsibility has one home.

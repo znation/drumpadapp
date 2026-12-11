@@ -29,6 +29,7 @@ struct DrumPadApp: App {
             .modifier(RecordAbort(launch: launch, scenePhase: scenePhase, phase: .background))
             .modifier(RecordAbort(launch: launch, scenePhase: scenePhase, phase: .active))
             .modifier(ScreenAwakeRearm(launch: launch, scenePhase: scenePhase))
+            .modifier(SweepStop(launch: launch, scenePhase: scenePhase))
         }
     }
 }
@@ -76,6 +77,37 @@ private struct RecordAbort: ViewModifier {
         guard case .success(let appState) = launch.result else { return }
         Task { @MainActor in
             await appState.abortRecordGesture()
+        }
+    }
+}
+
+/// Ends an in-flight "Test all pads" sweep when the scene backgrounds:
+/// the app holds no background-audio entitlement, so iOS suspends the app
+/// mid-sweep and interrupts the audio engine — and a suspended sweep would
+/// otherwise resume on foreground (the `.active` transition restarts the
+/// engine), playing the remaining pads after the grown-up walked away from
+/// the iPad. `stopTestSweep()` cancels the sweep's `Task`, so the sweep ends
+/// exactly as sheet dismissal ends it (`RootView`'s `onDismiss:`), and
+/// `Task.isCancelled` survives suspension — unlike the record gesture's
+/// `captureArmed` case, no state can outlive the transition, so no `.active`
+/// counterpart is needed. `.inactive` (a Control Center pull) changes
+/// nothing, the same reading `RecordAbort`'s doc gives. `stopTestSweep()` is
+/// synchronous and a pinned no-op when idle, so no `Task` wrapper is needed.
+/// Below the macOS 14 / iOS 17 floor no observer attaches, matching
+/// `RecordAbort`.
+private struct SweepStop: ViewModifier {
+    let launch: AppStateLaunch
+    let scenePhase: ScenePhase
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14, iOS 17, *) {
+            content.onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .background else { return }
+                guard case .success(let appState) = launch.result else { return }
+                appState.stopTestSweep()
+            }
+        } else {
+            content
         }
     }
 }
