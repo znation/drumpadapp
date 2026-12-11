@@ -7,6 +7,4 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ## Done
