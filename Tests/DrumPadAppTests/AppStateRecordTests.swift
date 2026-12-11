@@ -292,6 +292,37 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
     }
 
+    /// The wiring half of the interruption guarantee, which lives in
+    /// `AppState.startEngine`: when the recovery object is a
+    /// `SystemAudioInterruptionRecovery`, startEngine must attach its
+    /// `onInterruptionBegan` hook to this state's `abortRecordGesture()`.
+    /// Firing the wired hook (what an iOS BEGAN interruption does) discards
+    /// the armed capture exactly like the direct abort pinned above — the
+    /// hook, not the observer, is what this test exercises.
+    func testStartEngineWiresInterruptionBeganHookToAbortRecordGesture() async throws {
+        let kit = try makeKit()
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        let recovery = SystemAudioInterruptionRecovery()
+        try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
+                                        sampleRate: 48_000,
+                                        interruptionRecovery: recovery)
+        let began = try XCTUnwrap(recovery.onInterruptionBegan,
+                                  "startEngine must wire the BEGAN hook on a system recovery")
+
+        // The wired hook fires the pinned abort: discard, never commit.
+        await began()
+
+        XCTAssertNil(kit.state.recordingPad, "the mirror clears")
+        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the interrupted capture stops exactly once")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
+                      "the truncated capture is never committed as an override")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+    }
+
     /// The foreground re-entry abort: a gesture can outlive the transition
     /// that ended it (a missed `.background`), so the `.active` transition
     /// calls `abortRecordGesture()` again. The first abort disarms and stops

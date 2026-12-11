@@ -814,14 +814,19 @@ commit when a merge changes a guarantee.
   `AVAudioEngineConfigurationChangeNotification`; its parsing handlers are
   platform-free so any host pins them. A BEGAN interruption additionally
   invokes the injectable `onInterruptionBegan` handler — set by
-  `AppState.launch` on the system instance (a downcast, so the protocol
+  `AppState.startEngine` (shared by `launch` and the degraded retry) on the
+  system instance (a downcast, so the protocol
   stays unchanged), with the state captured weakly to avoid a
   state↔recovery retain cycle — so an in-flight record gesture ends through
   `abortRecordGesture()` instead of committing the truncated capture; a BEGAN
   payload never restarts playback. Pinned by
   `testInterruptionBeganInvokesHandlerOnceAndRestartsNothing`,
   `testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler`, and
-  `testMalformedOrMissingPayloadInvokesNothing`. `AppState.launch` wires the recovery
+  `testMalformedOrMissingPayloadInvokesNothing`. The wiring half —
+  `startEngine` attaching the hook to a `SystemAudioInterruptionRecovery`
+  so a BEGAN interruption aborts the in-flight gesture — is pinned by
+  `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift). `AppState.launch` wires the recovery
   (`audioInterruptionRecovery:`, defaulted to
   `launchDefaultAudioInterruptionRecovery()`: the system observer on iOS,
   `NoAudioInterruptionRecovery` elsewhere) to the started playback exactly
@@ -1375,7 +1380,8 @@ commit when a merge changes a guarantee.
   began-interruption handler `AppState.launch` sets on the system recovery
   (weak state capture) calls `abortRecordGesture()`, pinned at the gesture
   level by
-  `testInterruptionAbortDiscardsArmedCaptureAndFreshGestureCommits`.
+  `testInterruptionAbortDiscardsArmedCaptureAndFreshGestureCommits` and, for
+  the wiring itself, by `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`.
 - The user-facing privacy and hardware promises are pure statics on the
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
   and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep
