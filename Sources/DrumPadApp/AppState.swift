@@ -750,8 +750,11 @@ final class AppState: ObservableObject {
     }
 
     /// Aborts the in-flight record gesture without committing — the app is
-    /// going to the background, so a recording the child never chose to
-    /// finish must not keep running unattended (see
+    /// going to the background, or the MIDI session has just dropped to
+    /// `.disconnected` (the pad's release note never arrives, so the
+    /// auto-cap would commit the severed stream's last seconds), so a
+    /// recording the child never chose to finish must not commit what the
+    /// mic captured meanwhile (see
     /// `RecordingGesture.abort()`). Async for the same reason as
     /// `recordPress`.
     func abortRecordGesture() async {
@@ -826,14 +829,37 @@ final class AppState: ObservableObject {
     /// Reports a CoreMIDI endpoint removal to the session (panicking the
     /// grid when it was the last endpoint) and refreshes the published
     /// mirrors.
-    func midiEndpointDisappeared(id: String) {
+    ///
+    /// Returns the task that ends the record gesture when the removal drops
+    /// the session to `.disconnected` with a gesture armed — see the abort
+    /// comment below. Callers that must observe the abort's effects (tests)
+    /// await the returned task; production call sites discard it.
+    @discardableResult
+    func midiEndpointDisappeared(id: String) -> Task<Void, Never> {
         session.endpointDisappeared(id: id)
         midiDiagnostics.logEndpointDisappeared(id: id)
         // A severed stream's partial message must not be completed by a
         // later reappearance's bytes: drop the endpoint's parser state so
         // a reconnect starts a fresh parse.
         parsers.removeValue(forKey: id)
+        // Disconnect abort: when the last endpoint leaves, the pad's release
+        // note never arrives, so the 8 s auto-cap would commit whatever the
+        // mic captured in the severed stream's last seconds — room noise, or
+        // silence-shaped garbage — as the pad's sound. The status check keeps
+        // a multi-endpoint loss inert (the session stays `.connected`), and
+        // the `recordingPad` guard keeps the idle case untouched (no gesture
+        // to end, and idle `abortRecordGesture()` is a pinned no-op anyway).
+        // The abort awaits the mic's stop, so it runs as a task the caller
+        // can await; the mirrors and parsers are already updated synchronously
+        // by the time the task starts.
+        let abortTask: Task<Void, Never>
+        if session.connectionStatus == .disconnected, recordingPad != nil {
+            abortTask = Task { await abortRecordGesture() }
+        } else {
+            abortTask = Task {}
+        }
         sync()
+        return abortTask
     }
 
     /// Sets the session's master volume from the UI: clamps the value into

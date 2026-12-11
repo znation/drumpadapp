@@ -320,6 +320,75 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
     }
 
+    // MARK: - Disconnect abort
+
+    /// Disconnect abort: the last MIDI endpoint disappearing while a record
+    /// gesture is armed ends the gesture through the same discard path as the
+    /// background abort — the pad's release note never arrives, so the 8 s
+    /// auto-cap would otherwise commit the severed stream's last seconds.
+    /// A fresh long-press afterwards arms and commits normally: the session
+    /// is not poisoned.
+    func testDisconnectAbortDiscardsArmedCaptureAndFreshGestureCommits() async throws {
+        let kit = try makeKit()  // discover()'s feeds registered the
+                                 // "simulated" endpoint: status is connected
+        XCTAssertEqual(kit.state.connectionStatus, .connected)
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        await kit.state.midiEndpointDisappeared(id: "simulated").value
+
+        XCTAssertNil(kit.state.recordingPad, "the mirror clears on the disconnect abort")
+        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
+        XCTAssertEqual(kit.state.connectionStatus, .disconnected)
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the armed capture is stopped exactly once")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
+                      "the half-captured buffer is discarded, never committed as an override")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+
+        // A fresh long-press arms and commits: the session is not poisoned.
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        await releasePastMinimumDuration(kit)
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 3)
+    }
+
+    /// A disconnect with no gesture armed changes nothing observable: the
+    /// abort is guarded on an armed pad, so no mic or audio call happens and
+    /// the mirrors stay idle.
+    func testDisconnectWithNoGestureArmsChangesNothing() async throws {
+        let kit = try makeKit()  // discover()'s feeds registered the
+                                 // "simulated" endpoint
+        await kit.state.midiEndpointDisappeared(id: "simulated").value
+
+        XCTAssertEqual(kit.state.connectionStatus, .disconnected)
+        XCTAssertNil(kit.state.recordingPad)
+        XCTAssertNil(kit.state.recordingSecondsRemaining)
+        XCTAssertEqual(kit.mic.startCalls, 0)
+        XCTAssertEqual(kit.mic.stopCalls, 0)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+    }
+
+    /// An endpoint loss that leaves the session still connected (another
+    /// endpoint remains) leaves an armed gesture untouched: the abort fires
+    /// only on the drop to `.disconnected`.
+    func testEndpointLossWithAnotherEndpointKeepsArmedGestureRunning() async throws {
+        let kit = try makeKit()  // "simulated" (from discover) plus one more
+        kit.state.midiEndpointAppeared(id: "usb", name: "USB MIDI")
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        await kit.state.midiEndpointDisappeared(id: "usb").value
+
+        XCTAssertEqual(kit.state.connectionStatus, .connected, "one endpoint remains")
+        XCTAssertEqual(kit.state.recordingPad, 3, "the armed gesture is untouched")
+        XCTAssertEqual(kit.mic.stopCalls, 0)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+    }
+
     /// The audio-interruption abort: a BEGAN interruption handler (wired in
     /// `AppState.launch`) calls the same `abortRecordGesture()` path, so the
     /// armed capture is discarded exactly like the shipped background abort —

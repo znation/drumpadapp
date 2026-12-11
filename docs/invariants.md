@@ -594,7 +594,10 @@ commit when a merge changes a guarantee.
   `midiEndpointAppeared(id:name:)` / `midiEndpointDisappeared(id:)` forward to
   the session's endpoint-lifecycle methods — disappearance also drops that
   endpoint's parser state, so a reconnect's bytes cannot complete a stale
-  partial message. All three refresh the `@Published`
+  partial message, and when the disappearance drops the session to
+  `.disconnected` with a record gesture armed it ends the gesture through
+  `abortRecordGesture()` (returned as an awaitable task; the status check
+  keeps a multi-endpoint loss inert). All three refresh the `@Published`
   mirrors. `midiData` plays each mapped strike through the injected `PadAudio`
   seam exactly like `feed` does (discovery feeds stay silent). Pinned by
   `testMidiDataMapsNotesInOrderAndFlashesFirstMappedStrike`,
@@ -1817,6 +1820,19 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   level by
   `testInterruptionAbortDiscardsArmedCaptureAndFreshGestureCommits` and, for
   the wiring itself, by `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`.
+- A controller disconnect that drops the session to `.disconnected` ends an
+  in-flight record gesture through the same discard path: the pad's release
+  note never arrives on the severed Bluetooth link, so the 8 s auto-cap would
+  otherwise commit whatever the mic captured in the last seconds as the pad's
+  new sound. `AppState.midiEndpointDisappeared(id:)` spawns
+  `abortRecordGesture()` (as an awaitable task) exactly when the session's
+  `connectionStatus == .disconnected` and `recordingPad != nil`; a loss with
+  another endpoint remaining (status stays `.connected`) and a disconnect
+  with no gesture armed change nothing. Pinned by
+  `testDisconnectAbortDiscardsArmedCaptureAndFreshGestureCommits`,
+  `testDisconnectWithNoGestureArmsChangesNothing`, and
+  `testEndpointLossWithAnotherEndpointKeepsArmedGestureRunning`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 - The user-facing privacy and hardware promises are pure statics on the
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
   and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep
