@@ -63,4 +63,11 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertEqual(RootView.connectionDotLabel(connection: .disconnected),
                        "Controller disconnected")
     }
+
+    func testPadLabelMatchesVisibleNumberOverlay() {
+        // The pad label is 1-based and must match the visible "\(index + 1)"
+        // overlay; an off-by-one would desynchronize VoiceOver from the grid.
+        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 0), "Pad 1")
+        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 15), "Pad 16")
+    }
 }

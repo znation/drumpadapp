@@ -1541,6 +1541,13 @@ commit when a merge changes a guarantee.
   signal that a broken audio stack is not a muted one. Wording pinned across
   all combinations by
   `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).
+- Each grid pad carries an accessibility label from
+  `RootView.padAccessibilityLabel(pad:)` ("Pad 1"…"Pad 16", 1-based reading
+  order matching the pad's visible number overlay) plus the `.isButton`
+  trait, so VoiceOver announces every pad by identity and role; additive
+  metadata only — strike, learn-retarget, record gestures, and flash are
+  unchanged. Pinned by `testPadLabelMatchesVisibleNumberOverlay`
+  (`RootViewStatusTests.swift`).
 - The Recordings section's read-only row (above "Restore pad sounds") lists the session's
   recorded pads via `GrownUpsSheet.recordedPadsRow(_:)`: 1-based numbers matching the grid's
   1…16 labels joined with ", " — "Recorded this session: 3, 7" for pads [2, 6] — or "No

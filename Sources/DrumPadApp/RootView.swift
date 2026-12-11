@@ -124,6 +124,11 @@ struct RootView: View {
                         // run 1…16 row-major, matching the hardware grid.
                         .overlay(Text("\(index + 1)")
                             .font(.headline))
+                        // VoiceOver identity: "Pad N" matching the visible
+                        // number overlay, announced as a button. Additive
+                        // metadata — no behavior changes.
+                        .accessibilityLabel(Self.padAccessibilityLabel(pad: index))
+                        .accessibilityAddTraits(.isButton)
                         // Recording countdown: the seconds left before the
                         // 8 s auto-cap, shown on the red pad while it records
                         // ("8"…"1" as the recording ages). Pure read-out of
@@ -265,6 +270,13 @@ struct RootView: View {
         audioDegraded
             ? "Audio unavailable — pads are silent; retrying on the next foreground return"
             : nil
+    }
+
+    /// VoiceOver announcement on a grid pad — 1-based, matching the pad's
+    /// visible number overlay and `PadLayout.readingOrder` (top-left pad is
+    /// index 0 → "Pad 1"); wording pinned by `RootViewStatusTests`.
+    static func padAccessibilityLabel(pad index: Int) -> String {
+        "Pad \(index + 1)"
     }
 
     /// VoiceOver announcement on the status dot — exhaustive switch, no
