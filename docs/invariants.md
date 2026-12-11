@@ -806,6 +806,12 @@ commit when a merge changes a guarantee.
   they appear: they never reset running status and never drop a partial note
   message. Pinned by `testSystemRealTimeBytesAreIgnoredMidMessage`
   (MIDIPacketParserTests.swift).
+- MIDI 1.0 contract: note and velocity are both 7-bit (0–127). A completed
+  note message whose note or velocity byte lies outside that range (a byte
+  with the high bit set, 128–255) is invalid and rejected at the parser's
+  event boundary — no `PadEvent` is emitted. Pinned by
+  `testParserRejectsNoteAboveMIDIRange`,
+  `testParserRejectsVelocityAboveMIDIRange` (MIDIPacketParserTests.swift).
 
 ## MIDILink (CoreMIDI glue, byte extraction pinned)
 

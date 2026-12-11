@@ -136,4 +136,23 @@ final class MIDIPacketParserTests: XCTestCase {
         XCTAssertEqual(events[0].note, 60)
         XCTAssertEqual(events[0].velocity, 0)
     }
+
+    func testParserRejectsVelocityAboveMIDIRange() {
+        let parser = MIDIPacketParser()
+        // MIDI spec: note-on velocity is 0-127 (7-bit data byte). A byte
+        // with the high bit set (128-255) is a status byte and cannot
+        // appear as data; a velocity byte 200 (0xC8) is invalid. The parser
+        // must reject it to enforce the MIDI note/velocity boundary at the
+        // byte-stream entry point.
+        let events = parser.append([0x90, 60, 200])
+        XCTAssertEqual(events.count, 0, "velocity 200 is outside MIDI velocity range 0-127 and must be rejected")
+    }
+
+    func testParserRejectsNoteAboveMIDIRange() {
+        let parser = MIDIPacketParser()
+        // MIDI spec: note number is 0-127 (7-bit). A note byte 200 (0xC8)
+        // is invalid and must be rejected by the parser.
+        let events = parser.append([0x90, 200, 100])
+        XCTAssertEqual(events.count, 0, "note 200 is outside MIDI note range 0-127 and must be rejected")
+    }
 }
