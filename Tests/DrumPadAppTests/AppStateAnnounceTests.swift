@@ -130,11 +130,7 @@ final class AppStateAnnounceTests: XCTestCase {
         // sweep that began announces its end exactly once. (A sweep
         // cancelled before its body runs announces nothing at all —
         // pinned by the test below.)
-        var spins = 0
-        while announcer.announcements.isEmpty && spins < 10_000 {
-            await Task.yield()
-            spins += 1
-        }
+        await spinUntil({ !announcer.announcements.isEmpty })
         XCTAssertFalse(announcer.announcements.isEmpty, "the sweep never announced its start")
         task.cancel()
         await task.value
@@ -182,11 +178,7 @@ final class AppStateAnnounceTests: XCTestCase {
         // cannot fire until this test suspends — spin so a dropped guard
         // raises `isTestSweeping` and announces its start, failing the
         // assertion below (the same trick the sweep file's guard test uses).
-        var spins = 0
-        while !state.isTestSweeping && spins < 10 {
-            await Task.yield()
-            spins += 1
-        }
+        await spinUntil({ state.isTestSweeping }, budget: 10)
 
         XCTAssertEqual(announcer.announcements, [],
                        "a guard-refused sweep toggle never announces")

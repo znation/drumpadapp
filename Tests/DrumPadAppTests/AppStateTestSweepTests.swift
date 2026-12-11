@@ -373,17 +373,6 @@ final class AppStateTestSweepTests: XCTestCase {
                           countMessage, file: file, line: line)
     }
 
-    /// Yield until `done()` holds or the spin budget runs out. Waiting for
-    /// real async settling — the sweep parking in its inter-pad sleep, a
-    /// stopped sweep's defer clearing its flag — has no expectation to await,
-    /// so these tests poll; the budget is the flake guard: if the condition
-    /// never arrives the loop stops and the caller's assertion fails instead
-    /// of the suite hanging. Used by every in-flight-sweep test in this file.
-    private func spinUntil(_ done: () -> Bool, budget: Int = 10_000) async {
-        var spins = 0
-        while !done() && spins < budget {
-            await Task.yield()
-            spins += 1
-        }
-    }
+    // spinUntil lives once in AppStateTestSupport.swift (shared with the
+    // launch, announce, and audio-session-config tests).
 }

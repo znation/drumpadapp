@@ -415,10 +415,7 @@ final class AppStateLaunchTests: XCTestCase {
         launch.sceneBecameActive()
         // sceneBecameActive fires the retry through an unstructured Task;
         // let the main actor drain it before pinning the call count.
-        for _ in 0..<50 {
-            if fake.configureCalls >= 2 { break }
-            await Task.yield()
-        }
+        await spinUntil({ fake.configureCalls >= 2 }, budget: 50)
         XCTAssertGreaterThanOrEqual(fake.configureCalls, 2,
                                     "a foreground return must retry a degraded launch's audio")
     }

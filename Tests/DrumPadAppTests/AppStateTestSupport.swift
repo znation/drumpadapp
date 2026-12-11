@@ -1,12 +1,13 @@
 // AppStateTestSupport.swift — Fixtures shared by the AppState test files
 // (AppStateTests, AppStateStrikeTests, AppStateRecordTests,
-// AppStateRemapTests, AppStateVolumeTests, AppStateAnnounceTests): the
+// AppStateRemapTests, AppStateVolumeTests, AppStateAnnounceTests,
+// AppStateLaunchTests, AppStateTestSweepTests, AudioSessionConfigTests): the
 // controllable clock, the call-recording audio seam, the haptics spy, the
 // fake remap store, the gated fake mic, the isolated UserDefaults suite
-// helper, the discovery feed helper, the simulated endpoint's fixture name
-// and discovery announcement baseline, and the makeState initializer
-// wrapper. Each was a private copy inside every test class; they live here
-// once so the fixtures cannot drift apart.
+// helper, the discovery feed helper, the main-actor spin-until poller, the
+// simulated endpoint's fixture name and discovery announcement baseline, and
+// the makeState initializer wrapper. Each was a private copy inside every
+// test class; they live here once so the fixtures cannot drift apart.
 
 import XCTest
 @testable import DrumPadApp
@@ -178,6 +179,23 @@ let harnessBaselineAnnouncements: [String] = [
     AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
     AccessibilityAnnouncement.mappingComplete
 ]
+
+/// Yield until `done()` holds or the spin budget runs out. Waiting for real
+/// async settling — the sweep parking in its inter-pad sleep, a stopped
+/// sweep's defer clearing its flag, a cancelled configuration task draining —
+/// has no expectation to await, so these tests poll; the budget is the flake
+/// guard: if the condition never arrives the loop stops and the caller's
+/// assertion fails instead of the suite hanging. MainActor-isolated so the
+/// poll closure may touch the @MainActor state it captures. Shared by the
+/// sweep, launch, announce, and audio-session-config tests.
+@MainActor
+func spinUntil(_ done: () -> Bool, budget: Int = 10_000) async {
+    var spins = 0
+    while !done() && spins < budget {
+        await Task.yield()
+        spins += 1
+    }
+}
 
 /// Builds one note-on message per note: channel 0, given velocity
 /// (100 by default). Shared by every test file that feeds raw MIDI bytes

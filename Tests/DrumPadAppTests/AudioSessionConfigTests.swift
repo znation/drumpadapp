@@ -47,6 +47,7 @@ final class AudioSessionConfigTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testBoundedConfigureThrowsTimeoutWhenTheConfigurationHangs() async throws {
         // The hang the bound exists for (found by the robustness role
         // 2026-12-11): the system's activation completion may never fire, so
@@ -68,11 +69,10 @@ final class AudioSessionConfigTests: XCTestCase {
                           "the timeout must fire at the bound, not wait the hang out")
         // The configuration task is cancelled after the timeout resolves, so
         // a cooperative configuration does not keep running behind the
-        // degrade. Let the main actor drain the cancelled task first.
-        for _ in 0..<50 {
-            if fake.wasCancelled { break }
-            await Task.yield()
-        }
+        // degrade. Let the main actor drain the cancelled task first
+        // (spinUntil is @MainActor; this test pins itself to the main actor
+        // so the poll closure may capture `fake`).
+        await spinUntil({ fake.wasCancelled }, budget: 50)
         XCTAssertTrue(fake.wasCancelled,
                       "the hung configuration task must be cancelled on timeout")
     }
