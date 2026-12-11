@@ -10,6 +10,15 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ### The documented headless Xcode build fails: four app sources are missing from project.pbxproj (found by the qa role 2026-12-09)
 
+  **Needs review 2026-12-10 by steward: cause superseded — commit c39704eb ("Auto-include new
+  Sources/DrumPadApp files in the Xcode project") replaced the target's explicit source list with a
+  PBXFileSystemSynchronizedRootGroup, so every .swift under Sources/DrumPadApp compiles without
+  project.pbxproj edits (grep confirms the four files were never individually listed even before).
+  This entry's repro should be re-run: if the documented xcodebuild command now succeeds, the build
+  half is fixed and only the docs/ios-app.md wording needs repair; if it still fails, the failure
+  has a different cause. No role should fix this as written (adding the four PBXBuildFile entries
+  the entry prescribes contradicts the synced-group design).
+
   Symptom: the headless build that docs/ios-app.md documents ("The shared scheme `DrumPad` also
   builds headlessly") fails on main's tip (2545d8f4) with compile errors `cannot find type
   'AudioSessionConfiguring' in scope`, `cannot find type 'ScreenAwake' in scope`, `cannot find
