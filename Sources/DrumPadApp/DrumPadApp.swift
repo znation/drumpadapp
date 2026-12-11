@@ -26,74 +26,53 @@ struct DrumPadApp: App {
                         .padding()
                 }
             }
-            .modifier(BackgroundRecordAbort(launch: launch, scenePhase: scenePhase))
-            .modifier(ForegroundRecordAbort(launch: launch, scenePhase: scenePhase))
+            .modifier(RecordAbort(launch: launch, scenePhase: scenePhase, phase: .background))
+            .modifier(RecordAbort(launch: launch, scenePhase: scenePhase, phase: .active))
             .modifier(ScreenAwakeRearm(launch: launch, scenePhase: scenePhase))
         }
     }
 }
 
-/// Aborts an in-flight record gesture when the app goes to the background:
-/// a recording that started and then keeps running unattended contradicts
-/// the pre-prompt's "Nothing is saved or shared." promise even though
-/// nothing is persisted. Only `.background` aborts here — the `.active`
-/// transition has its own modifier (`ForegroundRecordAbort`), and
+/// Aborts an in-flight record gesture on one scene-phase transition,
+/// parameterized by the phase that triggers it. The app attaches it twice:
+///
+/// - `.background` — a recording that started and then keeps running
+///   unattended contradicts the pre-prompt's "Nothing is saved or shared."
+///   promise even though nothing is persisted.
+/// - `.active` — the transition to `.background` is the app's last moment
+///   to end a gesture before the child is back, but a gesture can outlive
+///   the transition that ended it (the app suspended or was reinstalled
+///   while `captureArmed` was still true, so the `.background` handler
+///   never ran). `.active` is the last moment the app controls before the
+///   child is back, so any in-flight gesture ends there, unconditionally.
+///   `abortRecordGesture()` on an idle session is a pinned no-op, so the
+///   common `.active` transition (no gesture in flight) changes nothing
+///   observable.
+///
 /// `.inactive` changes nothing, so a control-center pull must not kill a
 /// recording.
 /// Below the macOS 14 / iOS 17 floor (the shipping app is iOS 17+; the
 /// macOS floor is a dev-only convenience) no observer attaches, matching
 /// the ticker's availability fallback pattern.
-private struct BackgroundRecordAbort: ViewModifier {
+private struct RecordAbort: ViewModifier {
     let launch: AppStateLaunch
     let scenePhase: ScenePhase
+    /// The scene phase that aborts an in-flight gesture (`.background` or
+    /// `.active`); any other phase is ignored.
+    let phase: ScenePhase
 
     func body(content: Content) -> some View {
         if #available(macOS 14, iOS 17, *) {
-            content.onChange(of: scenePhase) { _, phase in
-                abortIfBackground(phase)
+            content.onChange(of: scenePhase) { _, newPhase in
+                abortIfPhase(newPhase)
             }
         } else {
             content
         }
     }
 
-    private func abortIfBackground(_ phase: ScenePhase) {
-        guard phase == .background else { return }
-        guard case .success(let appState) = launch.result else { return }
-        Task { @MainActor in
-            await appState.abortRecordGesture()
-        }
-    }
-}
-
-/// Aborts an in-flight record gesture when the scene returns to the
-/// foreground: the transition to `.background` is the app's last moment to
-/// end a gesture before the child is back, but a gesture can outlive the
-/// transition that ended it (the app suspended or was reinstalled while
-/// `captureArmed` was still true, so the `.background` handler never ran).
-/// The `.active` transition is the last moment the app controls before the
-/// child is back, so any in-flight gesture ends there, unconditionally.
-/// `.inactive` changes nothing, so a control-center pull must not kill a
-/// recording. `abortRecordGesture()` on an idle session is a pinned no-op,
-/// so the common `.active` transition (no gesture in flight) changes nothing
-/// observable. Below the macOS 14 / iOS 17 floor no observer attaches,
-/// matching `BackgroundRecordAbort`.
-private struct ForegroundRecordAbort: ViewModifier {
-    let launch: AppStateLaunch
-    let scenePhase: ScenePhase
-
-    func body(content: Content) -> some View {
-        if #available(macOS 14, iOS 17, *) {
-            content.onChange(of: scenePhase) { _, phase in
-                abortIfActive(phase)
-            }
-        } else {
-            content
-        }
-    }
-
-    private func abortIfActive(_ phase: ScenePhase) {
-        guard phase == .active else { return }
+    private func abortIfPhase(_ newPhase: ScenePhase) {
+        guard newPhase == phase else { return }
         guard case .success(let appState) = launch.result else { return }
         Task { @MainActor in
             await appState.abortRecordGesture()
@@ -107,7 +86,7 @@ private struct ForegroundRecordAbort: ViewModifier {
 /// notification, a swipe-up, or a Control Center pull, Auto-Lock would
 /// otherwise dim and lock the screen mid-session, and a child playing with
 /// the hardware pad never touches the screen to hold it awake. Below the
-/// macOS 14 / iOS 17 floor no observer attaches, matching `BackgroundRecordAbort`.
+/// macOS 14 / iOS 17 floor no observer attaches, matching `RecordAbort`.
 private struct ScreenAwakeRearm: ViewModifier {
     let launch: AppStateLaunch
     let scenePhase: ScenePhase

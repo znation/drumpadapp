@@ -1204,10 +1204,11 @@ commit when a merge changes a guarantee.
   `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure` (Tests/DrumPadAppTests/AppStateLaunchTests.swift);
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
-- A record gesture never outlives the foreground: when the scene goes to
-  `.background`, `DrumPadApp`'s `BackgroundRecordAbort` modifier calls
-  `AppState.abortRecordGesture()`, and when the scene returns to `.active`
-  its sibling `ForegroundRecordAbort` calls the same method again — the
+- A record gesture never outlives the foreground: `DrumPadApp`'s
+  `RecordAbort` modifier, attached once with `phase: .background` and once
+  with `phase: .active`, calls `AppState.abortRecordGesture()` on its
+  phase — when the scene goes to
+  `.background`, and again when the scene returns to `.active` — the
   `.background` transition can be missed (the app suspended or was
   reinstalled while a capture was armed), so the `.active` transition is the
   last moment the app controls before the child is back and ends any
