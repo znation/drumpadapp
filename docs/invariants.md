@@ -7,7 +7,11 @@ commit when a merge changes a guarantee.
 
 - Every error enum (`PadSessionVolumeError`, `KitAssignmentError`, `VoicePoolError`,
   `PadGridError`, `SynthRenderError`, `PadMapper.RemapError`) conforms to `LocalizedError` so its
-  `errorDescription` names the offending value and the accepted range. Descriptions live in
+  `errorDescription` names the offending value and the accepted range. Range endpoints are
+  interpolated from the single-definition boundary constants (`PadSession.volumeRange`,
+  `PadLayout.padRange`/`.count` — rendered inclusively as "0...15" by a file-local helper, and
+  `MIDINote.range`, `VoicePool.minSampleRate`/`maxSampleRate`), so a
+  message can never drift from the boundary it names. Descriptions live in
   Sources/DrumPadCore/PadErrors.swift; the enums' cases are unchanged.
 - Pinned by: Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift (every case's exact text, plus
   one `localizedDescription`-through-`Error` check).

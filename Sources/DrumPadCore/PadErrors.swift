@@ -4,10 +4,20 @@ import Foundation
 
 // MARK: - LocalizedError conformance
 
+/// Inclusive rendering of `PadLayout.padRange` for error text ("0...15"): the
+/// range is half-open (`0..<16`), but the messages' pinned wording names the
+/// last valid index. Derived from the single definition, never a fresh literal.
+private var padRangeText: String {
+    "\(PadLayout.padRange.lowerBound)...\(PadLayout.padRange.upperBound - 1)"
+}
+
 // Each error enum conforms to `LocalizedError` so a thrown error renders a
 // single-line description naming the offending value and the accepted range.
-// The enums themselves are unchanged; the descriptions live here, one file
-// per responsibility (the error contracts).
+// Range endpoints are interpolated from the single-definition boundary
+// constants (`PadSession.volumeRange`, `PadLayout.padRange`, `MIDINote.range`,
+// `VoicePool.minSampleRate`/`maxSampleRate`) so a message can never drift from
+// the boundary it names. The enums themselves are unchanged; the descriptions
+// live here, one file per responsibility (the error contracts).
 
 extension PadSessionVolumeError: LocalizedError {
     var errorDescription: String? {
@@ -22,9 +32,9 @@ extension KitAssignmentError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .padOutOfRange(let pad):
-            return "Pad \(pad) is outside 0...15."
+            return "Pad \(pad) is outside \(padRangeText)."
         case .incomplete(let count):
-            return "Kit assignment is incomplete: \(count) of 16 pads mapped."
+            return "Kit assignment is incomplete: \(count) of \(PadLayout.padRange.count) pads mapped."
         }
     }
 }
@@ -33,7 +43,7 @@ extension VoicePoolError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .padOutOfRange(let pad):
-            return "Pad \(pad) is outside 0...15."
+            return "Pad \(pad) is outside \(padRangeText)."
         case .emptyBuffer:
             return "The supplied buffer contained no samples."
         case .nonFiniteSample(let index):
@@ -50,7 +60,7 @@ extension PadGridError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .indexOutOfRange(let index):
-            return "Pad index \(index) is outside 0...15."
+            return "Pad index \(index) is outside \(padRangeText)."
         case .invalidBindings(let reason):
             return "Persisted bindings are invalid: \(reason)."
         }
@@ -70,9 +80,9 @@ extension PadMapper.RemapError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noteOutOfRange(let note):
-            return "Note \(note) is outside the MIDI note range 0...127."
+            return "Note \(note) is outside the MIDI note range \(MIDINote.range)."
         case .padOutOfRange(let pad):
-            return "Pad \(pad) is outside 0...15."
+            return "Pad \(pad) is outside \(padRangeText)."
         }
     }
 }
