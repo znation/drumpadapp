@@ -14,7 +14,13 @@ import XCTest
 
 /// AVAudioEngine-free test double of the playback seam: records every start
 /// and every scheduled play so tests can pin the restart contract.
-@MainActor
+///
+/// Deliberately NOT `@MainActor`: `PadAudio`/`AudioPlaybackRestarting` are
+/// nonisolated protocols (the real `AudioPlayback` and the shared
+/// `RecordingAudio` double conform nonisolated too), so a main-actor fake's
+/// conformances would cross into main-actor-isolated code — a data-race
+/// warning that is an error in Swift 6 mode. The tests only call it from
+/// their own `@MainActor` context, which nonisolated methods allow.
 private final class FakePlayback: PadAudio, AudioPlaybackRestarting {
     private(set) var isRunning = true
     private(set) var startCount = 0
