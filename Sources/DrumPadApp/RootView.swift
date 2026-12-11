@@ -132,6 +132,24 @@ struct RootView: View {
                         // metadata — no behavior changes.
                         .accessibilityLabel(Self.padAccessibilityLabel(pad: index))
                         .accessibilityAddTraits(.isButton)
+                        // VoiceOver record access: the record gesture is a
+                        // zero-distance drag, which VoiceOver cannot perform,
+                        // so the named rotor action arms the record gesture
+                        // through the same `beginRecord`/`RecordPromptGate`
+                        // route the drag's first touch uses. While any
+                        // recording is in flight (app-wide single —
+                        // `recordingPad` is one mirror) the action's wording
+                        // flips to "Stop recording" and activation ends the
+                        // in-flight gesture via `recordRelease()`, exactly as
+                        // the drag's release does. Additive: the default
+                        // double-tap (strike / learning retarget) is unchanged.
+                        .accessibilityAction(named: Self.padRecordActionName(recording: appState.recordingPad != nil)) {
+                            if appState.recordingPad != nil {
+                                Task { await appState.recordRelease() }
+                            } else {
+                                beginRecord(onPad: index)
+                            }
+                        }
                         // Recording countdown: the seconds left before the
                         // 8 s auto-cap, shown on the red pad while it records
                         // ("8"…"1" as the recording ages). Pure read-out of
@@ -284,6 +302,15 @@ struct RootView: View {
     /// index 0 → "Pad 1"); wording pinned by `RootViewStatusTests`.
     static func padAccessibilityLabel(pad index: Int) -> String {
         "Pad \(index + 1)"
+    }
+
+    /// Named VoiceOver rotor action on a pad cell: "Record" while no
+    /// recording is in flight (activation arms the record gesture), "Stop
+    /// recording" while one is (activation ends it). Pure static so
+    /// `RootViewStatusTests` pins the wording; the Start/Stop pattern
+    /// follows `GrownUpsSheet.remapRowTitle`.
+    static func padRecordActionName(recording: Bool) -> String {
+        recording ? "Stop recording" : "Record"
     }
 
     /// Strike-swell amounts for a pad cell: the default swell (scale 1.05,

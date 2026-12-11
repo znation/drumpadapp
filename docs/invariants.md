@@ -1630,6 +1630,22 @@ commit when a merge changes a guarantee.
   metadata only — strike, learn-retarget, record gestures, and flash are
   unchanged. Pinned by `testPadLabelMatchesVisibleNumberOverlay`
   (`RootViewStatusTests.swift`).
+- Each grid pad also exposes a named VoiceOver rotor action whose wording
+  follows the in-flight recording mirror: `RootView.padRecordActionName(recording:)`
+  returns "Record" when `recordingPad == nil` and "Stop recording" while any
+  recording is in flight. Activating it while idle arms the record gesture
+  through `beginRecord(onPad:)` and its `RecordPromptGate` route (permission
+  `.granted` presses the pad via `recordPress`; `.notDetermined` shows the
+  pre-prompt whose Allow answer presses the same pad; `.denied` no-ops, and
+  the existing `learningPad` guard refuses arming during remap learn);
+  activating it while a recording is in flight ends the gesture through
+  `recordRelease()` — the same call the touch drag's release makes — so the
+  in-flight recording commits and the countdown mirror clears. The default
+  double-tap (strike / learning retarget) and all touch gestures are
+  unchanged; the named action is additive rotor metadata. Wording pinned by
+  `testPadRecordActionNameFollowsRecordingState` (`RootViewStatusTests.swift`);
+  the arm/stop contracts it calls are pinned by `AppStateRecordTests` and
+  `RecordPromptGateTests`.
 - The struck-pad swell honors Reduce Motion: `RootView.flashSwell(reduceMotion:)`
   yields scale 1.05 / brightness 0.12 with motion allowed and 1.0 / 0.0 under
   `\.accessibilityReduceMotion`, and the 0.12 s ease-out animation is attached

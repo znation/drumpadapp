@@ -71,6 +71,14 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertEqual(RootView.padAccessibilityLabel(pad: 15), "Pad 16")
     }
 
+    func testPadRecordActionNameFollowsRecordingState() {
+        // The pad's named VoiceOver rotor action arms recording when idle and
+        // stops it when a recording is in flight; a swapped branch would make
+        // "Record" end a recording or "Stop recording" start a new one.
+        XCTAssertEqual(RootView.padRecordActionName(recording: false), "Record")
+        XCTAssertEqual(RootView.padRecordActionName(recording: true), "Stop recording")
+    }
+
     func testFlashSwellHonorsReduceMotion() {
         // Motion allowed: the default swell. Reduce Motion: no scale or
         // brightness change — a swapped branch here would re-enable the
