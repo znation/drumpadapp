@@ -847,7 +847,10 @@ commit when a merge changes a guarantee.
   `startEngine` attaching the hook to a `SystemAudioInterruptionRecovery`
   so a BEGAN interruption aborts the in-flight gesture — is pinned by
   `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift). `AppState.launch` wires the recovery
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift); the restart-failure
+  wiring half — firing the hook startEngine attaches flips
+  `audioDegraded` — is pinned by
+  `testStartEngineWiresRestartFailureHookToDegradeAudio` in the same file. `AppState.launch` wires the recovery
   (`audioInterruptionRecovery:`, defaulted to
   `launchDefaultAudioInterruptionRecovery()`: the system observer on iOS,
   `NoAudioInterruptionRecovery` elsewhere) to the started playback exactly

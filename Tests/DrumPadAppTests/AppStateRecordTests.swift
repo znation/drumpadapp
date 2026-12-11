@@ -323,6 +323,31 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
     }
 
+    /// The restart-failure wiring half of the same `startEngine` guarantee:
+    /// when the recovery object is a `SystemAudioInterruptionRecovery`,
+    /// startEngine must attach its `onRestartFailure` hook to this state's
+    /// restart-failure report. Firing the wired hook (what the recovery's
+    /// notification handlers do on a failed restart) flips `audioDegraded`
+    /// — a restart failure reported through the wired hook must never vanish
+    /// into silence.
+    func testStartEngineWiresRestartFailureHookToDegradeAudio() async throws {
+        struct HookRestartFailure: Error {}
+        let kit = try makeKit()
+        XCTAssertFalse(kit.state.audioDegraded)
+
+        let recovery = SystemAudioInterruptionRecovery()
+        try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
+                                        sampleRate: 48_000,
+                                        interruptionRecovery: recovery)
+        let restartFailure = try XCTUnwrap(recovery.onRestartFailure,
+                                           "startEngine must wire the restart-failure hook on a system recovery")
+
+        restartFailure(HookRestartFailure())
+
+        XCTAssertTrue(kit.state.audioDegraded,
+                      "a failed restart reported through the wired hook must flip audioDegraded, not vanish")
+    }
+
     /// The foreground re-entry abort: a gesture can outlive the transition
     /// that ended it (a missed `.background`), so the `.active` transition
     /// calls `abortRecordGesture()` again. The first abort disarms and stops
