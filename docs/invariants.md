@@ -1271,7 +1271,9 @@ commit when a merge changes a guarantee.
   the host's CoreMIDI (no fake backend, no sources required): `source(index)`
   reports `nil` for any out-of-range index (including one-past-the-end),
   `stringProperty` reports `nil` — never `""` — when a property read of a
-  nonexistent endpoint fails, `connectSource`/`disconnectSource` report a
+  nonexistent endpoint fails, and returns the property's string when a read
+  succeeds (pinned against the client `createClient` makes, whose name
+  property holds the creation name), `connectSource`/`disconnectSource` report a
   non-zero `OSStatus` for nonexistent refs (0 means connected/done), and
   `releaseSourceIdentity` drops exactly the +1 retain it was handed (observed
   via the object's retain count — debug-build ARC lifetimes make weak-ref

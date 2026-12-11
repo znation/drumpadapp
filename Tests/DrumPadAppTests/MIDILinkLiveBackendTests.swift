@@ -6,8 +6,10 @@
 // failed property read reported as "", an identity never released) would
 // leak or misroute only on real hardware. The closures are exercised
 // directly against the host's CoreMIDI, with the host-independent cases:
-// out-of-range indices, invalid endpoint refs, and the release contract
-// (the +1-retained `SourceIdentity` must actually be deallocated).
+// out-of-range indices, invalid endpoint refs, a successful property read
+// (against the client `createClient` makes — its name property holds the
+// creation name), and the release contract (the +1-retained `SourceIdentity`
+// must actually be deallocated).
 
 import CoreMIDI
 import XCTest
@@ -37,6 +39,31 @@ final class MIDILinkLiveBackendTests: XCTestCase {
                      "a failed unique-id read must be nil, not \"\"")
         XCTAssertNil(backend.stringProperty(0, kMIDIPropertyName as CFString),
                      "a failed name read must be nil, not \"\"")
+    }
+
+    /// `stringProperty` returns the property's string when the read succeeds
+    /// — the success half of the contract the nil-path test above pins. The
+    /// host registers no MIDI sources, so the readable object is the client
+    /// `createClient` itself makes: CoreMIDI gives every client a name
+    /// property holding the name passed to `MIDIClientCreate`, which the
+    /// live closure hardcodes as "DrumPad" — the expected value comes from
+    /// that contract, not from the read. A wrong mapping here (a successful
+    /// read reported as nil or "") would misname every endpoint on real
+    /// hardware, where rescan depends on these strings.
+    func testLiveStringPropertyReturnsTheStringOnSuccess() {
+        let backend = MIDILinkBackend.makeLive()
+        // createClient's refCon is non-optional; the notify callback never
+        // fires during this test, but hand it a real object's pointer anyway
+        // and release it once the client is disposed.
+        let identity = SourceIdentity(id: "probe", name: "Probe")
+        let refCon = Unmanaged.passRetained(identity).toOpaque()
+        let (status, client) = backend.createClient({ _, _ in }, refCon)
+        XCTAssertEqual(status, noErr, "live client creation must succeed on the test host")
+        let name = backend.stringProperty(client, kMIDIPropertyName as CFString)
+        backend.disposeClient(client)
+        Unmanaged<SourceIdentity>.fromOpaque(refCon).release()
+        XCTAssertEqual(name, "DrumPad",
+                       "a successful read must return the property's string, never nil or \"\"")
     }
 
     /// `releaseSourceIdentity` owns the release of the +1-retained identity
