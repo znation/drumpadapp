@@ -112,11 +112,19 @@ final class AppStateRecordTests: XCTestCase {
     /// Runs `recordRelease()` in its own task and spins until the gated mic's
     /// first stop suspends on its gate, then returns the release task so the
     /// caller can observe the stall window while the test's actor keeps
-    /// running and decide when to open the gate.
+    /// running and decide when to open the gate. Returns nil (after failing
+    /// the test) if the spin budget runs out first: the gate would still be
+    /// unopened, and the caller's `openFirstStop` / `await release.value`
+    /// pair would then park forever — the suite hang spinUntil's budget
+    /// exists to prevent.
     private func suspendGatedRelease(_ state: AppState,
-                                     mic: some GatedMic) async -> Task<Void, Never> {
+                                     mic: some GatedMic) async -> Task<Void, Never>? {
         let release = Task { @MainActor in await state.recordRelease() }
         await spinUntil({ mic.stopInFlight })
+        guard mic.stopInFlight else {
+            XCTFail("the gated mic's stop never started within the spin budget")
+            return nil
+        }
         return release
     }
 
@@ -897,7 +905,7 @@ final class AppStateRecordTests: XCTestCase {
 
         // Record pad 3 (note 4); the release suspends inside the gated stop.
         await armPad3PastFloor(state, clock)
-        let release = await suspendGatedRelease(state, mic: mic)
+        guard let release = await suspendGatedRelease(state, mic: mic) else { return }
 
         // While the failed finalization is suspended, the user arms a new
         // recording on pad 5 (note 6). The arm clears nothing yet: the flag
@@ -999,7 +1007,7 @@ final class AppStateRecordTests: XCTestCase {
         // Record pad 3 (note 4), then release: the release suspends inside
         // the mic's gated finalization.
         await armPad3PastFloor(state, clock)
-        let release = await suspendGatedRelease(state, mic: mic)
+        guard let release = await suspendGatedRelease(state, mic: mic) else { return }
 
         // While the first capture settles, the user arms a new recording on
         // pad 5 (note 6).
@@ -1274,7 +1282,7 @@ final class AppStateRecordTests: XCTestCase {
 
         // Record pad 3 (note 4); the release suspends inside the gated stop.
         await armPad3PastFloor(state, clock)
-        let release = await suspendGatedRelease(state, mic: mic)
+        guard let release = await suspendGatedRelease(state, mic: mic) else { return }
 
         // While the finalization stalls, the user arms a new recording on
         // pad 5 (note 6).
