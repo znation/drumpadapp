@@ -237,4 +237,46 @@ final class AppStateRemapTests: XCTestCase {
         XCTAssertTrue(state.isMapped)
         XCTAssertEqual(state.feed(note: 1, velocity: 100)?.pad, 0)
     }
+
+    // MARK: - Reset cancels an armed learn mode
+
+    /// Resetting the remap disarms an armed learn gesture: `clearRemap()`
+    /// clears `learningPad` (the same seam `stopLearning()` uses), so the
+    /// abandoned session can't strand the app half-configured.
+    func testClearRemapDisarmsArmedLearnMode() throws {
+        let state = try makeState(clock: Clock(), remapStore: FakeRemapStore())
+        discover(with: state)
+
+        state.startLearning(pad: 4)
+        XCTAssertEqual(state.learningPad, 4)
+
+        state.clearRemap()
+        XCTAssertNil(state.learningPad, "reset supersedes the armed learn gesture")
+    }
+
+    /// After arm-then-reset, a hardware strike triggers its mapped pad's
+    /// sound instead of being consumed as a learn bind, and no manual
+    /// binding is written — the only persisted save is the reset's own
+    /// empty-bindings write.
+    func testStrikeAfterResetWhileLearningTriggersMappedSound() throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let store = FakeRemapStore()
+        let state = try makeState(clock: clock, audio: audio, remapStore: store)
+        discover(with: state)
+
+        state.startLearning(pad: 7)
+        state.clearRemap()
+
+        // Note 5 auto-maps to pad 4 (fifth ascending distinct note).
+        let outcome = state.feed(note: 5, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 4, "the strike triggers, not the learn branch")
+        XCTAssertEqual(audio.calls.map(\.pad), [4], "the strike plays through the audio seam")
+
+        // No manual binding follows the reset: the only save is the clear's
+        // empty-dictionary write.
+        XCTAssertEqual(store.saved.count, 1)
+        let decoded = try RemapPersistence.decodeBindingData(store.saved[0])
+        XCTAssertEqual(decoded, [:], "no learn bind is written after the reset")
+    }
 }

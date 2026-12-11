@@ -470,6 +470,10 @@ final class AppState: ObservableObject {
     /// mirrors (the status line returns to "Listening for pads…" when the
     /// note store holds too few notes to re-complete auto-map).
     func clearRemap() {
+        // A reset supersedes any armed learn gesture: leaving the mode armed
+        // would let the next strike bind instead of triggering, undoing the
+        // reset. Same disarm seam `stopLearning()` uses.
+        learningPad = nil
         session.clearRemap()
         // Encoded from a valid `[Int: Int]` (empty after the clear), so the
         // throw path is unreachable — same reasoning as `setMasterVolume`.

@@ -766,9 +766,13 @@ commit when a merge changes a guarantee.
   `PadSession.clearRemap()` (auto-map re-derived from the collected note stream), persists the
   now-empty bindings through the same `RemapStore.save` path learn-mode uses, and refreshes the
   published mirrors. With an empty note store the app stays unmapped ("Listening for pads…")
-  until 16 distinct notes are observed again. Pinned by
+  until 16 distinct notes are observed again. Resetting the remap also cancels an armed learn mode: `clearRemap()` clears
+  `learningPad` (the same disarm seam `stopLearning()` uses), so a reset-while-learning leaves
+  the app striking normally rather than stranded in learn mode. Pinned by
   `testClearRemapPersistsEmptyBindingsAndRestoresAutoMap`,
-  `testClearRemapWithEmptyNoteStoreStaysUnmapped`
+  `testClearRemapWithEmptyNoteStoreStaysUnmapped`,
+  `testClearRemapDisarmsArmedLearnMode`,
+  `testStrikeAfterResetWhileLearningTriggersMappedSound`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 
 ### Audio seam (app-target playback, plan part 3/5)
