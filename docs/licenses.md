@@ -6,7 +6,7 @@ with the commands quoted here. Short version: the app ships **zero third-party
 licensing baggage** — every artifact is either repo-generated, an Apple system
 framework, or an in-repo procedural synthesis.
 
-Verified against main 2026-12-09; every command below was run at that tip.
+Verified against main 2026-12-11; every command below was run at that tip.
 
 ## 1. Kit sounds — procedurally synthesized in-repo
 
@@ -39,7 +39,10 @@ art. Regeneration is documented in `docs/ios-app.md`
 The UI is SwiftUI with system fonts and SF Symbols (e.g. `gearshape` in
 `Sources/DrumPadApp/RootView.swift`). Nothing is redistributed: the complete
 set of non-`DrumPadCore` imports across `Sources/` is Foundation, AVFoundation,
-CoreMIDI, SwiftUI, UIKit, and CoreHaptics — all Apple system frameworks.
+CoreBluetooth (BLE MIDI pad status, `Sources/DrumPadApp/BluetoothStatus.swift`),
+CoreHaptics, CoreMIDI, os (unified logging), SwiftUI, and UIKit — all Apple
+system frameworks. Pinned by `SourceImportManifestTests`
+(Tests/DrumPadAppTests) against the allowlist below.
 
 Verification:
 
@@ -47,8 +50,9 @@ Verification:
 grep -rh '^import' Sources/ | sort -u
 ```
 
-Expected (besides `import DrumPadCore`): AVFoundation, CoreHaptics, CoreMIDI,
-Foundation, SwiftUI, UIKit — no third-party module.
+Expected (besides `import DrumPadCore`): AVFoundation, CoreBluetooth,
+CoreHaptics, CoreMIDI, Foundation, SwiftUI, UIKit, and `os` — no third-party
+module.
 
 ## 4. Dependencies — none
 

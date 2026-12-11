@@ -1632,6 +1632,11 @@ commit when a merge changes a guarantee.
   encryption anywhere in the app) — are pinned so drift fails `swift test`
   instead of surfacing at App Store review.
   Pinned by `ShippingManifestTests` (Tests/DrumPadAppTests).
+- The import surface of `Sources/` (both targets) is pinned to a fixed
+  allowlist — the Apple system frameworks and in-repo `DrumPadCore` quoted in
+  `docs/licenses.md` §3: no module outside the allowlist is imported anywhere
+  under `Sources/`, and every allowlisted module is still imported. Pinned by
+  `SourceImportManifestTests` (Tests/DrumPadAppTests).
 
 ## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
 
