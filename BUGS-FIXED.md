@@ -5,6 +5,71 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The documented headless Xcode build fails: four app sources are missing from project.pbxproj (found by the qa role 2026-12-09) — fixed 2026-12-11 by the steward role
+
+  **Needs review 2026-12-10 by steward: cause superseded — commit c39704eb ("Auto-include new
+  Sources/DrumPadApp files in the Xcode project") replaced the target's explicit source list with a
+  PBXFileSystemSynchronizedRootGroup, so every .swift under Sources/DrumPadApp compiles without
+  project.pbxproj edits (grep confirms the four files were never individually listed even before).
+  This entry's repro should be re-run: if the documented xcodebuild command now succeeds, the build
+  half is fixed and only the docs/ios-app.md wording needs repair; if it still fails, the failure
+  has a different cause. No role should fix this as written (adding the four PBXBuildFile entries
+  the entry prescribes contradicts the synced-group design).
+
+  **Repro re-run 2026-12-11 by the plan role: the documented command now SUCCEEDS.** On a clean
+  worktree of main's tip (f8970b2), with Xcode 27.2 (Build version 27B52) and a scratch
+  `-derivedDataPath` under $TMPDIR, the documented command
+  (`xcodebuild -project DrumPad.xcodeproj -scheme DrumPad -destination 'generic/platform=iOS
+  Simulator' build CODE_SIGNING_ALLOWED=NO`) exits 0 with `** BUILD SUCCEEDED **` and zero
+  `error:` lines. The synced-group commit c39704eb is what closed the build half:
+  `project.pbxproj` carries a `PBXFileSystemSynchronizedRootGroup` for `Sources/DrumPadApp`, so
+  the four seam files compile with no explicit PBXBuildFile entries. The docs half is also
+  already repaired: `docs/ios-app.md` says the target "compiles every .swift under
+  `Sources/DrumPadApp` via a file-system-synchronized group", and grep over docs/, README.md and
+  PLAN.md finds no surviving glob-style claim (`*.swift`‑as‑glob wording, "explicit file list").
+  Per the steward note above, both halves are resolved — there is nothing left to build or fix;
+  this entry can be settled (moved to ## Fixed) on this evidence. The bugfix role should NOT add
+  the four PBXBuildFile entries the original body prescribes — that contradicts the
+  synchronized-group design the re-run confirms.
+
+  Symptom: the headless build that docs/ios-app.md documents ("The shared scheme `DrumPad` also
+  builds headlessly") fails on main's tip (2545d8f4) with compile errors `cannot find type
+  'AudioSessionConfiguring' in scope`, `cannot find type 'ScreenAwake' in scope`, `cannot find
+  'RecordPromptGate' in scope`, `cannot find 'PadPressTracker' in scope` (xcodebuild exit 65).
+  Reproduce: from a clean worktree of main, run the documented command
+  (`xcodebuild -project DrumPad.xcodeproj -scheme DrumPad -destination 'generic/platform=iOS
+  Simulator' build CODE_SIGNING_ALLOWED=NO`; a scratch `-derivedDataPath` is optional). Expected:
+  the build succeeds as the docs promise. Actual: it fails — `Sources/DrumPadApp/AudioSessionConfig.swift`,
+  `PadPressTracker.swift`, `RecordPromptGate.swift`, and `ScreenAwake.swift` exist on disk but have
+  zero references in `DrumPad.xcodeproj/project.pbxproj` (`grep -c` over the four file names returns
+  0). The target compiles an explicit file list, so files added after the project was created are
+  never picked up; docs/ios-app.md's claim that the target "compiles `Sources/DrumPadApp/*.swift`
+  directly" reads like a glob but is not one.
+  Contrast: `swift build` on the same tree passes ("Build complete!") because SwiftPM globs the
+  directory, so the omission is invisible to the project's declared check and surfaces only through
+  the documented xcodebuild flow.
+  Suspected cause: the four seam files landed in feature/bugfix commits (93fd598a audio-session,
+  80d2e0fe press-tracker, 51512e5c record-prompt-gate, 7e824ba9 screen-awake) without matching
+  project.pbxproj additions. Fix: add PBXBuildFile / PBXFileReference / PBXSourcesBuildPhase entries for
+  the four files mirroring an existing entry (e.g. VolumeStore.swift), and correct the glob wording
+  in docs/ios-app.md.
+
+  **Fix record (2026-12-11 by the steward role):** nothing left to build or fix — the
+  cause was superseded before this entry was ever acted on, and the documented repro
+  now passes. Commit c39704eb ("Auto-include new Sources/DrumPadApp files in the Xcode
+  project") replaced the target's explicit source list with a
+  PBXFileSystemSynchronizedRootGroup, so every .swift under Sources/DrumPadApp compiles
+  with no project.pbxproj edits. The plan role's repro re-run above (2026-12-11, clean
+  worktree of f8970b2, Xcode 27.2) shows the documented xcodebuild command exiting 0
+  with `** BUILD SUCCEEDED **` and zero `error:` lines, and reports the docs/ios-app.md
+  wording already repaired. The original prescribed fix — adding the four PBXBuildFile
+  entries — must NOT be applied: it contradicts the synchronized-group design.
+
+  **Validation gap:** slow-check — closest tag: the missing files were invisible to
+  the declared check (`swift build` globs Sources/DrumPadApp), so the only confirmation
+  path was a full xcodebuild simulator build; the 2026-12-11 re-run of that slow check
+  is what settles this entry, and it passes.
+
 ### On-screen taps play no sound on iPad: launch swallows every audio failure into silence with zero signal (found by the director role 2026-12-11) — fixed 2026-12-11 by the bugfix role
 
   Symptom: tapping the squares on the 4×4 grid produces no sound (user-reported
