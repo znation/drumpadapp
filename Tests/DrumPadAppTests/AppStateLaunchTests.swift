@@ -1,5 +1,5 @@
-// AppStateLaunchTests.swift — Tests for the app entry's launch factory
-// (DrumPadApp.swift). Its contract: construction failures (an out-of-range
+// AppStateLaunchTests.swift — Tests for the app's launch coordinator
+// (AppStateLaunch.swift). Its contract: construction failures (an out-of-range
 // sample rate, an invalid kit) are captured as `.failure` values the error
 // view can render, never a trap at launch.
 

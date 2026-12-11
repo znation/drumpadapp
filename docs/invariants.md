@@ -1357,7 +1357,7 @@ commit when a merge changes a guarantee.
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
-## RootView + GrownUpsSheet + DrumPadApp (Sources/DrumPadApp/RootView.swift, GrownUpsSheet.swift, DrumPadApp.swift)
+## RootView + GrownUpsSheet + DrumPadApp + AppStateLaunch (Sources/DrumPadApp/RootView.swift, GrownUpsSheet.swift, DrumPadApp.swift, AppStateLaunch.swift)
 
 - The brief's child-safety contract — "a child mashing pads cannot break or
   permanently change anything" — is structural: all chrome (remap, master
@@ -1568,7 +1568,7 @@ commit when a merge changes a guarantee.
   and in-memory. Pinned by
   Tests/DrumPadAppTests/MIDIDiagnosticsTests.swift (event mirror fields,
   endpoint lifecycle calls, event-after-disappearance, default silence).
-- `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once
+- `DrumPadApp.swift` + `AppStateLaunch.swift` are launch wiring: `AppStateLaunch` builds the state once
   through the async `AppState.launch` (the audio-session activation awaits the
   system), captures a construction failure as a renderable error value (never
   traps) — `result` is nil while the launch is in flight, which the window

@@ -94,7 +94,8 @@ DrumPad/
                 SynthPrimitives.swift, SynthSampleRate.swift
                 SplitMix64.swift       — seeded PRNG for reproducible renders
   Sources/DrumPadApp/        Executable — the only SwiftUI/CoreMIDI layer
-    DrumPadApp.swift         — app entry
+    DrumPadApp.swift         — app entry: window, launch-outcome switch, scene-phase modifiers
+    AppStateLaunch.swift     — async launch coordinator (state build, keep-awake, MIDILink, ticker)
     AppState.swift           — session-backed observable state
     RecordingGesture.swift   — record-gesture lifecycle (mic + permission seams)
     PadPressTracker.swift    — which pad owns the active record press
