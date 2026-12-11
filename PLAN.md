@@ -102,12 +102,14 @@ DrumPad/
     RootView.swift           — numbered grid, top bar with kit name and ⚙️ button
     MIDILink.swift           — CoreMIDI glue (packets → AppState seams)
     MIDIActivityLog.swift    — capped in-memory MIDI-event log (grown-ups monitor)
+    MIDIDiagnostics.swift    — os_log mirror of every MIDI event + endpoint change (M0 diagnostics)
     AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
     AudioInterruptionRecovery.swift — restart the engine after iOS interruptions and route changes
     AudioSessionConfig.swift — AVAudioSession seam (.playAndRecord at launch)
     ScreenAwake.swift        — idle-timer seam keeping the display awake
     MicCapture.swift         — mic capture seam (AVFoundation backend)
     MicPermission.swift      — mic-permission seam (access state + providers)
+    BluetoothStatus.swift    — Bluetooth blocker status seam (grown-ups Connection read-out)
     PadHaptics.swift         — CoreHaptics seam for strike feedback
     RemapStore.swift         — remap-binding persistence seam
     VolumeStore.swift        — master-volume persistence seam
