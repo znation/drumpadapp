@@ -409,5 +409,5 @@ final class AppStateTestSweepTests: XCTestCase {
     }
 
     // spinUntil lives once in AppStateTestSupport.swift (shared with the
-    // launch, announce, and audio-session-config tests).
+    // record, launch, announce, and audio-session-config tests).
 }

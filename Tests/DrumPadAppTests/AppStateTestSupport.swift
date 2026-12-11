@@ -187,7 +187,7 @@ let harnessBaselineAnnouncements: [String] = [
 /// guard: if the condition never arrives the loop stops and the caller's
 /// assertion fails instead of the suite hanging. MainActor-isolated so the
 /// poll closure may touch the @MainActor state it captures. Shared by the
-/// sweep, launch, announce, and audio-session-config tests.
+/// record, sweep, launch, announce, and audio-session-config tests.
 @MainActor
 func spinUntil(_ done: () -> Bool, budget: Int = 10_000) async {
     var spins = 0

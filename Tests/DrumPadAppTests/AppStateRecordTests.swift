@@ -116,9 +116,7 @@ final class AppStateRecordTests: XCTestCase {
     private func suspendGatedRelease(_ state: AppState,
                                      mic: some GatedMic) async -> Task<Void, Never> {
         let release = Task { @MainActor in await state.recordRelease() }
-        while !mic.stopInFlight {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await spinUntil({ mic.stopInFlight })
         return release
     }
 
@@ -970,20 +968,14 @@ final class AppStateRecordTests: XCTestCase {
         // The release runs in its own task; while the fake's finalization is
         // suspended on the gate, this task keeps running on the actor. A
         // blocking stop() (Thread.sleep on the calling thread) would hold the
-        // thread for the whole stall instead: this poll could never observe the
-        // in-flight flag, and the release would complete only after the gate
-        // opened — the fault this test's predecessor pinned.
+        // thread for the whole stall instead: the spin poll could never observe
+        // the in-flight flag, and the release would complete only after the
+        // gate opened — the fault this test's predecessor pinned. spinUntil's
+        // budget is the flake guard: if the flag never arrives the assertion
+        // below fails instead of the suite hanging.
         let release = Task { @MainActor in await state.recordRelease() }
-        var observedInFlight = false
-        let windowEnd = ProcessInfo.processInfo.systemUptime + 2.0
-        while ProcessInfo.processInfo.systemUptime < windowEnd {
-            if mic.stopInFlight {
-                observedInFlight = true
-                break
-            }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertTrue(observedInFlight,
+        await spinUntil({ mic.stopInFlight })
+        XCTAssertTrue(mic.stopInFlight,
                       "the caller runs on while capture finalization is in flight")
         mic.openFirstStop()
         await release.value
