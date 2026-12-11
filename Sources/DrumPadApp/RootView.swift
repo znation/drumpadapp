@@ -301,7 +301,7 @@ struct HowToConnectView: View {
     /// failed connect, USB-C as the zero-config fallback. Pure statics so
     /// `PrivacyPromiseWordingTests` pins each line's exact wording.
     static let helpTitle = "How to connect"
-    static let stepBluetoothPairing = "1. Open Control in this app's Bluetooth MIDI pairing and pair your SMC-PAD there — not in iOS Settings."
+    static let stepBluetoothPairing = "1. With Bluetooth on, pair your SMC-PAD from inside DrumPad — never pair it in iOS Settings."
     static let stepSettingsRecovery = "2. If a connection fails, forget/unpair the SMC-PAD in iOS Settings first, then pair again inside the app."
     static let stepUSBFallback = "3. No Bluetooth? Plug the SMC-PAD in over USB-C — it works with no setup."
 }

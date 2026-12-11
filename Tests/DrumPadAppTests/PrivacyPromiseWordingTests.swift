@@ -30,8 +30,8 @@ final class PrivacyPromiseWordingTests: XCTestCase {
             "The connection-help title changed.")
         XCTAssertEqual(
             HowToConnectView.stepBluetoothPairing,
-            "1. Open Control in this app's Bluetooth MIDI pairing and pair your SMC-PAD there — not in iOS Settings.",
-            "Promise weakened: pairing must say 'not in iOS Settings'.")
+            "1. With Bluetooth on, pair your SMC-PAD from inside DrumPad — never pair it in iOS Settings.",
+            "Promise weakened: pairing must say 'from inside DrumPad' and 'never pair it in iOS Settings'.")
         XCTAssertEqual(
             HowToConnectView.stepSettingsRecovery,
             "2. If a connection fails, forget/unpair the SMC-PAD in iOS Settings first, then pair again inside the app.",

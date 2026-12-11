@@ -1590,8 +1590,8 @@ commit when a merge changes a guarantee.
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
   and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep
   "Nothing is saved or shared."), `HowToConnectView.helpTitle` and its three
-  step lines (pair inside the app — "not in iOS Settings" — the Settings
-  recovery step, and the USB-C "works with no setup" fallback; the
+  step lines (pair "from inside DrumPad — never pair it in iOS Settings" —
+  the Settings recovery step, and the USB-C "works with no setup" fallback; the
   GrownUpsSheet help button reads `HowToConnectView.helpTitle`), and
   `GrownUpsSheet.emptyActivityRow` / `GrownUpsSheet.memoryOnlyLine` (the
   in-memory read-out — recordings "vanish when the app restarts"). The
