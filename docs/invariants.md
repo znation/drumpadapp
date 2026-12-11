@@ -17,8 +17,12 @@ commit when a merge changes a guarantee.
   one `localizedDescription`-through-`Error` check).
 - The app layer's `MicCaptureError` (Sources/DrumPadApp/MicCapture.swift) follows the same
   convention: its `.unavailable` description names the cause (no microphone permission or
-  hardware) and the fix (grant access in Settings). Pinned by
-  `testUnavailableErrorDescriptionNamesCauseAndFix` (Tests/DrumPadAppTests/MicCaptureTests.swift).
+  hardware) and the fix (grant access in Settings); `.finalizationFailed`'s description names
+  the loss (the captured file is missing, unreadable, or empty) and the retry (hold the pad
+  again). Pinned by
+  `testUnavailableErrorDescriptionNamesCauseAndFix` and
+  `testFinalizationFailedErrorDescriptionNamesCauseAndRetry`
+  (Tests/DrumPadAppTests/MicCaptureTests.swift).
 - The app layer's `AudioSessionConfigError` (Sources/DrumPadApp/AudioSessionConfig.swift)
   follows it too: `.timeout(seconds:)`'s description names the bound that elapsed. Pinned by
   `testTimeoutErrorDescriptionNamesTheBound` (Tests/DrumPadAppTests/AudioSessionConfigTests.swift).
@@ -662,10 +666,15 @@ commit when a merge changes a guarantee.
   Bluetooth headset can force the input route to 8/16 kHz), so
   `AVMicCapture.samples(from:targetSampleRate:)` resamples through
   `AVAudioConverter`'s streaming API and the cap counts session-rate
-  samples — a conversion failure returns nil, and the gesture discards, so
-  nothing wrong-speed is ever committed (pinned by
-  `testSamplesConvertFromAForeignRateToTheTargetRate` and
-  `testConversionFailureReturnsNilAndDeletesFile` in
+  samples. Every read-back failure (missing, corrupt, empty, or
+  unconvertible file) THROWS `MicCaptureError.finalizationFailed` — never
+  returns nil — because the gesture discards a nil `stop()` result silently
+  ("nothing recorded"): a lost capture must be reported, and a throw from
+  `stop()` raises `AppState.lastCaptureFailed` (nothing wrong-speed is ever
+  committed either way; pinned by
+  `testSamplesConvertFromAForeignRateToTheTargetRate`,
+  `testConversionFailureThrowsAndDeletesFile`, and
+  `testCorruptCaptureFileThrowsAndDeletesFile` in
   Tests/DrumPadAppTests/MicCaptureTests.swift). `AVMicCapture.stop()` polls for the finalized file with
   `Task.sleep` under a monotonic (system-uptime) 2 s bound — never
   `Thread.sleep`, never the wall clock — and generates the capture file URL
@@ -673,7 +682,10 @@ commit when a merge changes a guarantee.
   recording is writing. A capture commit happens only when the mic actually started
   (`captureArmed`): a failed `mic.start()` ends the gesture immediately
   without commit, and a nil or throwing `stop()` never commits, so the pad
-  keeps its kit sound. A successful commit (peak-normalized by
+  keeps its kit sound — and because `AVMicCapture.stop()` throws rather than
+  returning nil on a read-back failure, a lost real capture is REPORTED
+  through `onCaptureFailure` instead of vanishing through the silent nil
+  branch. A successful commit (peak-normalized by
   `VoicePool.setOverride`) swaps the pad's loaded buffer through
   `PadAudio.replace(pad:samples:)` — a default no-op via protocol extension
   (`SilentAudio` conforms without implementing it); `AudioPlayback`
@@ -1312,7 +1324,9 @@ commit when a merge changes a guarantee.
   paths use — cleared when a new gesture arms or a later recording commits,
   and surfaced as the failed-recording row (pinned by
   `testCaptureStartFailureEndsGestureWithoutCommit` below). A THROWN `mic.stop()` (finalization
-  failed — not "nothing recorded") also ends the gesture with no commit but
+  failed — not "nothing recorded"; the real `AVMicCapture` backend throws this for every
+  read-back failure — missing, corrupt, empty, or unconvertible capture file, never returning
+  nil, which the gesture would discard silently) also ends the gesture with no commit but
   is reported: `AppState.lastCaptureFailed` is set via the gesture's
   `onCaptureFailure` callback, cleared when a new gesture arms or a later
   recording commits, and surfaces as the GrownUpsSheet Recordings-section

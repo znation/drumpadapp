@@ -154,7 +154,7 @@ final class MicCaptureTests: XCTestCase {
         let input = Array(repeating: Float(0.5), count: 16_000)
         let url = try writeTempFile(input, sampleRate: 16_000)
 
-        let converted = try XCTUnwrap(AVMicCapture.samples(from: url, targetSampleRate: 48_000))
+        let converted = try AVMicCapture.samples(from: url, targetSampleRate: 48_000)
 
         XCTAssertEqual(converted.count, 48_000, accuracy: 1,
                        "the count scales by the rate ratio (a short read would land near 46,080)")
@@ -174,9 +174,8 @@ final class MicCaptureTests: XCTestCase {
         let input = Array(repeating: Float(0.1), count: 400_000)
         let url = try writeTempFile(input, sampleRate: 44_100)
 
-        let converted = AVMicCapture.samples(from: url, targetSampleRate: 48_000)
+        let converted = try AVMicCapture.samples(from: url, targetSampleRate: 48_000)
 
-        guard let converted else { return XCTFail("conversion failed") }
         // 400,000 frames at 44,100 Hz is 400,000 * 48,000/44,100
         // ≈ 435,374 session-rate frames — over the 8 s cap, so the cap
         // must actually truncate after conversion.
@@ -188,16 +187,43 @@ final class MicCaptureTests: XCTestCase {
         XCTAssertEqual(capped.count, 384_000)
     }
 
-    /// A conversion that cannot proceed (target rate 0) returns nil and
-    /// still deletes the temp file — the gesture sees "no capture" and
-    /// discards, so nothing wrong-speed is ever committed.
-    func testConversionFailureReturnsNilAndDeletesFile() throws {
+    /// A conversion that cannot proceed (target rate 0) throws
+    /// `.finalizationFailed` and still deletes the temp file: the gesture
+    /// reports a throw as a lost recording, so nothing wrong-speed is ever
+    /// committed AND the loss is never silent.
+    func testConversionFailureThrowsAndDeletesFile() throws {
         let url = try writeTempFile(Array(repeating: Float(0.5), count: 1_000),
                                     sampleRate: 16_000)
 
-        XCTAssertNil(AVMicCapture.samples(from: url, targetSampleRate: 0))
+        XCTAssertThrowsError(
+            try AVMicCapture.samples(from: url, targetSampleRate: 0)
+        ) { error in
+            guard case MicCaptureError.finalizationFailed = error else {
+                return XCTFail("expected .finalizationFailed, got \(error)")
+            }
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
                        "the failed conversion still deletes the temp file")
+    }
+
+    /// A corrupt capture file (garbage bytes where a CAF should be) throws
+    /// `.finalizationFailed` instead of returning nil: nil would reach the
+    /// gesture's silent "nothing recorded" discard branch, and the child's
+    /// lost recording would vanish with zero signal.
+    func testCorruptCaptureFileThrowsAndDeletesFile() throws {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("drumpad-test-corrupt-\(UUID().uuidString).caf")
+        try Data("not an audio file at all".utf8).write(to: url)
+
+        XCTAssertThrowsError(
+            try AVMicCapture.samples(from: url, targetSampleRate: 48_000)
+        ) { error in
+            guard case MicCaptureError.finalizationFailed = error else {
+                return XCTFail("expected .finalizationFailed, got \(error)")
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
+                       "the corrupt file is deleted too")
     }
 
     func testUnavailableErrorDescriptionNamesCauseAndFix() {
@@ -208,6 +234,14 @@ final class MicCaptureTests: XCTestCase {
         XCTAssertEqual(
             error.localizedDescription,
             "Microphone recording is unavailable: no microphone permission or hardware. Grant microphone access in Settings > DrumPad."
+        )
+    }
+
+    func testFinalizationFailedErrorDescriptionNamesCauseAndRetry() {
+        let error: Error = MicCaptureError.finalizationFailed
+        XCTAssertEqual(
+            error.localizedDescription,
+            "The recording could not be finalized: the captured audio file is missing, unreadable, or empty. Hold the pad again to try once more."
         )
     }
 }

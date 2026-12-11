@@ -13,6 +13,11 @@ import DrumPadCore
 enum MicCaptureError: Error {
     /// The backend cannot record (no microphone permission or hardware).
     case unavailable
+    /// A started capture could not be finalized into samples: its file is
+    /// missing, unreadable, holds no frames, or cannot be converted to the
+    /// session's rate. The capture is LOST — distinct from "nothing was
+    /// recorded", which the gesture discards silently.
+    case finalizationFailed
 }
 
 // Conforms to `LocalizedError` like every other error enum in the project
@@ -24,6 +29,8 @@ extension MicCaptureError: LocalizedError {
         switch self {
         case .unavailable:
             return "Microphone recording is unavailable: no microphone permission or hardware. Grant microphone access in Settings > DrumPad."
+        case .finalizationFailed:
+            return "The recording could not be finalized: the captured audio file is missing, unreadable, or empty. Hold the pad again to try once more."
         }
     }
 }
@@ -44,6 +51,11 @@ protocol MicCapture {
     /// Begins capturing. Throws when capture cannot start.
     func start() throws
     /// Ends capture, returning the recorded mono samples (nil for none).
+    ///
+    /// A backend that started a capture but cannot produce its samples must
+    /// THROW, not return nil: the gesture discards a nil result silently
+    /// ("nothing was recorded"), so a lost capture reported as nil would
+    /// vanish with zero signal.
     ///
     /// Async: a backend may have to wait for hardware or file finalization,
     /// and that wait must suspend rather than block the calling thread —
@@ -144,8 +156,12 @@ final class AVMicCapture: MicCapture {
         // 8/16 kHz — so the file's rate can differ from the session's, and
         // the cap must count session-rate samples or the committed buffer
         // plays at the wrong speed.
-        guard let samples = AVMicCapture.samples(from: fileURL,
-                                                 targetSampleRate: sampleRate) else { return nil }
+        // A read-back failure (missing, corrupt, empty, or unconvertible
+        // file) throws rather than returning nil: the gesture's nil branch
+        // is a SILENT discard, so a lost capture reported as nil would
+        // vanish with no failure row. A throw is reported (`onCaptureFailure`).
+        let samples = try AVMicCapture.samples(from: fileURL,
+                                               targetSampleRate: sampleRate)
         let cap = Int(VoicePool.maxDurationSeconds * sampleRate)
         return samples.count > cap ? Array(samples.prefix(cap)) : samples
     }
@@ -182,23 +198,27 @@ final class AVMicCapture: MicCapture {
     }
 
     /// Reads a recorded file back to mono `[Float]` samples converted to
-    /// `targetSampleRate`, deletes the file, and returns nil when the file
-    /// is missing, holds no frames, or cannot be converted. The read-back is
+    /// `targetSampleRate`, and deletes the file. THROWS
+    /// `MicCaptureError.finalizationFailed` when the file is missing,
+    /// unreadable, holds no frames, or cannot be converted: every nil
+    /// outcome here is a LOST capture, and `stop()`'s gesture caller reports
+    /// a throw while it would silently discard a nil. The read-back is
     /// converted to the session's rate BEFORE any caller's max-duration cap,
     /// so a capture file written at a foreign rate (a Bluetooth headset can
     /// force the input route to 8/16 kHz under `.playAndRecord`) commits
-    /// session-rate samples that play at the right speed. A conversion
-    /// failure returns nil: the gesture's commit path treats nil as "no
-    /// capture" and discards, so nothing wrong-speed is ever committed.
+    /// session-rate samples that play at the right speed — and a conversion
+    /// failure is reported, not discarded as "no capture".
     /// `nonisolated`: a pure file read that touches no capture state, so
     /// tests (off the main actor) can call it synchronously.
-    nonisolated static func samples(from fileURL: URL, targetSampleRate: Double) -> [Float]? {
+    nonisolated static func samples(from fileURL: URL, targetSampleRate: Double) throws -> [Float] {
         defer { try? FileManager.default.removeItem(at: fileURL) }
         guard let file = try? AVAudioFile(forReading: fileURL), file.length > 0 else {
-            return nil
+            throw MicCaptureError.finalizationFailed
         }
         let fileRate = file.fileFormat.sampleRate
-        guard let samples = readWholeFile(file) else { return nil }
+        guard let samples = readWholeFile(file) else {
+            throw MicCaptureError.finalizationFailed
+        }
         guard fileRate != targetSampleRate else { return samples }
         guard targetSampleRate > 0,
               let sourceFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
@@ -212,7 +232,9 @@ final class AVMicCapture: MicCapture {
               let converter = AVAudioConverter(from: sourceFormat, to: targetFormat),
               let inputBuffer = AVAudioPCMBuffer(pcmFormat: sourceFormat,
                                                  frameCapacity: AVAudioFrameCount(samples.count))
-        else { return nil }
+        else {
+            throw MicCaptureError.finalizationFailed
+        }
         inputBuffer.frameLength = AVAudioFrameCount(samples.count)
         let inputChannel = inputBuffer.floatChannelData![0]
         for (i, sample) in samples.enumerated() { inputChannel[i] = sample }
@@ -226,7 +248,9 @@ final class AVMicCapture: MicCapture {
         while true {
             guard let outputBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat,
                                                       frameCapacity: capacity),
-                  let outputChannel = outputBuffer.floatChannelData?[0] else { return nil }
+                  let outputChannel = outputBuffer.floatChannelData?[0] else {
+                throw MicCaptureError.finalizationFailed
+            }
             var error: NSError?
             let status = converter.convert(to: outputBuffer, error: &error) { _, outStatus in
                 if inputSupplied {
@@ -239,7 +263,7 @@ final class AVMicCapture: MicCapture {
             }
             switch status {
             case .error:
-                return nil
+                throw MicCaptureError.finalizationFailed
             case .haveData, .inputRanDry, .endOfStream:
                 if outputBuffer.frameLength > 0 {
                     converted.append(contentsOf:
@@ -247,15 +271,20 @@ final class AVMicCapture: MicCapture {
                                             count: Int(outputBuffer.frameLength)))
                 }
                 if status == .endOfStream {
-                    return converted.isEmpty ? nil : converted
+                    guard !converted.isEmpty else {
+                        throw MicCaptureError.finalizationFailed
+                    }
+                    return converted
                 }
                 // No progress (no output frames) would spin forever.
-                if outputBuffer.frameLength == 0 { return nil }
+                if outputBuffer.frameLength == 0 {
+                    throw MicCaptureError.finalizationFailed
+                }
                 // `.haveData`/`.inputRanDry`: loop recreates the output
                 // buffer and the converter keeps going (the input block
                 // now reports end-of-input, so the next call flushes).
             @unknown default:
-                return nil
+                throw MicCaptureError.finalizationFailed
             }
         }
     }
