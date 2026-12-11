@@ -106,7 +106,8 @@ DrumPad/
     AudioInterruptionRecovery.swift — restart the engine after iOS interruptions and route changes
     AudioSessionConfig.swift — AVAudioSession seam (.playAndRecord at launch)
     ScreenAwake.swift        — idle-timer seam keeping the display awake
-    MicCapture.swift         — mic capture + permission seams
+    MicCapture.swift         — mic capture seam (AVFoundation backend)
+    MicPermission.swift      — mic-permission seam (access state + providers)
     PadHaptics.swift         — CoreHaptics seam for strike feedback
     RemapStore.swift         — remap-binding persistence seam
     VolumeStore.swift        — master-volume persistence seam

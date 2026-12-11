@@ -747,8 +747,9 @@ commit when a merge changes a guarantee.
   The default backend is `SilentAudio`; `AudioPlayback` (AVAudioEngine, one
   preloaded player node per pad) is attached by `AppState.launch`, which
   degrades to silence when the engine cannot start. AVFoundation enters
-  `Sources` in exactly three files: `AudioPlayback.swift` (playback),
-  `MicCapture.swift` (capture), and `AudioSessionConfig.swift` (the
+  `Sources` in exactly four files: `AudioPlayback.swift` (playback),
+  `MicCapture.swift` (capture), `MicPermission.swift` (the mic-permission
+  seam), and `AudioSessionConfig.swift` (the
   iOS-only session backend, guarded by `#if os(iOS)`). Pinned by
   `testMappedStrikePlaysPadAtVelocityMappedGain`,
   `testUnmappedNoteAndReleaseRecordNoPlayback`, and
@@ -1327,7 +1328,7 @@ somewhere above: Error descriptions (PadErrors.swift), RecordingSession
 (PadMapper.swift), AppState (AppState.swift — including the AudioPlayback.swift
 audio seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
 the AudioSessionConfig.swift session seam, the MicCapture.swift
-permission/capture seam, the PadHaptics.swift haptics seam, and the
+capture seam, the MicPermission.swift permission seam, the PadHaptics.swift haptics seam, and the
 VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
 (MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/
