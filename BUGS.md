@@ -67,36 +67,6 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   whitelist the sanctioned backlog-settlement pattern (Open→Fixed move, BUGS-FIXED.md archive), and the
   tip-failure verdict re-fires on every check until the tip changes.
 
-### BLE MIDI pads are never discovered: Info.plist declares no NSBluetoothAlwaysUsageDescription (found by the director role 2026-12-11)
-
-  Symptom: with the SMC-PAD in pairing mode the status line stays "Disconnected —
-  Listening for pads… 0/16" forever (user-reported 2026-12-11, real iPad). The count is
-  `RootView.statusText`'s `observedCount` — distinct notes auto-map has seen — so 0/16 means
-  CoreMIDI has surfaced zero endpoints to the app, not zero strikes. The same iPad pairs the
-  same pad in GarageBand, which prompts about Bluetooth on first use; this app never prompts.
-
-  Reproduce: build and run the app on an iPad, put the SMC-PAD in pairing mode, watch the
-  status line. Expected: the system Bluetooth permission prompt on first BLE MIDI scan, then
-  endpoint discovery and the count climbing as pads are struck. Actual: no prompt, no
-  endpoints, "0/16" indefinitely.
-
-  Suspected cause: CoreMIDI's BLE MIDI transport requires the app's Bluetooth permission;
-  without `NSBluetoothAlwaysUsageDescription` in Info.plist iOS never prompts and the app
-  sees no BLE endpoints. `DrumPad/Info.plist` declares exactly one usage key —
-  `NSMicrophoneUsageDescription` (grep confirms no NSBluetooth key anywhere) — while
-  GarageBand declares its own, which is why it prompts and this app does not. The app-target
-  plan assumed "the Bluetooth MIDI permission prompt is system-driven" and deferred
-  confirmation to first real-hardware use (PLANS-DONE.md, M-app-target entry) — that
-  confirmation has now happened and it failed. Fix: add `NSBluetoothAlwaysUsageDescription`
-  with a purpose string to `DrumPad/Info.plist`, and update
-  `Tests/DrumPadAppTests/ShippingManifestTests.testMicrophoneIsTheOnlyPermission`, which
-  pins exactly one `*UsageDescription` key (it will fail against the new key); widen the
-  pin to mic + Bluetooth. Note for the fixer and reviewers: the README brief's constraint
-  line "Microphone is the only permission" and the brief's "Data Not Collected" privacy
-  posture predate this finding — the brief block is off-limits to roles, so flag the
-  wording tension in the change summary rather than editing it; the user has been asked to
-  confirm the brief update. USB-C fallback behavior is unchanged by this fix.
-
 ### On-screen taps play no sound on iPad: launch swallows every audio failure into silence with zero signal (found by the director role 2026-12-11)
 
   Symptom: tapping the squares on the 4×4 grid produces no sound (user-reported

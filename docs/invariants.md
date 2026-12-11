@@ -1287,8 +1287,10 @@ commit when a merge changes a guarantee.
   Pinned by `PrivacyPromiseWordingTests.swift`
   (Tests/DrumPadAppTests/).
 - The shipping manifests (`DrumPad/Info.plist`, `DrumPad/PrivacyInfo.xcprivacy`)
-  are read at test time: the brief's promises — "Data Not Collected",
-  "Microphone is the only permission", all-orientations support, and the
+  are read at test time: the promises — "Data Not Collected", the tiny named
+  permission surface (microphone for recording, Bluetooth for BLE MIDI pad
+  discovery — the user approved widening "Microphone is the only permission"
+  on 2026-12-11, QUESTIONS.md), all-orientations support, and the
   export-compliance declaration (`ITSAppUsesNonExemptEncryption` = false: no
   encryption anywhere in the app) — are pinned so drift fails `swift test`
   instead of surfacing at App Store review.

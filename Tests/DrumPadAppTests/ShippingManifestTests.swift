@@ -7,9 +7,10 @@ import Foundation
 import XCTest
 
 /// Pins the shipping manifests against the brief's headline constraints:
-/// "Data Not Collected", "Microphone is the only permission", and
-/// all-orientations. Pure Foundation plist parsing — no UIKit or iOS-only
-/// API, so it runs on the macOS test host.
+/// "Data Not Collected", the permission surface (microphone + Bluetooth MIDI,
+/// per the user's 2026-12-11 answer in QUESTIONS.md), and all-orientations.
+/// Pure Foundation plist parsing — no UIKit or iOS-only API, so it runs on
+/// the macOS test host.
 final class ShippingManifestTests: XCTestCase {
     /// Repo root, found by walking up from this test file:
     /// `<root>/Tests/DrumPadAppTests/ShippingManifestTests.swift`.
@@ -36,22 +37,26 @@ final class ShippingManifestTests: XCTestCase {
         return dict
     }
 
-    /// "Microphone is the only permission": exactly one key ending in
-    /// `UsageDescription` may exist in `Info.plist`, and it must be
-    /// `NSMicrophoneUsageDescription` with a non-empty string value.
-    func testMicrophoneIsTheOnlyPermission() throws {
+    /// The permission surface is tiny and named: exactly
+    /// `NSMicrophoneUsageDescription` and `NSBluetoothAlwaysUsageDescription`
+    /// may exist in `Info.plist` — microphone for recording replacement
+    /// sounds, Bluetooth for BLE MIDI pad discovery — and each must carry a
+    /// non-empty purpose string. Without the Bluetooth key iOS never prompts
+    /// and CoreMIDI surfaces zero BLE endpoints (BUGS.md, 2026-12-11).
+    func testPermissionUsageDescriptionKeysPinned() throws {
         let info = try loadPlist("DrumPad/Info.plist")
         let usageKeys = info.keys.filter { $0.hasSuffix("UsageDescription") }
         XCTAssertEqual(
-            usageKeys, ["NSMicrophoneUsageDescription"],
-            "Microphone is the only permission: Info.plist must declare exactly "
-                + "NSMicrophoneUsageDescription and no other *UsageDescription key; "
-                + "found \(usageKeys.sorted())")
-        let value = info["NSMicrophoneUsageDescription"] as? String
-        XCTAssertFalse(
-            (value ?? "").isEmpty,
-            "Microphone is the only permission: NSMicrophoneUsageDescription must "
-                + "carry a non-empty usage string")
+            usageKeys.sorted(),
+            ["NSBluetoothAlwaysUsageDescription", "NSMicrophoneUsageDescription"],
+            "Permission surface: Info.plist must declare exactly "
+                + "NSMicrophoneUsageDescription and NSBluetoothAlwaysUsageDescription "
+                + "and no other *UsageDescription key; found \(usageKeys.sorted())")
+        for key in ["NSMicrophoneUsageDescription", "NSBluetoothAlwaysUsageDescription"] {
+            XCTAssertFalse(
+                (info[key] as? String ?? "").isEmpty,
+                "Permission surface: \(key) must carry a non-empty usage string")
+        }
     }
 
     /// Export compliance is declared up front: the app uses no encryption

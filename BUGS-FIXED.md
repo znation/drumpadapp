@@ -5,6 +5,41 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### BLE MIDI pads are never discovered: Info.plist declares no NSBluetoothAlwaysUsageDescription (found by the director role 2026-12-11) — fixed 2026-12-11 by the bugfix role
+  Symptom: with the SMC-PAD in pairing mode the status line stays "Disconnected —
+  Listening for pads… 0/16" forever (user-reported 2026-12-11, real iPad). The count is
+  `RootView.statusText`'s `observedCount` — distinct notes auto-map has seen — so 0/16 means
+  CoreMIDI has surfaced zero endpoints to the app, not zero strikes. The same iPad pairs the
+  same pad in GarageBand, which prompts about Bluetooth on first use; this app never prompts.
+
+  Reproduce: build and run the app on an iPad, put the SMC-PAD in pairing mode, watch the
+  status line. Expected: the system Bluetooth permission prompt on first BLE MIDI scan, then
+  endpoint discovery and the count climbing as pads are struck. Actual: no prompt, no
+  endpoints, "0/16" indefinitely.
+
+  Suspected cause: CoreMIDI's BLE MIDI transport requires the app's Bluetooth permission;
+  without `NSBluetoothAlwaysUsageDescription` in Info.plist iOS never prompts and the app
+  sees no BLE endpoints. `DrumPad/Info.plist` declares exactly one usage key —
+  `NSMicrophoneUsageDescription` (grep confirms no NSBluetooth key anywhere) — while
+  GarageBand declares its own, which is why it prompts and this app does not. The app-target
+  plan assumed "the Bluetooth MIDI permission prompt is system-driven" and deferred
+  confirmation to first real-hardware use (PLANS-DONE.md, M-app-target entry) — that
+  confirmation has now happened and it failed. Fix: add `NSBluetoothAlwaysUsageDescription`
+  with a purpose string to `DrumPad/Info.plist`, and update
+  `Tests/DrumPadAppTests/ShippingManifestTests.swift` (test named
+  `testMicrophoneIsTheOnlyPermission` at filing; renamed to
+  `testPermissionUsageDescriptionKeysPinned` by the fix), which
+  pins exactly one `*UsageDescription` key (it will fail against the new key); widen the
+  pin to mic + Bluetooth. Note for the fixer and reviewers: the README brief's constraint
+  line "Microphone is the only permission" and the brief's "Data Not Collected" privacy
+  posture predate this finding — the brief block is off-limits to roles, so flag the
+  wording tension in the change summary rather than editing it; the user has been asked to
+  confirm the brief update. USB-C fallback behavior is unchanged by this fix.
+
+
+  Resolution: added `NSBluetoothAlwaysUsageDescription` with a purpose string to `DrumPad/Info.plist` and widened the ShippingManifestTests pin from "microphone is the only permission" to mic + Bluetooth (the user approved the widening 2026-12-11, QUESTIONS.md Option 1; docs/invariants.md updated). The README brief still reads "Microphone is the only permission" — brief block is off-limits to roles; the user will amend it per Option 1. On-device confirmation (system prompt appears, SMC-PAD endpoints surface) awaits the user's next real-iPad run.
+  **Validation gap:** no-repro — the discovery failure only manifests on a real iPad (user-reported); offline the fix is confirmed by the widened manifest pin failing before and passing after the Info.plist edit.
+
 ### Launch warns that audio-session activation blocks the main thread on devices below iOS 27 (found by the director role 2026-12-11) — fixed 2026-12-11 by the bugfix role
 
   Symptom: the device log shows at launch
