@@ -276,6 +276,18 @@ final class AppState: ObservableObject {
             // for the rest of the session. The no-op default keeps tests and
             // non-iOS hosts unchanged.
             audioInterruptionRecovery.startObserving(on: playback)
+            // A BEGAN interruption (Siri, a call, an alarm) takes the mic and
+            // stops the recorder: end any in-flight record gesture through the
+            // pinned abort path so the truncated capture is discarded, never
+            // committed. The state is captured weakly — the state retains the
+            // recovery object, so a strong capture would be a retain cycle.
+            // The downcast keeps the protocol unchanged: tests, previews, and
+            // macOS hosts keep the no-op recovery.
+            if let system = audioInterruptionRecovery as? SystemAudioInterruptionRecovery {
+                system.onInterruptionBegan = { [weak state] in
+                    await state?.abortRecordGesture()
+                }
+            }
             // Retain the recovery for the life of the state (see the property
             // doc): its observer blocks capture it weakly.
             state.audioInterruptionRecovery = audioInterruptionRecovery

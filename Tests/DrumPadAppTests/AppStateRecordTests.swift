@@ -211,6 +211,41 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
     }
 
+    /// The audio-interruption abort: a BEGAN interruption handler (wired in
+    /// `AppState.launch`) calls the same `abortRecordGesture()` path, so the
+    /// armed capture is discarded exactly like the shipped background abort —
+    /// and a fresh long-press on another pad arms and commits normally
+    /// afterwards. The launch wiring itself stays host-untested like the
+    /// scenePhase glue; this pins the abort the handler performs.
+    func testInterruptionAbortDiscardsArmedCaptureAndFreshGestureCommits() async throws {
+        let kit = try makeKit()
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        // The path the interruption handler invokes: discard, never commit.
+        await kit.state.abortRecordGesture()
+
+        XCTAssertNil(kit.state.recordingPad, "the mirror clears")
+        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the interrupted capture stops exactly once")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
+                      "the truncated capture is never committed as an override")
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+
+        // A fresh long-press on another pad arms and commits normally: the
+        // interruption abort left the session unpoisoned.
+        kit.clock.time = 1.0
+        await kit.state.recordPress(pad: 4)
+        kit.clock.time = 1.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 4)
+        XCTAssertEqual(kit.mic.startCalls, 2)
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
+    }
+
     /// The foreground re-entry abort: a gesture can outlive the transition
     /// that ended it (a missed `.background`), so the `.active` transition
     /// calls `abortRecordGesture()` again. The first abort disarms and stops

@@ -58,9 +58,18 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     private enum InterruptionKey {
         static let type = "AVAudioSessionInterruptionType"
         static let option = "AVAudioSessionInterruptionOption"
+        static let typeBegan = 1   // AVAudioSessionInterruptionTypeBegan
         static let typeEnded = 0   // AVAudioSessionInterruptionTypeEnded
         static let shouldResume = 1 // AVAudioSessionInterruptionOptionShouldResume
     }
+
+    /// A began interruption's abort hook (set by `AppState.launch` on the
+    /// system instance): runs on the main actor when an interruption BEGINS,
+    /// so an in-flight record gesture the system interrupted ends through
+    /// the pinned abort path instead of committing the truncated capture.
+    /// Default nil — the no-op seam half for tests, previews, and macOS
+    /// hosts; the `AudioInterruptionRecovering` protocol stays unchanged.
+    var onInterruptionBegan: (@MainActor () async -> Void)?
 
     private weak var playback: AudioPlaybackRestarting?
     private var tokens: [NSObjectProtocol] = []
@@ -88,17 +97,28 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
         #endif
     }
 
-    /// Handles one interruption notification: restarts the playback only when
-    /// the interruption ended (type 0) AND the system recommends resuming
-    /// (option bit `.shouldResume`). A began interruption, an ended one
-    /// without `.shouldResume`, or a missing/ malformed payload does nothing.
+    /// Handles one interruption notification: a BEGAN interruption (type 1)
+    /// invokes the `onInterruptionBegan` handler (when set) and restarts
+    /// nothing; the playback restarts only when the interruption ended
+    /// (type 0) AND the system recommends resuming (option bit
+    /// `.shouldResume`). An ended interruption without `.shouldResume`, or a
+    /// missing/ malformed payload, does nothing.
     func handleInterruption(userInfo: [AnyHashable: Any]?) {
         guard let userInfo,
-              let type = userInfo[InterruptionKey.type] as? NSNumber,
-              type.intValue == InterruptionKey.typeEnded else { return }
-        let options = (userInfo[InterruptionKey.option] as? NSNumber)?.intValue ?? 0
-        guard options & InterruptionKey.shouldResume != 0 else { return }
-        playback?.restartIfStopped()
+              let type = userInfo[InterruptionKey.type] as? NSNumber else { return }
+        switch type.intValue {
+        case InterruptionKey.typeBegan:
+            guard let handler = onInterruptionBegan else { return }
+            // Match the ticker's main-actor hop: the handler ends
+            // main-actor-isolated state (the record gesture).
+            Task { @MainActor in await handler() }
+        case InterruptionKey.typeEnded:
+            let options = (userInfo[InterruptionKey.option] as? NSNumber)?.intValue ?? 0
+            guard options & InterruptionKey.shouldResume != 0 else { return }
+            playback?.restartIfStopped()
+        default:
+            break
+        }
     }
 
     /// Handles one engine-configuration-change notification (a route change

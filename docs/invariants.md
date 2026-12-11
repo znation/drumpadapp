@@ -767,7 +767,16 @@ commit when a merge changes a guarantee.
   `AVAudioSession.interruptionNotification` — restarting only when the
   interruption ended with `.shouldResume` — and
   `AVAudioEngineConfigurationChangeNotification`; its parsing handlers are
-  platform-free so any host pins them. `AppState.launch` wires the recovery
+  platform-free so any host pins them. A BEGAN interruption additionally
+  invokes the injectable `onInterruptionBegan` handler — set by
+  `AppState.launch` on the system instance (a downcast, so the protocol
+  stays unchanged), with the state captured weakly to avoid a
+  state↔recovery retain cycle — so an in-flight record gesture ends through
+  `abortRecordGesture()` instead of committing the truncated capture; a BEGAN
+  payload never restarts playback. Pinned by
+  `testInterruptionBeganInvokesHandlerOnceAndRestartsNothing`,
+  `testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler`, and
+  `testMalformedOrMissingPayloadInvokesNothing`. `AppState.launch` wires the recovery
   (`audioInterruptionRecovery:`, defaulted to
   `launchDefaultAudioInterruptionRecovery()`: the system observer on iOS,
   `NoAudioInterruptionRecovery` elsewhere) to the started playback exactly
@@ -1244,7 +1253,12 @@ commit when a merge changes a guarantee.
   `testAbortClearsPendingCandidateWithoutPoisoningTheSession`,
   `testAbortOnIdleSessionIsANoOp`, and
   `testForegroundReentryAbortAfterAbortedGestureIsSafeAndFreshGestureCommits`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift). An audio interruption
+  (Siri, a call, an alarm) ends the gesture through the same path: the
+  began-interruption handler `AppState.launch` sets on the system recovery
+  (weak state capture) calls `abortRecordGesture()`, pinned at the gesture
+  level by
+  `testInterruptionAbortDiscardsArmedCaptureAndFreshGestureCommits`.
 - The user-facing privacy and hardware promises are pure statics on the
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
   and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep

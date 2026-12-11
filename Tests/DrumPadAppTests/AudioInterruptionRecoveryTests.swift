@@ -48,6 +48,12 @@ private final class FakeRecoveryObserver: AudioInterruptionRecovering {
     }
 }
 
+/// Counts began-handler invocations from the main-actor handler closure.
+@MainActor
+private final class HandlerCounter {
+    var count = 0
+}
+
 // MARK: - Tests
 
 @MainActor
@@ -147,6 +153,72 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         recovery.handleConfigurationChange()
         XCTAssertEqual(playback.startCount, 1)
         XCTAssertTrue(playback.isRunning)
+    }
+
+    // MARK: The began-interruption handler — ends an in-flight record gesture
+
+    /// A BEGAN interruption (Siri, a call, an alarm) invokes the injected
+    /// began handler exactly once and restarts nothing: the handler is the
+    /// seam half of "an audio interruption ends the in-flight record
+    /// gesture" (the launch wiring routes it to `abortRecordGesture()`).
+    func testInterruptionBeganInvokesHandlerOnceAndRestartsNothing() async {
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        let counter = HandlerCounter()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recovery.onInterruptionBegan = {
+                counter.count += 1
+                continuation.resume()
+            }
+            recovery.handleInterruption(userInfo: [
+                "AVAudioSessionInterruptionType": 1, // began
+                "AVAudioSessionInterruptionOption": 1,
+            ])
+        }
+        XCTAssertEqual(counter.count, 1, "the began handler must fire exactly once")
+        XCTAssertEqual(playback.startCount, 0, "a began interruption never restarts playback")
+        XCTAssertFalse(playback.isRunning)
+    }
+
+    /// The ended/`.shouldResume` restart path does NOT invoke the began
+    /// handler (the inverted expectation must stay unfulfilled).
+    func testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler() async {
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        let fired = expectation(description: "began handler must not fire on ENDED")
+        fired.isInverted = true
+        recovery.onInterruptionBegan = { fired.fulfill() }
+        recovery.handleInterruption(userInfo: [
+            "AVAudioSessionInterruptionType": 0,  // ended
+            "AVAudioSessionInterruptionOption": 1, // .shouldResume
+        ])
+        XCTAssertEqual(playback.startCount, 1)
+        XCTAssertTrue(playback.isRunning)
+        await fulfillment(of: [fired], timeout: 0.1)
+    }
+
+    /// A malformed or missing payload invokes the handler zero times and
+    /// restarts nothing (the default nil-handler BEGAN no-op is additionally
+    /// exercised by `testInterruptionEndWithoutShouldResumeDoesNotRestart`,
+    /// which feeds a BEGAN payload to a recovery with no handler).
+    func testMalformedOrMissingPayloadInvokesNothing() async {
+        let playback = FakePlayback()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        let fired = expectation(description: "handler must not fire on a malformed payload")
+        fired.isInverted = true
+        recovery.onInterruptionBegan = { fired.fulfill() }
+        recovery.handleInterruption(userInfo: ["AVAudioSessionInterruptionType": "began"])
+        recovery.handleInterruption(userInfo: ["AVAudioSessionInterruptionType": 7])
+        recovery.handleInterruption(userInfo: [:])
+        recovery.handleInterruption(userInfo: nil)
+        XCTAssertEqual(playback.startCount, 0)
+        XCTAssertTrue(playback.isRunning, "nothing stopped the engine, and nothing restarts it")
+        await fulfillment(of: [fired], timeout: 0.1)
     }
 
     // MARK: Criterion 4 — the macOS factory is the no-op
