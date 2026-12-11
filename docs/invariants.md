@@ -929,6 +929,23 @@ commit when a merge changes a guarantee.
   headless `xcodebuild` CI step (see the CI bullet) at least compiles this
   iOS-only branch on every push.
   (added by the feature role 2026-12-11)
+- Record-gesture output mute: while the record-gesture mirror is armed, the
+  playback output is muted — `AppState`'s `onRecordingPadChange` closure
+  calls `PadAudio.setOutputMuted(pad != nil)` at the single point the mirror
+  toggles, so every arm mutes and every gesture-end path (release,
+  `abort()`, capture-start failure, background/interruption end) un-mutes;
+  `AudioPlayback` flips its `isOutputMuted` flag and the engine's main
+  mixer volume (the only place output level is set — `play` sets per-node
+  gains). The commit audition (`audio.play`) runs after the un-mute, so a
+  committed recording's confirmation stays audible. The protocol defaults
+  keep `SilentAudio` and test fakes a no-op with `isOutputMuted == false`.
+  Pinned by `testRecordGestureMutesOutputWhileArmedAndUnmutesOnRelease`,
+  `testCaptureStartFailureEndsGestureWithOutputUnmuted`, and
+  `testPlainStrikesNeverMuteOutput`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift) and
+  `testSetOutputMutedFlipsIsOutputMutedBeforeStart`
+  (Tests/DrumPadAppTests/AudioPlaybackTests.swift).
+  (added by the feature role 2026-12-11)
 - Interruption/route-change recovery: `AudioPlayback` exposes `isRunning`
   (read-through to `engine.isRunning`) and `restartIfStopped()` (restarts
   only when stopped — a no-op while running; the preloaded graph survives an

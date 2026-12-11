@@ -324,6 +324,12 @@ final class AppState: ObservableObject {
                 self?.lastCaptureFailed = false
                 self?.announcer.announce(AccessibilityAnnouncement.recordingArmed(pad: pad))
             }
+            // Mute the playback output while a record gesture is armed so
+            // strike audio cannot bleed into the mic capture; un-mute the
+            // moment the mirror clears (every gesture-end path republishes
+            // through this closure). The commit audition runs after the
+            // un-mute, so the committed recording stays audible.
+            self?.audio.setOutputMuted(pad != nil)
         }
         self.recording.onCaptureFailure = { [weak self] in
             self?.lastCaptureFailed = true

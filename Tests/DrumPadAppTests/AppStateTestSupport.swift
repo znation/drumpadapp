@@ -23,9 +23,11 @@ final class Clock {
 final class RecordingAudio: PadAudio {
     private(set) var calls: [(pad: Int, gain: Double)] = []
     private(set) var replaceCalls: [(pad: Int, samples: [Float])] = []
+    private(set) var muteCalls: [Bool] = []
 
     func play(pad: Int, gain: Double) { calls.append((pad, gain)) }
     func replace(pad: Int, samples: [Float]) { replaceCalls.append((pad, samples)) }
+    func setOutputMuted(_ muted: Bool) { muteCalls.append(muted) }
 }
 
 /// Counts every `trigger()` call so tests can pin the haptic path

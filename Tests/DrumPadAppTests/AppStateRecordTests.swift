@@ -1330,4 +1330,70 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, false,
                        "pad 3 keeps its kit sound")
     }
+
+    // MARK: - Record gesture mutes playback output
+
+    /// "While a record gesture is armed, playback output is silenced … and
+    /// output returns the moment the gesture ends": arming past the threshold
+    /// mutes exactly once with the mirror showing the pad; the release ends
+    /// with a single un-mute, and the commit audition still plays after it
+    /// (one `play` call at master volume — the un-mute is the last mute call,
+    /// and the commit's audition runs after the gesture ends).
+    func testRecordGestureMutesOutputWhileArmedAndUnmutesOnRelease() async throws {
+        let kit = try makeKit()
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.audio.muteCalls, [true],
+                       "arming past the threshold mutes output exactly once")
+
+        await releasePastMinimumDuration(kit)
+        XCTAssertEqual(kit.audio.muteCalls.first, true,
+                       "arming past the threshold mutes output")
+        XCTAssert(kit.audio.muteCalls.dropFirst().allSatisfy { !$0 },
+                  "after the arm mute, every republished gesture state (release, "
+                      + "post-commit nil) un-mutes — never another mute")
+        XCTAssertEqual(kit.audio.calls.count, 1,
+                       "the commit audition still plays after the un-mute")
+        XCTAssertEqual(kit.audio.calls.first?.pad, 3)
+        XCTAssertEqual(kit.audio.calls.first?.gain, kit.state.masterVolume)
+    }
+
+    /// "Output returns the moment the gesture ends" on the failure path:
+    /// a capture that fails to start ends the gesture immediately, the last
+    /// mute call is the un-mute, and `lastCaptureFailed` still reports the
+    /// loss.
+    func testCaptureStartFailureEndsGestureWithOutputUnmuted() async throws {
+        let clock = Clock()
+        let mic = FakeMic()
+        mic.startError = NSError(domain: "drumpadapp-tests", code: 1)
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+
+        XCTAssertNil(state.recordingPad, "the failed start ends the gesture")
+        XCTAssertEqual(audio.muteCalls, [true, false],
+                       "the failed start mutes on arm, then un-mutes as it ends")
+        XCTAssertTrue(state.lastCaptureFailed,
+                      "the failed start still reports the capture loss")
+    }
+
+    /// "Strikes with no recording armed never call `setOutputMuted`": the
+    /// mute belongs to the record gesture alone — a plain strike leaves the
+    /// output untouched.
+    func testPlainStrikesNeverMuteOutput() async throws {
+        let kit = try makeKit()
+        XCTAssertNotNil(kit.state.feed(note: 4, velocity: 100))
+        XCTAssertNotNil(kit.state.feed(note: 8, velocity: 64))
+        XCTAssertTrue(kit.audio.muteCalls.isEmpty,
+                      "a strike with no recording armed must not touch the mute")
+    }
 }

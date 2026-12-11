@@ -135,4 +135,24 @@ final class AudioPlaybackTests: XCTestCase {
         // node in a broken state.
         playback.play(pad: 5, gain: 0.8)
     }
+
+    /// "`AudioPlayback.isOutputMuted` flips true then false across
+    /// `setOutputMuted` without the engine started" (host-safe like
+    /// `testIsRunningIsFalseBeforeStart`), and the protocol defaults keep
+    /// `SilentAudio` a no-op with `isOutputMuted == false`.
+    func testSetOutputMutedFlipsIsOutputMutedBeforeStart() {
+        let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5]])
+        XCTAssertFalse(playback.isOutputMuted)
+        playback.setOutputMuted(true)
+        XCTAssertTrue(playback.isOutputMuted,
+                      "setOutputMuted(true) must flip the flag")
+        playback.setOutputMuted(false)
+        XCTAssertFalse(playback.isOutputMuted,
+                       "setOutputMuted(false) must flip the flag back")
+        // The protocol defaults: silent backends neither mute nor report muted.
+        let silent = SilentAudio()
+        silent.setOutputMuted(true)
+        XCTAssertFalse(silent.isOutputMuted,
+                       "the default no-op keeps SilentAudio un-muted")
+    }
 }

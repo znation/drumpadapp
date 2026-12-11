@@ -19,6 +19,14 @@ protocol PadAudio {
     /// Replaces the pad's currently loaded sound with the given samples, so
     /// the next strike plays them (e.g. a committed recording override).
     func replace(pad: Int, samples: [Float])
+    /// Silences or restores the playback output while a record gesture is
+    /// armed, so strike audio cannot bleed into the mic capture: `true`
+    /// mutes every pad's sound, `false` restores it. The commit audition
+    /// runs after the un-mute, so a committed recording stays audible.
+    func setOutputMuted(_ muted: Bool)
+    /// Whether the playback output is currently muted. False for backends
+    /// that cannot mute (silent, fakes, previews).
+    var isOutputMuted: Bool { get }
     /// The engine's output latency in whole milliseconds, for the grown-ups
     /// sheet's latency read-out (the app-measurable half of strike-to-sound
     /// latency). nil when the backend cannot report one (silent backends,
@@ -32,6 +40,10 @@ extension PadAudio {
     /// Default nil: backends without a measurable engine latency (silent,
     /// fakes, previews) report none, so the read-out renders nothing.
     var outputLatencyMilliseconds: Int? { nil }
+    /// Default no-op: silent backends have no output to mute.
+    func setOutputMuted(_ muted: Bool) {}
+    /// Default false: silent backends never mute.
+    var isOutputMuted: Bool { false }
 }
 
 /// No-op `PadAudio`: the default backend for tests and previews.
@@ -93,6 +105,19 @@ final class AudioPlayback: PadAudio, AudioPlaybackRestarting {
             }
         }
         return buffer
+    }
+
+    /// Whether the playback output is currently muted by the record gesture.
+    private(set) var isOutputMuted = false
+
+    /// Mutes the engine's main mixer (`true`) or restores it to full volume
+    /// (`false`). The mixer is the only place the output level is set —
+    /// `play` sets per-node gains, never the mixer's — so one flip silences
+    /// every pad at once. Safe before `start()`: the flag flips and the
+    /// mixer volume is set on the stopped graph.
+    func setOutputMuted(_ muted: Bool) {
+        isOutputMuted = muted
+        engine.mainMixerNode.volume = muted ? 0 : 1
     }
 
     /// Starts the audio engine. Throws when the engine cannot start (for
