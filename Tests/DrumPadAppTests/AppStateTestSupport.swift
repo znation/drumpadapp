@@ -1,8 +1,8 @@
 // AppStateTestSupport.swift — Fixtures shared by the AppState test files
 // (AppStateTests, AppStateStrikeTests, AppStateRecordTests,
 // AppStateRemapTests, AppStateVolumeTests): the controllable clock, the
-// call-recording audio seam, the haptics spy, the discovery feed helper, and
-// the makeState initializer wrapper. Each was a private copy inside every
+// call-recording audio seam, the haptics spy, the fake remap store, the discovery feed
+// helper, and the makeState initializer wrapper. Each was a private copy inside every
 // test class; they live here once so the fixtures cannot drift apart.
 
 import XCTest
