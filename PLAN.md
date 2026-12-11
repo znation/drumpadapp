@@ -106,6 +106,7 @@ DrumPad/
     AudioPlayback.swift      — AVAudioEngine graph, launch-time preload
     AudioInterruptionRecovery.swift — restart the engine after iOS interruptions and route changes
     AudioSessionConfig.swift — AVAudioSession seam (.playAndRecord at launch)
+    AudioBringUp.swift       — audio bring-up seam: session config + engine start + degraded retry
     ScreenAwake.swift        — idle-timer seam keeping the display awake
     MicCapture.swift         — mic capture seam (AVFoundation backend)
     MicPermission.swift      — mic-permission seam (access state + providers)
