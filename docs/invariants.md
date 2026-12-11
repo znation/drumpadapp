@@ -539,7 +539,13 @@ section title lives in exactly one file across the set, and every file stays und
   output directory to the script's own location (`URL(fileURLWithPath:
   #filePath)` → repo root) rather than the working directory, so
   `swift Tools/<script>` works from any cwd and cannot create a stray asset
-  tree. Pinned by `AssetGeneratorMirrorTests` (Tests/DrumPadAppTests).
+  tree. Pinned by `AssetGeneratorMirrorTests` (Tests/DrumPadAppTests). The
+  checked-in asset files themselves are pinned by `AssetFreshnessTests`
+  (Tests/DrumPadAppTests): each generator runs from a temp copy (output
+  anchors to its own `#filePath`, so the repo is never written) and every
+  generated file must match its checked-in counterpart — `Contents.json`
+  byte-for-byte, PNGs by decoded pixels — so any rendering-code drift fails
+  `swift test` with the regeneration command in the failure text.
 
 ## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
 
