@@ -47,11 +47,15 @@ private final class FakeScreenAwake: ScreenAwake {
 private final class FakeRestartablePlayback: PadAudio, AudioPlaybackRestarting {
     private(set) var restartCalls = 0
     let isRunning: Bool = false
+    /// When set, `restartIfStopped` throws it instead of restarting — the
+    /// injected engine-restart failure `restartAudioIfStopped` must report.
+    var restartError: (any Error)?
 
     func play(pad: Int, gain: Double) {}
 
-    func restartIfStopped() {
+    func restartIfStopped() throws {
         restartCalls += 1
+        if let restartError { throw restartError }
     }
 }
 
@@ -180,6 +184,28 @@ final class AppStateLaunchTests: XCTestCase {
         // call is a safe no-op: no crash, nothing observable.
         let state = try AppState()
         state.restartAudioIfStopped()
+    }
+
+    func testRestartAudioIfStoppedMarksDegradedWhenRestartThrows() throws {
+        // A restart that throws (no audio hardware, the session refuses) is
+        // never swallowed: the state flags itself degraded so the status
+        // area shows it and the next foreground return's `retryAudio()` runs
+        // the full bring-up. A later successful restart clears the flag —
+        // the engine is live again.
+        struct RestartFailure: Error {}
+        let fake = FakeRestartablePlayback()
+        let state = try AppState(audio: fake)
+        XCTAssertFalse(state.audioDegraded)
+        fake.restartError = RestartFailure()
+        state.restartAudioIfStopped()
+        XCTAssertTrue(state.audioDegraded,
+                      "a failed engine restart must flip audioDegraded, not vanish")
+        XCTAssertEqual(fake.restartCalls, 1)
+        fake.restartError = nil
+        state.restartAudioIfStopped()
+        XCTAssertFalse(state.audioDegraded,
+                       "a successful restart clears the degradation flag")
+        XCTAssertEqual(fake.restartCalls, 2)
     }
 
     func testSceneBecameActiveRearmsAudioEngineAfterSuccess() async {

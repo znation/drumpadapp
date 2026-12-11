@@ -74,15 +74,21 @@ final class AppState: ObservableObject {
     /// arms or a later recording commits. Reported by `RecordingGesture`
     /// through its `onCaptureFailure` callback.
     @Published private(set) var lastCaptureFailed: Bool = false
-    /// True when this state's launch degraded to silence: the audio session
-    /// configuration or the engine start threw, and `launch` kept the
-    /// default `SilentAudio`. The status area surfaces it (`RootView`), and
-    /// every foreground return retries audio (`AppStateLaunch.sceneBecameActive`
-    /// → `retryAudio()`). Cleared when a retry installs a started engine.
+    /// True when this state's audio is not live: the launch's session
+    /// configuration or engine start threw (and `launch` kept the default
+    /// `SilentAudio`), or a later engine restart threw (an interruption or
+    /// route change stopped the engine and `restartIfStopped` could not bring
+    /// it back). The status area surfaces it (`RootView`), and every
+    /// foreground return retries audio (`AppStateLaunch.sceneBecameActive`
+    /// → `restartAudioIfStopped()` / `retryAudio()`). Cleared when audio is
+    /// live again — a successful retry or a successful restart.
     @Published private(set) var audioDegraded: Bool = false
-    /// Retry closure held only while `audioDegraded`: re-runs the session
-    /// configuration and engine start. `launch` sets it in the audio catch;
-    /// `retryAudio()` clears it after a successful retry.
+    /// Retry closure re-running the session configuration and engine start:
+    /// held from the first successful `startEngine` (and by `launch`'s audio
+    /// catch when bring-up fails), so even a restart failure deep in a
+    /// session has the full bring-up available as its recovery. `retryAudio()`
+    /// guards on `audioDegraded`; `startEngine` refreshes the closure on
+    /// every success.
     private var audioRetry: (() async throws -> Void)?
     /// Seconds left before the 8 s recording auto-cap (nil when no recording
     /// is running), the pad's countdown read-out. Refreshed by
@@ -308,13 +314,10 @@ final class AppState: ObservableObject {
             // can show it, and hold a retry closure so every foreground
             // return can attempt recovery without an app restart.
             state.audioDegraded = true
-            state.audioRetry = { [weak state] in
-                guard let state else { return }
-                try await state.startEngine(audioSession: audioSession,
-                                            sampleRate: sampleRate,
-                                            sessionConfigTimeout: sessionConfigTimeout,
-                                            interruptionRecovery: audioInterruptionRecovery)
-            }
+            state.holdAudioRetry(audioSession: audioSession,
+                                 sampleRate: sampleRate,
+                                 sessionConfigTimeout: sessionConfigTimeout,
+                                 interruptionRecovery: audioInterruptionRecovery)
         }
         // A previous session's crash or force-quit mid-recording orphaned
         // its capture file (its stop() never ran, so its only deletion path
@@ -375,24 +378,55 @@ final class AppState: ObservableObject {
             system.onInterruptionBegan = { [weak self] in
                 await self?.abortRecordGesture()
             }
+            // A restart that fails after an interruption or route change is
+            // reported here instead of vanishing into silence: logged and
+            // flagged like any other audio failure, with the held bring-up
+            // retry available on the next foreground return.
+            system.onRestartFailure = { [weak self] error in
+                self?.handleAudioRestartFailure(error)
+            }
         }
         // Retain the recovery for the life of the state (see the property
         // doc): its observer blocks capture it weakly.
         audioInterruptionRecovery = interruptionRecovery
+        // Hold the bring-up retry from every successful bring-up, so a
+        // restart failure later in the session (`handleAudioRestartFailure`)
+        // still has the full recovery available, not just another plain
+        // restart attempt.
+        holdAudioRetry(audioSession: audioSession,
+                       sampleRate: sampleRate,
+                       sessionConfigTimeout: sessionConfigTimeout,
+                       interruptionRecovery: interruptionRecovery)
     }
 
-    /// Attempts to recover a degraded launch: re-runs the session
-    /// configuration and engine start that `launch`'s catch held. On success
-    /// the started engine replaces `SilentAudio` and `audioDegraded` clears;
-    /// a failure stays degraded (`startEngine` has logged it) for the next
-    /// foreground return. No-op when audio is live or the state never
+    /// Stores the closure `retryAudio()` runs: a full re-run of the session
+    /// configuration and engine start with the parameters this state's last
+    /// bring-up used. Held from the first successful `startEngine` (and by
+    /// `launch`'s audio catch when bring-up fails itself).
+    private func holdAudioRetry(audioSession: AudioSessionConfiguring,
+                                sampleRate: Double,
+                                sessionConfigTimeout: TimeInterval,
+                                interruptionRecovery: AudioInterruptionRecovering) {
+        audioRetry = { [weak self] in
+            guard let self else { return }
+            try await self.startEngine(audioSession: audioSession,
+                                       sampleRate: sampleRate,
+                                       sessionConfigTimeout: sessionConfigTimeout,
+                                       interruptionRecovery: interruptionRecovery)
+        }
+    }
+
+    /// Attempts to recover degraded audio: re-runs the session
+    /// configuration and engine start that the held retry closure captured.
+    /// On success the started engine replaces the dead backend and
+    /// `audioDegraded` clears; a failure stays degraded (`startEngine` has
+    /// logged it) for the next foreground return. No-op when the state never
     /// degraded.
     func retryAudio() async {
         guard audioDegraded, let retry = audioRetry else { return }
         do {
             try await retry()
             audioDegraded = false
-            audioRetry = nil
         } catch {
             // startEngine logged this failure; stay degraded.
         }
@@ -406,9 +440,32 @@ final class AppState: ObservableObject {
     /// default `SilentAudio` backend (and any non-restartable fake) a safe
     /// no-op, and the guarded no-op-while-running behavior lives in
     /// `AudioPlayback.restartIfStopped` — this adds no second start path and
-    /// never double-starts a running engine.
+    /// never double-starts a running engine. A restart that throws is never
+    /// swallowed: it logs, flips `audioDegraded` (so the status area shows
+    /// it and the next foreground return's `retryAudio()` runs the full
+    /// bring-up), and a restart that succeeds clears the flag — the engine
+    /// is live again.
     func restartAudioIfStopped() {
-        (audio as? AudioPlaybackRestarting)?.restartIfStopped()
+        guard let playback = audio as? AudioPlaybackRestarting else { return }
+        do {
+            try playback.restartIfStopped()
+            if audioDegraded {
+                audioDegraded = false
+            }
+        } catch {
+            handleAudioRestartFailure(error)
+        }
+    }
+
+    /// Reports an engine restart that failed (an ended interruption or a
+    /// route change the foreground restart could not undo): one logged line
+    /// naming the stage and error, and `audioDegraded` for the status area —
+    /// the same "never silent" contract the launch degrade path holds. The
+    /// held bring-up retry (from the last successful `startEngine`) is the
+    /// recovery the next foreground return runs.
+    private func handleAudioRestartFailure(_ error: any Error) {
+        logAudioFailure(stage: "engine restart", error: error)
+        audioDegraded = true
     }
 
     /// One line naming the audio stage that failed and the error, so a

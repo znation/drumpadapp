@@ -823,7 +823,7 @@ commit when a merge changes a guarantee.
 - Interruption/route-change recovery: `AudioPlayback` exposes `isRunning`
   (read-through to `engine.isRunning`) and `restartIfStopped()` (restarts
   only when stopped — a no-op while running; the preloaded graph survives an
-  interruption). `SystemAudioInterruptionRecovery` (iOS) observes
+  interruption; THROWS when the restart fails, never swallowing it). `SystemAudioInterruptionRecovery` (iOS) observes
   `AVAudioSession.interruptionNotification` — restarting only when the
   interruption ended with `.shouldResume` — and
   `AVAudioEngineConfigurationChangeNotification`; its parsing handlers are
@@ -834,10 +834,16 @@ commit when a merge changes a guarantee.
   stays unchanged), with the state captured weakly to avoid a
   state↔recovery retain cycle — so an in-flight record gesture ends through
   `abortRecordGesture()` instead of committing the truncated capture; a BEGAN
-  payload never restarts playback. Pinned by
+  payload never restarts playback. A restart that FAILS on either notification
+  path (ended interruption with `.shouldResume`, route change) reports through
+  the injectable `onRestartFailure` handler — set by `AppState.startEngine` on
+  the system instance like `onInterruptionBegan` — which logs the failure and
+  flips `audioDegraded` instead of letting the pads go silent with no signal.
+  Pinned by
   `testInterruptionBeganInvokesHandlerOnceAndRestartsNothing`,
-  `testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler`, and
-  `testMalformedOrMissingPayloadInvokesNothing`. The wiring half —
+  `testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler`,
+  `testMalformedOrMissingPayloadInvokesNothing`, and
+  `testFailedRestartReportsThroughOnRestartFailureHook`. The wiring half —
   `startEngine` attaching the hook to a `SystemAudioInterruptionRecovery`
   so a BEGAN interruption aborts the in-flight gesture — is pinned by
   `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`
@@ -898,6 +904,12 @@ commit when a merge changes a guarantee.
   bring-up and clears the flag only on success (a failed retry stays
   degraded), and `sceneBecameActive()` retries on every foreground return
   while degraded (`RootView.degradedAudioNote` renders the status-area note).
+  The same contract covers a failed engine restart mid-session:
+  `restartAudioIfStopped()` and the recovery's `onRestartFailure` hook route
+  the throw to `handleAudioRestartFailure` (logs stage "engine restart",
+  flips `audioDegraded`), and `startEngine` holds the retry closure from
+  every successful bring-up, so the next foreground return's `retryAudio()`
+  has the full bring-up available; a successful restart clears the flag.
   Pinned by `testLaunchConfiguresAudioSessionExactlyOnce`,
   `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`,
   `testFailedLaunchMarksAudioDegradedForStatusArea`,
@@ -922,9 +934,13 @@ commit when a merge changes a guarantee.
   the conditional cast on `AudioPlaybackRestarting` makes the call a safe
   no-op on the default `SilentAudio` backend, and no-op while running is the
   guard inside `AudioPlayback.restartIfStopped` (no second start path, no
-  double-start). Pinned by
+  double-start). A restart that throws is reported, not swallowed:
+  `restartAudioIfStopped()` logs the stage and flips `audioDegraded` (a
+  successful restart clears it), so the failure is visible and retryable.
+  Pinned by
   `testRestartAudioIfStoppedForwardsToRestartableBackend`,
   `testRestartAudioIfStoppedIsSafeNoOpOnSilentBackend`,
+  `testRestartAudioIfStoppedMarksDegradedWhenRestartThrows`,
   `testSceneBecameActiveRearmsAudioEngineAfterSuccess`, and
   `testSceneBecameActiveNeverRestartsAudioAfterFailure`. Manual iPad check: with
   Auto-Lock enabled, several minutes of pad-only play leave the display on and

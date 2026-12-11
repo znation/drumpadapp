@@ -25,6 +25,9 @@ private final class FakePlayback: PadAudio, AudioPlaybackRestarting {
     private(set) var isRunning = true
     private(set) var startCount = 0
     private(set) var playCalls: [(pad: Int, gain: Double)] = []
+    /// When set, `restartIfStopped` throws it instead of restarting — the
+    /// injected engine-restart failure the recovery must report.
+    var restartError: (any Error)?
 
     func play(pad: Int, gain: Double) { playCalls.append((pad, gain)) }
 
@@ -32,8 +35,9 @@ private final class FakePlayback: PadAudio, AudioPlaybackRestarting {
     /// running flag is lost, the graph survives.
     func simulateInterruption() { isRunning = false }
 
-    func restartIfStopped() {
+    func restartIfStopped() throws {
         guard !isRunning else { return }
+        if let restartError { throw restartError }
         startCount += 1
         isRunning = true
     }
@@ -61,11 +65,11 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
 
     // MARK: Criterion 1 — restart flips the flag back and plays resume
 
-    func testRestartAfterSimulatedInterruptionFlipsFlagAndPlaysResume() {
+    func testRestartAfterSimulatedInterruptionFlipsFlagAndPlaysResume() throws {
         let playback = FakePlayback()
         playback.simulateInterruption()
         XCTAssertFalse(playback.isRunning)
-        playback.restartIfStopped()
+        try playback.restartIfStopped()
         XCTAssertTrue(playback.isRunning)
         XCTAssertEqual(playback.startCount, 1)
         playback.play(pad: 3, gain: 0.5)
@@ -98,10 +102,10 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
 
     // MARK: Criterion 2 — restart while running is a no-op
 
-    func testRestartIfStoppedWhileRunningIsNoOp() {
+    func testRestartIfStoppedWhileRunningIsNoOp() throws {
         let playback = FakePlayback()
         XCTAssertTrue(playback.isRunning)
-        playback.restartIfStopped()
+        try playback.restartIfStopped()
         XCTAssertEqual(playback.startCount, 0, "a redundant restart must not start again")
         XCTAssertTrue(playback.isRunning)
     }
@@ -219,6 +223,47 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         XCTAssertEqual(playback.startCount, 0)
         XCTAssertTrue(playback.isRunning, "nothing stopped the engine, and nothing restarts it")
         await fulfillment(of: [fired], timeout: 0.1)
+    }
+
+    /// A restart that throws (no audio hardware, the session refuses) is
+    /// reported through `onRestartFailure` on both notification paths — the
+    /// failure is never swallowed into signal-free silence — and a restart
+    /// that succeeds reports nothing.
+    func testFailedRestartReportsThroughOnRestartFailureHook() async {
+        struct RestartFailure: Error {}
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        playback.restartError = RestartFailure()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        let failures = HandlerCounter()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recovery.onRestartFailure = { _ in
+                failures.count += 1
+                continuation.resume()
+            }
+            recovery.handleConfigurationChange()
+        }
+        XCTAssertEqual(failures.count, 1, "the failed restart must report once")
+        XCTAssertFalse(playback.isRunning, "a failed restart leaves the engine stopped")
+        // The ended-interruption path reports too.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recovery.onRestartFailure = { _ in
+                failures.count += 1
+                continuation.resume()
+            }
+            recovery.handleInterruption(userInfo: [
+                "AVAudioSessionInterruptionType": 0,  // ended
+                "AVAudioSessionInterruptionOption": 1, // .shouldResume
+            ])
+        }
+        XCTAssertEqual(failures.count, 2)
+        // With no hook set, a failed restart is still survivable (the seam
+        // never crashes); the app layer always sets the hook on the system
+        // instance.
+        let unhooked = SystemAudioInterruptionRecovery()
+        unhooked.startObserving(on: playback)
+        unhooked.handleConfigurationChange()
     }
 
     // MARK: Criterion 4 — the macOS factory is the no-op

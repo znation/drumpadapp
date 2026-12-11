@@ -65,16 +65,16 @@ final class AudioPlaybackTests: XCTestCase {
     /// of the interruption-recovery guarantee — without it the pads stay
     /// silent for the rest of the session after an iOS interruption.
     /// Requires a host whose audio hardware accepts `engine.start()` (the
-    /// project's test host does; a start failure leaves the engine stopped,
-    /// the documented degrade-to-silence path).
-    func testRestartIfStoppedStartsTheStoppedEngineAndIsNoOpWhileRunning() {
+    /// project's test host does; a start failure throws to the caller —
+    /// which logs and flags the degraded state — leaving the engine stopped).
+    func testRestartIfStoppedStartsTheStoppedEngineAndIsNoOpWhileRunning() throws {
         let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5]])
         XCTAssertFalse(playback.isRunning)
-        playback.restartIfStopped()
+        try playback.restartIfStopped()
         XCTAssertTrue(playback.isRunning,
                       "restartIfStopped must start the stopped engine")
         // A second call is the documented no-op: still running, no trap.
-        playback.restartIfStopped()
+        try playback.restartIfStopped()
         XCTAssertTrue(playback.isRunning)
     }
 

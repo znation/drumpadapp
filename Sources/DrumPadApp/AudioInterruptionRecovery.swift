@@ -22,7 +22,9 @@ protocol AudioPlaybackRestarting: AnyObject {
     /// Whether the playback engine is currently running.
     var isRunning: Bool { get }
     /// Restarts the engine only when it is stopped; a no-op while running.
-    func restartIfStopped()
+    /// Throws when the restart fails, so the caller can report it instead of
+    /// letting the pads go silent with no signal.
+    func restartIfStopped() throws
 }
 
 // MARK: - Recovery seam
@@ -71,6 +73,14 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     /// hosts; the `AudioInterruptionRecovering` protocol stays unchanged.
     var onInterruptionBegan: (@MainActor () async -> Void)?
 
+    /// A failed playback restart's report hook (set by `AppState.startEngine`
+    /// on the system instance, like `onInterruptionBegan`): runs on the main
+    /// actor when an ended interruption or a route change stopped the engine
+    /// and the restart threw, so the failure is logged and surfaced instead
+    /// of vanishing into silence. Default nil — the no-op half for tests,
+    /// previews, and macOS hosts.
+    var onRestartFailure: (@MainActor (any Error) -> Void)?
+
     private weak var playback: AudioPlaybackRestarting?
     private var tokens: [NSObjectProtocol] = []
 
@@ -115,7 +125,7 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
         case InterruptionKey.typeEnded:
             let options = (userInfo[InterruptionKey.option] as? NSNumber)?.intValue ?? 0
             guard options & InterruptionKey.shouldResume != 0 else { return }
-            playback?.restartIfStopped()
+            restartPlayback()
         default:
             break
         }
@@ -125,7 +135,21 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     /// can stop the engine): restarts only if the engine actually stopped —
     /// the guard lives in `restartIfStopped`.
     func handleConfigurationChange() {
-        playback?.restartIfStopped()
+        restartPlayback()
+    }
+
+    /// The shared restart path: a failed restart reports through
+    /// `onRestartFailure` (main-actor hop, like the began handler) instead of
+    /// being swallowed — the engine stays stopped, and the app layer logs and
+    /// surfaces the failure so the pads' silence is never signal-free.
+    private func restartPlayback() {
+        guard let playback else { return }
+        do {
+            try playback.restartIfStopped()
+        } catch {
+            guard let handler = onRestartFailure else { return }
+            Task { @MainActor in handler(error) }
+        }
     }
 }
 

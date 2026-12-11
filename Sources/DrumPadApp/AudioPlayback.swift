@@ -96,11 +96,13 @@ final class AudioPlayback: PadAudio, AudioPlaybackRestarting {
 
     /// Restarts the engine only when it is stopped (after an interruption or
     /// a route change); a no-op while it is running, so a redundant call can
-    /// never double-start. A start failure leaves the engine stopped — the
-    /// app degrades to silence on the next strike, the launch contract.
-    func restartIfStopped() {
+    /// never double-start. Throws when the restart fails (no audio hardware,
+    /// the session refuses): the engine stays stopped, and the caller reports
+    /// the failure — a swallowed restart failure would leave the pads silent
+    /// with zero signal, the same swallow the launch path rejects.
+    func restartIfStopped() throws {
         guard !engine.isRunning else { return }
-        try? engine.start()
+        try engine.start()
     }
 
     /// Plays the pad's preloaded buffer at the given linear gain: sets the
