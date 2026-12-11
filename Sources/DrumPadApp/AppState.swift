@@ -25,6 +25,15 @@ final class AppState: ObservableObject {
     /// actor, so an actor-isolated static here is a Swift 6 concurrency error.
     nonisolated static let defaultSampleRate: Double = 48_000
 
+    /// The bound on the session-configuration await (seconds). The system's
+    /// activation completion may never fire; without a bound `launch` would
+    /// show its ProgressView forever. A real activation completes in well
+    /// under a second, so the bound is generous — exceeding it means the
+    /// hang is real, and the degrade-to-silence contract (surfaced status,
+    /// retry on the next foreground return) takes over. `nonisolated`:
+    /// default-argument expressions evaluate off the main actor.
+    nonisolated static let defaultSessionConfigTimeout: TimeInterval = 10
+
     /// The default clock: the monotonic system uptime, not the wall clock.
     /// Every consumer of `now` measures a duration — flash expiry
     /// (`strike time + 0.2 s`), and the record gesture's long-press threshold
@@ -267,6 +276,7 @@ final class AppState: ObservableObject {
                        appVersion: String = AppVersion.summary(),
                        now: @escaping () -> Double = AppState.defaultClock,
                        audioSession: AudioSessionConfiguring = launchDefaultAudioSessionConfig(),
+                       sessionConfigTimeout: TimeInterval = AppState.defaultSessionConfigTimeout,
                        audioInterruptionRecovery: AudioInterruptionRecovering = launchDefaultAudioInterruptionRecovery()) async throws -> AppState {
         let state = try AppState(sampleRate: sampleRate, kitAssignment: kitAssignment, kitName: kitName, appVersion: appVersion, now: now,
                                  permission: SystemMicPermissionProvider(),
@@ -276,6 +286,7 @@ final class AppState: ObservableObject {
         do {
             try await state.startEngine(audioSession: audioSession,
                                         sampleRate: sampleRate,
+                                        sessionConfigTimeout: sessionConfigTimeout,
                                         interruptionRecovery: audioInterruptionRecovery)
         } catch {
             // No audio hardware (or the engine refused to start): stay
@@ -288,6 +299,7 @@ final class AppState: ObservableObject {
                 guard let state else { return }
                 try await state.startEngine(audioSession: audioSession,
                                             sampleRate: sampleRate,
+                                            sessionConfigTimeout: sessionConfigTimeout,
                                             interruptionRecovery: audioInterruptionRecovery)
             }
         }
@@ -308,9 +320,14 @@ final class AppState: ObservableObject {
     /// diagnosable trace instead of a silent catch-all.
     func startEngine(audioSession: AudioSessionConfiguring,
                      sampleRate: Double,
+                     sessionConfigTimeout: TimeInterval = AppState.defaultSessionConfigTimeout,
                      interruptionRecovery: AudioInterruptionRecovering) async throws {
         do {
-            try await audioSession.configureForPlayRecord()
+            // Bounded: the system's activation completion may never fire, and
+            // an unbounded await would hang launch forever. A timeout throws
+            // into this same catch — the stage is logged like any other
+            // session failure, and launch's degrade contract takes over.
+            try await audioSession.configureForPlayRecord(boundedBy: sessionConfigTimeout)
         } catch {
             logAudioFailure(stage: "session configuration", error: error)
             throw error

@@ -22,6 +22,100 @@ struct NoAudioSessionConfig: AudioSessionConfiguring {
     func configureForPlayRecord() async throws {}
 }
 
+/// Thrown when a session-configuration await ran past its bound without
+/// completing: the system's activation completion never fired, or the
+/// off-main `setActive` never returned. The caller's degrade-to-silence
+/// contract turns the hang into a surfaced, retryable state instead of a
+/// launch that never settles.
+enum AudioSessionConfigError: Error, LocalizedError {
+    /// The configuration await ran past its bound without completing.
+    case timeout(seconds: Double)
+
+    var errorDescription: String? {
+        switch self {
+        case .timeout(let seconds):
+            return "Audio session activation did not complete within \(seconds) seconds"
+        }
+    }
+}
+
+/// Resumes a checked continuation at most once: the configuration task and
+/// the timeout task race, the first to resolve wins, and later resolutions
+/// are dropped. `@unchecked Sendable` because the state is guarded by
+/// `lock`; the continuation itself is resumed exactly once.
+private final class FirstResolver: @unchecked Sendable {
+    private let lock = NSLock()
+    private var resolved = false
+    private let continuation: CheckedContinuation<Void, Error>
+
+    init(_ continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func resolve(_ result: Result<Void, Error>) {
+        lock.lock()
+        guard !resolved else {
+            lock.unlock()
+            return
+        }
+        resolved = true
+        lock.unlock()
+        switch result {
+        case .success:
+            continuation.resume()
+        case .failure(let error):
+            continuation.resume(throwing: error)
+        }
+    }
+}
+
+extension AudioSessionConfiguring {
+    /// Awaits `configureForPlayRecord()` bounded by `timeout` seconds.
+    ///
+    /// The system's activation completion (or the off-main `setActive`
+    /// below iOS 27) may never return: an unbounded await would leave
+    /// `AppState.launch` showing its ProgressView forever — the app
+    /// unusable until a force-quit. Racing the configuration against a
+    /// bounded sleep turns that hang into a thrown
+    /// `AudioSessionConfigError.timeout`, which the caller's existing
+    /// degrade contract (log the stage, flip `audioDegraded`, retry on the
+    /// next foreground return) already handles.
+    ///
+    /// Whichever side settles first wins; the continuation resumes exactly
+    /// once (`FirstResolver`). On a timeout the configuration task is
+    /// cancelled and its eventual result dropped: a cooperative
+    /// configuration ends on cancellation, while a parked system
+    /// completion leaks one suspended task per attempt — the price of not
+    /// waiting on it.
+    func configureForPlayRecord(boundedBy timeout: TimeInterval) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let resolver = FirstResolver(continuation)
+            let configTask = Task {
+                do {
+                    try await self.configureForPlayRecord()
+                    resolver.resolve(.success(()))
+                } catch {
+                    resolver.resolve(.failure(error))
+                }
+            }
+            Task {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(max(0, timeout) * 1_000_000_000))
+                } catch {
+                    // Nothing cancels this task; the bound must fire even
+                    // under cancellation pressure. Resolving anyway keeps
+                    // the race first-wins either way.
+                }
+                // Resolve BEFORE cancelling: a cooperative configuration
+                // throws CancellationError the moment it is cancelled, and
+                // that must not win the race against the timeout.
+                resolver.resolve(.failure(AudioSessionConfigError.timeout(seconds: timeout)))
+                configTask.cancel()
+            }
+        }
+    }
+}
+
 /// Runs `work` on a background queue and awaits the result, so a blocking
 /// synchronous call never executes on (or blocks) the caller's thread. Used
 /// by the below-iOS-27 activation path, where the only available API —

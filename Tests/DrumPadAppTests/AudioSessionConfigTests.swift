@@ -6,6 +6,22 @@
 import XCTest
 @testable import DrumPadApp
 
+/// Test fake: a session configuration that never completes on its own — the
+/// hang the bounded wrapper exists for. The sleep is cooperative
+/// (cancellable), so a cancelled configuration task ends promptly.
+private final class HangingAudioSessionConfig: AudioSessionConfiguring {
+    private(set) var wasCancelled = false
+
+    func configureForPlayRecord() async throws {
+        do {
+            try await Task.sleep(nanoseconds: 3_600_000_000_000) // an hour
+        } catch is CancellationError {
+            wasCancelled = true
+            throw CancellationError()
+        }
+    }
+}
+
 final class AudioSessionConfigTests: XCTestCase {
     func testPerformOffMainRunsWorkOffTheMainThread() async throws {
         // Would fail under the old shape: a synchronous activation executed
@@ -29,5 +45,59 @@ final class AudioSessionConfigTests: XCTestCase {
         } catch {
             XCTAssertTrue(error is Boom)
         }
+    }
+
+    func testBoundedConfigureThrowsTimeoutWhenTheConfigurationHangs() async throws {
+        // The hang the bound exists for (found by the robustness role
+        // 2026-12-11): the system's activation completion may never fire, so
+        // the configuration await may never resume. Without the bound, launch
+        // shows its ProgressView forever; with it the timeout wins the race
+        // and the caller's degrade contract takes over.
+        let fake = HangingAudioSessionConfig()
+        let started = Date()
+        do {
+            try await fake.configureForPlayRecord(boundedBy: 0.05)
+            XCTFail("expected the timeout to throw")
+        } catch {
+            guard case AudioSessionConfigError.timeout(let seconds) = error else {
+                return XCTFail("expected .timeout, got \(error)")
+            }
+            XCTAssertEqual(seconds, 0.05)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2,
+                          "the timeout must fire at the bound, not wait the hang out")
+        // The configuration task is cancelled after the timeout resolves, so
+        // a cooperative configuration does not keep running behind the
+        // degrade. Let the main actor drain the cancelled task first.
+        for _ in 0..<50 {
+            if fake.wasCancelled { break }
+            await Task.yield()
+        }
+        XCTAssertTrue(fake.wasCancelled,
+                      "the hung configuration task must be cancelled on timeout")
+    }
+
+    func testBoundedConfigurePropagatesTheConfigurationError() async throws {
+        // The bound must not rewrite outcomes: a throwing configuration
+        // propagates its OWN error, not the timeout's — the caller logs the
+        // real failure stage.
+        struct Boom: Error {}
+        final class ThrowingConfig: AudioSessionConfiguring {
+            func configureForPlayRecord() async throws { throw Boom() }
+        }
+        do {
+            try await ThrowingConfig().configureForPlayRecord(boundedBy: 5)
+            XCTFail("expected the configuration's error to propagate")
+        } catch {
+            XCTAssertTrue(error is Boom,
+                          "a fast configuration failure must surface as itself, not a timeout")
+        }
+    }
+
+    func testTimeoutErrorDescriptionNamesTheBound() {
+        // The invariants' error-description convention: the message names the
+        // offending value — here, the bound that elapsed.
+        XCTAssertEqual(AudioSessionConfigError.timeout(seconds: 10).localizedDescription,
+                       "Audio session activation did not complete within 10.0 seconds")
     }
 }

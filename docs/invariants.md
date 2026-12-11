@@ -19,6 +19,9 @@ commit when a merge changes a guarantee.
   convention: its `.unavailable` description names the cause (no microphone permission or
   hardware) and the fix (grant access in Settings). Pinned by
   `testUnavailableErrorDescriptionNamesCauseAndFix` (Tests/DrumPadAppTests/MicCaptureTests.swift).
+- The app layer's `AudioSessionConfigError` (Sources/DrumPadApp/AudioSessionConfig.swift)
+  follows it too: `.timeout(seconds:)`'s description names the bound that elapsed. Pinned by
+  `testTimeoutErrorDescriptionNamesTheBound` (Tests/DrumPadAppTests/AudioSessionConfigTests.swift).
 
 ## RecordingSession (record-gesture state machine)
 
@@ -847,8 +850,25 @@ commit when a merge changes a guarantee.
   long-press recording plays back from its pad. `performOffMain` (any platform)
   is pinned by `AudioSessionConfigTests` (work runs off the main thread,
   result and error propagate); the iOS-27-and-below activation paths themselves
-  need a real device/simulator launch to observe. A degraded launch is never
-  silent: `startEngine` logs one line naming the failing stage (session
+  need a real device/simulator launch to observe.
+- The configuration await is bounded (`configureForPlayRecord(boundedBy:)`,
+  reached from `startEngine` with `AppState.launch`'s `sessionConfigTimeout:`,
+  default `AppState.defaultSessionConfigTimeout` = 10 s): the system's
+  activation completion may never fire, and an unbounded await would leave
+  launch's ProgressView up forever — the app unusable until a force-quit.
+  The first of (configuration result, timeout) wins through a first-resolver
+  continuation that resumes exactly once; a timeout throws
+  `AudioSessionConfigError.timeout` into the same logged degrade path as any
+  other session failure, and the configuration task is cancelled after the
+  timeout resolves (resolve-before-cancel, so a cooperative configuration's
+  `CancellationError` can never win the race). A parked system completion
+  leaks one suspended task per attempt — the price of not waiting on it.
+  Pinned by `testBoundedConfigureThrowsTimeoutWhenTheConfigurationHangs`,
+  `testBoundedConfigurePropagatesTheConfigurationError`,
+  `testTimeoutErrorDescriptionNamesTheBound` (Tests/DrumPadAppTests/AudioSessionConfigTests.swift)
+  and `testLaunchBoundsAHangingSessionConfiguration`
+  (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
+- A degraded launch is never silent: `startEngine` logs one line naming the failing stage (session
   configuration or engine start) and its error, `launch`'s catch flips
   `audioDegraded` and holds a retry closure, `retryAudio()` re-runs the
   bring-up and clears the flag only on success (a failed retry stays

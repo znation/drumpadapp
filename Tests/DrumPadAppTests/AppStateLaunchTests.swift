@@ -20,6 +20,16 @@ private final class FakeAudioSessionConfig: AudioSessionConfiguring {
     }
 }
 
+/// Test fake: a session configuration that never completes on its own — the
+/// launch hang the session-configuration bound exists for. The sleep is
+/// cooperative (cancellable), so a cancelled configuration task ends
+/// promptly.
+private final class HangingAudioSessionConfig: AudioSessionConfiguring {
+    func configureForPlayRecord() async throws {
+        try await Task.sleep(nanoseconds: 3_600_000_000_000) // an hour
+    }
+}
+
 /// Test fake: records the screen-awake calls a launch makes, so the success
 /// path (keeps the display awake) and the failure path (touches nothing) can
 /// be told apart.
@@ -320,6 +330,24 @@ final class AppStateLaunchTests: XCTestCase {
         let state = try await AppState.launch(audioSession: fake)
         XCTAssertTrue(state.audioDegraded,
                       "a degraded launch must mark the state so the status area can surface it")
+    }
+
+    func testLaunchBoundsAHangingSessionConfiguration() async throws {
+        // The hang the bound exists for (found by the robustness role
+        // 2026-12-11): the system's activation completion may never fire, and
+        // an unbounded await leaves `launch` showing its ProgressView forever
+        // — the app unusable until a force-quit. Pre-fix this test waits the
+        // fake's hour-long sleep out and never returns; with the bound the
+        // launch settles in ~the bound and degrades to silence, where the
+        // status area surfaces it and the next foreground return retries.
+        let started = Date()
+        let state = try await AppState.launch(audioSession: HangingAudioSessionConfig(),
+                                              sessionConfigTimeout: 0.05)
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertLessThan(elapsed, 2,
+                          "launch must settle on the bound, not wait the hang out")
+        XCTAssertTrue(state.audioDegraded,
+                      "a timed-out session configuration degrades to silence, never hangs")
     }
 
     func testRetryAudioClearsDegradedAfterSuccessfulRetry() async throws {
