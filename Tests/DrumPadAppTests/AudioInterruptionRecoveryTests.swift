@@ -84,11 +84,13 @@ private func beganPayload() -> [String: Any] {
 /// because the tests pin the playback's restart outcome and the recovery's
 /// handler behavior.
 ///
-/// Deliberately inline: the tests that need the engine RUNNING
-/// (`testRestartAfterSimulatedInterruptionFlipsFlagAndPlaysResume`,
-/// `testRestartIfStoppedWhileRunningIsNoOp`), that stop the engine
-/// mid-test (`testConfigurationChangeRestartsOnlyWhenStopped`), that never
-/// stop it (`testMalformedOrMissingPayloadInvokesNothing`), and
+/// Deliberately inline: the test that pins the playback's restart contract
+/// directly, with no recovery involved
+/// (`testRestartAfterSimulatedInterruptionFlipsFlagAndPlaysResume`), the test
+/// that needs the engine RUNNING
+/// (`testRestartIfStoppedWhileRunningIsNoOp`), the test that stops the engine
+/// mid-test (`testConfigurationChangeRestartsOnlyWhenStopped`), the test that
+/// never stops it (`testMalformedOrMissingPayloadInvokesNothing`), and
 /// `testStrikeAfterRecoveryRunsTheRecoveredPlayback`, whose state
 /// construction interleaves between the stop and the observation.
 private func makeInterruptedObservedPlayback() -> (playback: FakePlayback,
