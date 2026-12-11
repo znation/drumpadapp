@@ -48,10 +48,11 @@ func makeState(clock: Clock,
                permission: MicPermissionProvider = GrantedMicPermissionProvider(),
                remapStore: RemapStore = NoRemapStore(),
                volumeStore: VolumeStore = NoVolumeStore(),
-               haptics: PadHaptics = SilentHaptics()) throws -> AppState {
+               haptics: PadHaptics = SilentHaptics(),
+               testSweepInterval: Double = AppState.defaultTestSweepInterval) throws -> AppState {
     try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
                  permission: permission, remapStore: remapStore, volumeStore: volumeStore,
-                 haptics: haptics)
+                 haptics: haptics, testSweepInterval: testSweepInterval)
 }
 
 /// Fake `RemapStore`: records every `save(_:)` and serves the most recent

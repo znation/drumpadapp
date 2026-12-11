@@ -156,8 +156,13 @@ struct RootView: View {
         // mode, so an abandoned "Start remap" never strands the session:
         // after a close, strikes trigger normally and recording is not
         // blocked. A completed bind already consumed `learningPad` inside
-        // `routedOutcome`, so this is a no-op then.
-        .sheet(isPresented: $showingGrownUps, onDismiss: { appState.stopLearning() }) {
+        // `routedOutcome`, so this is a no-op then. The dismissal also
+        // cancels an in-flight "Test all pads" sweep: closing the sheet
+        // must not leave the kit playing on its own.
+        .sheet(isPresented: $showingGrownUps, onDismiss: {
+            appState.stopLearning()
+            appState.stopTestSweep()
+        }) {
             GrownUpsSheet(appState: appState)
         }
         .alert(Self.micPromptTitle, isPresented: $showingMicPrompt) {

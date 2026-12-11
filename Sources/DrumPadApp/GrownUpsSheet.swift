@@ -136,6 +136,16 @@ struct GrownUpsSheet: View {
                     ), in: PadSession.volumeRange)
                         .accessibilityLabel("Master volume")
                 }
+                Section("Sounds") {
+                    // Non-destructive: the sweep only plays sound — no
+                    // binding, recording, or persistence changes — so the
+                    // same plain-tap harmlessness class as "How to
+                    // connect"; no `LongPressRow` gate. Ignored while a
+                    // recording is armed (`AppState.toggleTestSweep`).
+                    Button(Self.testSweepRowTitle(isSweeping: appState.isTestSweeping)) {
+                        appState.toggleTestSweep()
+                    }
+                }
                 Section("Recordings") {
                     // When microphone access is denied, recording is a
                     // silent no-op and iOS never re-prompts — say why the
@@ -222,6 +232,14 @@ struct GrownUpsSheet: View {
     /// `GrownUpsSheetWordingTests`.
     static func remapRowTitle(learningPad: Int?) -> String {
         learningPad == nil ? "Start remap" : "Stop learning"
+    }
+
+    /// The Sounds section's row title: "Test all pads" while no sweep is
+    /// running, "Stop test" while one is — pure static read-out of
+    /// `appState.isTestSweeping`; the sweep itself lives in
+    /// `AppState.runTestSweep`. Pinned by `GrownUpsSheetWordingTests`.
+    static func testSweepRowTitle(isSweeping: Bool) -> String {
+        isSweeping ? "Stop test" : "Test all pads"
     }
 
     /// The Remap section's shortfall read-out: nil once the session is

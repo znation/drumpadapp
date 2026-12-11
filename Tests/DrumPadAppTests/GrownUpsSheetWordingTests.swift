@@ -21,6 +21,15 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertEqual(GrownUpsSheet.remapRowTitle(learningPad: 15), "Stop learning")
     }
 
+    /// The Sounds row offers "Test all pads" while no sweep is running and
+    /// "Stop test" while one is — a swapped branch would show the wrong
+    /// action on the sweep toggle (the title names what the row's tap will
+    /// do).
+    func testTestSweepRowTitleTogglesWithSweepState() {
+        XCTAssertEqual(GrownUpsSheet.testSweepRowTitle(isSweeping: false), "Test all pads")
+        XCTAssertEqual(GrownUpsSheet.testSweepRowTitle(isSweeping: true), "Stop test")
+    }
+
     /// The Connection row names the endpoint the app sees
     /// ("Connected controller: SMC-PAD") and falls back to the exact
     /// "No controller connected" wording when no endpoint is registered —

@@ -34,6 +34,13 @@ final class AppState: ObservableObject {
     /// default-argument expressions evaluate off the main actor.
     nonisolated static let defaultSessionConfigTimeout: TimeInterval = 10
 
+    /// Seconds between two pads of the grown-ups "Test all pads" sweep:
+    /// 16 pads at this interval ≈ 4.5 s per sweep — slow enough to hear
+    /// each pad, short enough to stay one gesture. Tests inject a much
+    /// shorter interval. `nonisolated`: default-argument expressions
+    /// evaluate off the main actor.
+    nonisolated static let defaultTestSweepInterval: Double = 0.3
+
     /// The default clock: the monotonic system uptime, not the wall clock.
     /// Every consumer of `now` measures a duration — flash expiry
     /// (`strike time + 0.2 s`), and the record gesture's long-press threshold
@@ -118,6 +125,10 @@ final class AppState: ObservableObject {
     /// without waiting for a strike. In-memory only; a fresh state starts
     /// empty and `restorePadSounds()` empties it again.
     @Published private(set) var recordedPads: [Int] = []
+    /// True while a "Test all pads" sweep is playing the kit back (see
+    /// `runTestSweep`); the grown-ups sheet's Sounds row reads it to title
+    /// itself "Stop test".
+    @Published private(set) var isTestSweeping: Bool = false
 
     private let session: PadSession
     /// True when this session's launch found persisted remap bindings in the
@@ -180,6 +191,14 @@ final class AppState: ObservableObject {
     /// The controller-activity log backing `midiActivity`: every event
     /// routed through `routeStrike` is appended; `sync()` mirrors it.
     private var midiLog = MIDIActivityLog()
+    /// The in-flight "Test all pads" sweep's task (nil when idle). Cancelled
+    /// by `toggleTestSweep` / `stopTestSweep` and by the sheet's dismissal;
+    /// `runTestSweep`'s defer clears `isTestSweeping` when it ends.
+    private var testSweepTask: Task<Void, Never>?
+    /// Seconds between two pads of a "Test all pads" sweep (an init-seam
+    /// parameter so tests inject a short interval instead of the 0.3 s
+    /// real-time default).
+    private let testSweepInterval: Double
 
     /// Creates the app state.
     ///
@@ -198,7 +217,8 @@ final class AppState: ObservableObject {
          bluetooth: BluetoothStatusProvider = AllowedBluetoothStatusProvider(),
          remapStore: RemapStore = NoRemapStore(),
          volumeStore: VolumeStore = NoVolumeStore(),
-         haptics: PadHaptics = SilentHaptics()) throws {
+         haptics: PadHaptics = SilentHaptics(),
+         testSweepInterval: Double = AppState.defaultTestSweepInterval) throws {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
                                       savedBindings: savedBindings)
@@ -216,6 +236,7 @@ final class AppState: ObservableObject {
         self.remapStore = remapStore
         self.volumeStore = volumeStore
         self.haptics = haptics
+        self.testSweepInterval = testSweepInterval
         self.kitName = kitName
         self.appVersion = appVersion
         learningPad = nil
@@ -530,6 +551,50 @@ final class AppState: ObservableObject {
     /// Disarms learn mode; strikes after this trigger normally.
     func stopLearning() {
         learningPad = nil
+    }
+
+    // MARK: - Test sweep
+
+    /// Plays every pad once, in reading order, at the session master volume
+    /// — the grown-ups "Test all pads" sweep: sound only, no flash, no
+    /// haptics, so a grown-up hears the whole kit (or this session's
+    /// recorded overrides, which ride the same loaded buffers) in one
+    /// gesture. `masterVolume` is the strike-equivalent gain: a strike at
+    /// velocity 127 goes through `PadMapper.gain`, which is 1.0, so the
+    /// sweep plays each pad exactly as a full-velocity strike would at the
+    /// slider's volume.
+    ///
+    /// The sleep precedes the cancel-check, so cancellation lands between
+    /// pads, never mid-sequence, and the defer clears the published flag
+    /// however the sweep ends — completion, cancellation, or a zero-pad
+    /// range.
+    func runTestSweep() async {
+        isTestSweeping = true
+        defer { isTestSweeping = false }
+        for pad in PadLayout.padRange {
+            audio.play(pad: pad, gain: masterVolume)
+            try? await Task.sleep(nanoseconds: UInt64(testSweepInterval * 1_000_000_000))
+            if Task.isCancelled { break }
+        }
+    }
+
+    /// Toggles the sweep from the grown-ups sheet's Sounds row: cancels the
+    /// in-flight sweep, or — when a recording gesture is armed — does
+    /// nothing (a sweep must never bleed into a child's armed recording),
+    /// otherwise starts one.
+    func toggleTestSweep() {
+        if isTestSweeping {
+            testSweepTask?.cancel()
+            return
+        }
+        guard recordingPad == nil else { return }
+        testSweepTask = Task { await self.runTestSweep() }
+    }
+
+    /// Cancels any in-flight sweep; idempotent and safe when idle (the
+    /// sheet's dismissal calls it beside `stopLearning()`).
+    func stopTestSweep() {
+        testSweepTask?.cancel()
     }
 
     /// Erases every manual remap binding — the grown-ups "reset to
