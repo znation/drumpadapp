@@ -18,12 +18,13 @@ final class GridSessionState {
 
     /// Marks the given pad as flashing, expiring `defaultFlashDurationSeconds`
     /// after `time`. Flashing an already-flashing pad restarts its timer.
-    /// `index` must be a valid pad index (0..<16): a programming error
-    /// otherwise, so it traps here rather than corrupting the grid state.
+    /// `index` must be a valid pad index (`padGuard`, an alias for
+    /// `PadLayout.padRange`): a programming error otherwise, so it traps here
+    /// rather than corrupting the grid state.
     /// (`unflash(pad:)` stays lenient — clearing a pad that was never flashed,
     /// or is not a grid pad, is a harmless no-op.)
     func flash(pad index: Int, at time: Double = 0) {
-        precondition(Self.padGuard.contains(index), "pad index \(index) out of range 0..<16")
+        precondition(Self.padGuard.contains(index), "pad index \(index) out of range \(Self.padGuard)")
         flashingPads.insert(index)
         flashExpiry[index] = time + GridSessionState.defaultFlashDurationSeconds
     }
