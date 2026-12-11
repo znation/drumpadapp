@@ -647,7 +647,10 @@ commit when a merge changes a guarantee.
   cross-pad fix; a shared "pressing" flag let any pad's release end another
   pad's recording). `MicCapture.samples(from:)` reads a recorded file
   back to mono `[Float]`, deletes the file, and returns nil for a missing or
-  empty capture. `AVMicCapture.sweepStaleCaptureFiles(in:)` deletes every
+  empty capture; it must return every frame the file holds — `AVAudioFile`'
+  `read(into:)` short-reads the final partial packet, so the read loops over
+  ≤4096-frame chunks (pinned by
+  `testSamplesReadsAllTrailingFramesPastOneReadPacket`). `AVMicCapture.sweepStaleCaptureFiles(in:)` deletes every
   `drumpad-capture-*` leftover in a directory (never files without the
   prefix, tolerating a missing directory), and `AppState.launch` runs it over
   the temp directory before attaching the mic: a previous session's crash or

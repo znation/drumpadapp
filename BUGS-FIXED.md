@@ -5,6 +5,30 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### AVMicCapture.samples(from:) silently loses the capture's trailing frames: AVAudioFile.read(into:) short-reads the final partial packet (found by the feature role 2026-12-11) — fixed 2026-12-11 by the bugfix role
+**Validation gap:** none — a new regression test reproducing the exact 16,000-frame short-read (15,360 frames read back) failed before the fix and passed after it.
+
+`AVMicCapture.samples(from:)` (Sources/DrumPadApp/MicCapture.swift) reads a
+recorded file with one `read(into:)` into a buffer sized to `file.length`.
+Measured on this host: that call can return fewer frames than the file holds —
+a 16,000-frame 16 kHz CAF reads back 15,360 frames (640 lost), a 400,000-frame
+44.1 kHz CAF reads back 399,360 (640 lost), a 15,359-frame file reads back
+14,336 (1,023 lost) — while a file whose frame count is a multiple of 512
+(16 kHz × 384,000 frames) reads back complete. A second `read(into:)` after
+the short read throws eofErr, so the tail is unreachable through that API on
+the same instance. Every committed recording therefore loses up to ~1k
+trailing samples (≈21 ms at 48 kHz); the existing round-trip test uses 7
+frames and never hits it. Reproduce with a standalone script: write N frames
+(float32 mono CAF, `AVSampleRateKey` set), reopen with `AVAudioFile(forReading:)`,
+one `read(into:)` into a `file.length`-capacity buffer, compare `frameLength`
+against `file.length`. Fix shape verified: read in a loop of ≤4096-frame
+chunk buffers until eofErr; that loop returned all 16,000 frames in the probe.
+
+Fix: `samples(from:)` now reads in a loop of ≤4096-frame chunk buffers until
+`read(into:)` reports zero frames or throws at end-of-file (an error before any
+frame arrived still returns nil), so the trailing frames come back whole.
+Pinned by `testSamplesReadsAllTrailingFramesPastOneReadPacket`.
+
 ### EndpointNoteStoreTests do not compile: tests pin `EndpointNoteStore.isLive(id:)`, which a reviewer revision removed (found by the clean role 2026-12-09) — fixed 2026-12-09 by the review role
 
   Symptom: on main's tip, `swift build` passes but `swift build --build-tests` fails with 7

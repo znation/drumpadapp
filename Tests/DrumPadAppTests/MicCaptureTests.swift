@@ -55,6 +55,24 @@ final class MicCaptureTests: XCTestCase {
                        "samples(from:) deletes the temp file")
     }
 
+    /// Regression: `AVAudioFile.read(into:)` short-reads the final partial
+    /// packet, so a single read into a `file.length`-capacity buffer silently
+    /// drops trailing frames. A 16,000-frame file must read back whole.
+    func testSamplesReadsAllTrailingFramesPastOneReadPacket() throws {
+        let samples = (0..<16_000).map { Float($0) / 16_000 }
+        let url = try writeTempFile(samples, sampleRate: 16_000)
+
+        let read = AVMicCapture.samples(from: url)
+
+        XCTAssertEqual(read?.count, 16_000,
+                       "samples(from:) must not lose the capture's trailing frames")
+        if let read {
+            XCTAssertEqual(read[0], samples[0], accuracy: 1e-6)
+            XCTAssertEqual(read[8_000], samples[8_000], accuracy: 1e-6)
+            XCTAssertEqual(read[15_999], samples[15_999], accuracy: 1e-6)
+        }
+    }
+
     func testSamplesReturnsNilForMissingFile() {
         let url = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("drumpad-test-missing-\(UUID().uuidString).caf")

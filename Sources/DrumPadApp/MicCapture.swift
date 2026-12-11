@@ -164,9 +164,13 @@ final class AVMicCapture: MicCapture {
     /// Reads a recorded file back to mono `[Float]` samples through
     /// `AVAudioFile` (any source format converts to float), deletes the file,
     /// and returns nil when the file is missing or holds no frames.
+    /// Reads in chunks of at most `readChunk` frames until end-of-file: a
+    /// single `read(into:)` into a `file.length`-capacity buffer short-reads
+    /// the final partial packet and silently drops the trailing frames.
     /// `nonisolated`: a pure file read that touches no capture state, so
     /// tests (off the main actor) can call it synchronously.
     nonisolated static func samples(from fileURL: URL) -> [Float]? {
+        let readChunk: AVAudioFrameCount = 4096
         defer { try? FileManager.default.removeItem(at: fileURL) }
         guard let file = try? AVAudioFile(forReading: fileURL), file.length > 0 else {
             return nil
@@ -174,18 +178,29 @@ final class AVMicCapture: MicCapture {
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32,
                                          sampleRate: file.fileFormat.sampleRate,
                                          channels: 1,
-                                         interleaved: false),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format,
-                                            frameCapacity: AVAudioFrameCount(file.length)),
-              let channel = buffer.floatChannelData?[0] else {
+                                         interleaved: false) else {
             return nil
         }
+        var samples: [Float] = []
+        samples.reserveCapacity(Int(file.length))
         do {
-            try file.read(into: buffer)
+            while true {
+                guard let chunk = AVAudioPCMBuffer(pcmFormat: format,
+                                                   frameCapacity: readChunk),
+                      let channel = chunk.floatChannelData?[0] else {
+                    return nil
+                }
+                try file.read(into: chunk)
+                if chunk.frameLength == 0 { break }
+                samples.append(contentsOf:
+                    UnsafeBufferPointer(start: channel, count: Int(chunk.frameLength)))
+            }
         } catch {
-            return nil
+            // `read(into:)` throws at end-of-file; frames already read are
+            // the capture. A failure before any frame arrived is nil.
+            if samples.isEmpty { return nil }
         }
-        return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+        return samples
     }
 }
 
