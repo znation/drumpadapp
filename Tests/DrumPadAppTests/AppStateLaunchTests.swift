@@ -245,6 +245,69 @@ final class AppStateLaunchTests: XCTestCase {
         }
         XCTAssertNotNil(state.feed(note: 5, velocity: 100))
         XCTAssertTrue(state.flashingPads.contains(4))
+        // The degraded state is never silent (BUGS.md, found 2026-12-11):
+        // a swallowed launch failure must be observable through the state so
+        // the status area can surface it.
+        XCTAssertTrue(state.audioDegraded,
+                      "a launch whose audio bring-up threw must set audioDegraded")
+    }
+
+    func testRetryAudioAfterDegradedLaunchReconfiguresSession() async throws {
+        // The retry seam (BUGS.md, found 2026-12-11): a degraded launch must
+        // hold a retry closure that re-runs the session configuration, so a
+        // foreground return can recover without an app restart. The session
+        // still throws on retry, so the state stays degraded — the pin is
+        // that retryAudio actually invokes the seam again; deleting the
+        // audioRetry assignment in launch's catch would leave it at 1.
+        let fake = FakeAudioSessionConfig()
+        fake.shouldThrow = true
+        let state = try await AppState.launch(audioSession: fake)
+        XCTAssertTrue(state.audioDegraded)
+        XCTAssertEqual(fake.configureCalls, 1)
+        await state.retryAudio()
+        XCTAssertEqual(fake.configureCalls, 2,
+                       "retryAudio after a degraded launch must re-run the session configuration")
+        XCTAssertTrue(state.audioDegraded,
+                      "a retry that still throws must stay degraded")
+    }
+
+    func testHealthyLaunchDoesNotRetryAudio() async throws {
+        // The mirror of the degraded-launch pins (BUGS.md, found 2026-12-11):
+        // a launch whose audio bring-up succeeds must NOT set audioDegraded
+        // (or the status area would cry wolf), and retryAudio must be a no-op
+        // on it. The engine start itself tolerates a silent host — same
+        // tolerance as the other success-path tests above — so the pins only
+        // apply when the launch actually installed a started engine.
+        let fake = FakeAudioSessionConfig()
+        let state = try await AppState.launch(audioSession: fake)
+        guard !state.audioDegraded else { return } // silent host: engine could not start
+        await state.retryAudio()
+        XCTAssertEqual(fake.configureCalls, 1,
+                       "retryAudio on a non-degraded state must not re-configure the session")
+    }
+
+    func testSceneBecameActiveRetriesDegradedAudio() async throws {
+        // Every foreground return must retry a degraded launch's audio
+        // bring-up (BUGS.md, found 2026-12-11): the pads can recover without
+        // an app restart. Removing the audioDegraded branch from
+        // sceneBecameActive would leave configureCalls stuck at 1.
+        let fake = FakeAudioSessionConfig()
+        fake.shouldThrow = true
+        let launch = AppStateLaunch(audioSession: fake)
+        await launch.settled()
+        guard case .success(let state) = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+        XCTAssertTrue(state.audioDegraded)
+        launch.sceneBecameActive()
+        // sceneBecameActive fires the retry through an unstructured Task;
+        // let the main actor drain it before pinning the call count.
+        for _ in 0..<50 {
+            if fake.configureCalls >= 2 { break }
+            await Task.yield()
+        }
+        XCTAssertGreaterThanOrEqual(fake.configureCalls, 2,
+                                    "a foreground return must retry a degraded launch's audio")
     }
 
     func testFailedLaunchMarksAudioDegradedForStatusArea() async throws {

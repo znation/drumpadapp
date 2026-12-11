@@ -44,6 +44,15 @@ final class RootViewStatusTests: XCTestCase {
                        "Disconnected — Listening for pads… 0/16")
     }
 
+    func testDegradedAudioNote() {
+        // The degraded-audio status note (BUGS.md, found 2026-12-11): the
+        // exact wording separates a broken audio stack from a muted one, and
+        // must vanish when audio is live.
+        XCTAssertEqual(RootView.degradedAudioNote(audioDegraded: true),
+                       "Audio unavailable — pads are silent; retrying on the next foreground return")
+        XCTAssertNil(RootView.degradedAudioNote(audioDegraded: false))
+    }
+
     func testDotLabelConnected() {
         XCTAssertEqual(RootView.connectionDotLabel(connection: .connected),
                        "Controller connected")
