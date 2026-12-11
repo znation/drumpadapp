@@ -237,6 +237,23 @@ final class MIDILinkStartTests: XCTestCase {
         }
     }
 
+    /// The rescan-test opening: a fresh state plus a recorder whose
+    /// enumeration lists `sources` in order, each endpoint's unique-id-then-
+    /// name reads scripted as given. The caller builds the backend, starts
+    /// the link, and then adjusts the recorder (re-arming reads, refusing
+    /// connects, gapping sources) before each rescan.
+    private func rescanFixture(
+        _ sources: [(endpoint: MIDIEndpointRef, reads: [String?])]
+    ) throws -> (AppState, RescanRecorder) {
+        let state = try makeState(clock: Clock())
+        let recorder = RescanRecorder()
+        recorder.sourcesByIndex = sources.map(\.endpoint)
+        for source in sources {
+            recorder.queueReads(source.endpoint, source.reads)
+        }
+        return (state, recorder)
+    }
+
     /// A transient property-read failure for an ALREADY-CONNECTED source
     /// (the Bluetooth MIDI flake): the enumeration is incomplete, so the
     /// source's absence from `seen` must not evict the live connection —
@@ -244,13 +261,11 @@ final class MIDILinkStartTests: XCTestCase {
     /// change. The connection survives; nothing is disconnected; the
     /// connection's identity refCon is not released.
     func testTransientPropertyReadFailureDoesNotEvictLiveConnection() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = RescanRecorder()
         // Source 0x11 is the connected controller; 0x22 is a second source
         // the first rescan also connects.
-        recorder.sourcesByIndex = [0x11, 0x22]
-        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
-        recorder.queueReads(0x22, ["other-2", "Other"])
+        let (state, recorder) = try rescanFixture([
+            (0x11, ["smc-1", "SMC-PAD"]), (0x22, ["other-2", "Other"]),
+        ])
         let link = MIDILink(appState: state, backend: recorder.backend())
         link.start()
         XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x22])
@@ -282,10 +297,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// and the connection's identity refCon is released (no leak per
     /// reconnect cycle).
     func testCompleteEnumerationEvictsVanishedSourceAndReleasesIdentity() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = RescanRecorder()
-        recorder.sourcesByIndex = [0x11]
-        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        let (state, recorder) = try rescanFixture([(0x11, ["smc-1", "SMC-PAD"])])
         let link = MIDILink(appState: state, backend: recorder.backend())
         link.start()
         XCTAssertEqual(recorder.connectedEndpoints, [0x11])
@@ -308,10 +320,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// missing from the pass-through must NOT be evicted over the gap, while
     /// a readable NEW source later in the same enumeration still connects.
     func testNilSourceEnumerationSkipsTheGapAndBlocksEviction() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = RescanRecorder()
-        recorder.sourcesByIndex = [0x11]
-        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        let (state, recorder) = try rescanFixture([(0x11, ["smc-1", "SMC-PAD"])])
         let link = MIDILink(appState: state, backend: recorder.backend())
         link.start()
         XCTAssertEqual(recorder.connectedEndpoints, [0x11])
@@ -338,10 +347,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// appearance, and the next enumeration retries the source instead of
     /// treating the refusal as a live connection.
     func testRefusedSourceConnectReleasesIdentityAndRetriesNextPass() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = RescanRecorder()
-        recorder.sourcesByIndex = [0x11]
-        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        let (state, recorder) = try rescanFixture([(0x11, ["smc-1", "SMC-PAD"])])
         // Any status other than noErr is a refusal; rescan() only compares
         // against noErr, so the exact code is not part of the contract.
         recorder.connectStatus = OSStatus(bitPattern: 0x88880001)
