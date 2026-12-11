@@ -767,10 +767,11 @@ commit when a merge changes a guarantee.
   The default backend is `SilentAudio`; `AudioPlayback` (AVAudioEngine, one
   preloaded player node per pad) is attached by `AppState.launch`, which
   degrades to silence when the engine cannot start. AVFoundation enters
-  `Sources` in exactly four files: `AudioPlayback.swift` (playback),
+  `Sources` in exactly five files: `AudioPlayback.swift` (playback),
   `MicCapture.swift` (capture), `MicPermission.swift` (the mic-permission
-  seam), and `AudioSessionConfig.swift` (the
-  iOS-only session backend, guarded by `#if os(iOS)`). Pinned by
+  seam), `AudioSessionConfig.swift` (the iOS-only session backend, guarded
+  by `#if os(iOS)`), and `AudioInterruptionRecovery.swift` (the iOS-only
+  interruption-recovery seam, also guarded by `#if os(iOS)`). Pinned by
   `testMappedStrikePlaysPadAtVelocityMappedGain`,
   `testUnmappedNoteAndReleaseRecordNoPlayback`, and
   `testAudioPlaybackPreloadsAndPlaysWithoutHardware`
