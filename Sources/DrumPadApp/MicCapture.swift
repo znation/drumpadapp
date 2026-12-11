@@ -15,6 +15,19 @@ enum MicCaptureError: Error {
     case unavailable
 }
 
+// Conforms to `LocalizedError` like every other error enum in the project
+// (see Sources/DrumPadCore/PadErrors.swift), so the thrown error renders a
+// description naming the cause and where to fix it rather than a bare
+// enum name.
+extension MicCaptureError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .unavailable:
+            return "Microphone recording is unavailable: no microphone permission or hardware. Grant microphone access in Settings > DrumPad."
+        }
+    }
+}
+
 // MARK: - MicCapture
 
 /// Seam for recording one microphone session.

@@ -116,4 +116,15 @@ final class MicCaptureTests: XCTestCase {
         let cap = Int(VoicePool.maxDurationSeconds * 48_000)
         XCTAssertEqual(cap, 384_000)
     }
+
+    func testUnavailableErrorDescriptionNamesCauseAndFix() {
+        // The text is the contract: naming the cause and where to fix it,
+        // matching the LocalizedError convention of the core error enums
+        // (pinned in Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift).
+        let error: Error = MicCaptureError.unavailable
+        XCTAssertEqual(
+            error.localizedDescription,
+            "Microphone recording is unavailable: no microphone permission or hardware. Grant microphone access in Settings > DrumPad."
+        )
+    }
 }

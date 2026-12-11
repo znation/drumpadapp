@@ -3,7 +3,7 @@
 Pinned guarantees per subsystem, with the tests that hold each one. Update this file in the same
 commit when a merge changes a guarantee.
 
-## Error descriptions (all six DrumPadCore error enums)
+## Error descriptions (all six DrumPadCore error enums, plus the app-layer mic error)
 
 - Every error enum (`PadSessionVolumeError`, `KitAssignmentError`, `VoicePoolError`,
   `PadGridError`, `SynthRenderError`, `PadMapper.RemapError`) conforms to `LocalizedError` so its
@@ -11,6 +11,10 @@ commit when a merge changes a guarantee.
   Sources/DrumPadCore/PadErrors.swift; the enums' cases are unchanged.
 - Pinned by: Tests/DrumPadCoreTests/PadErrorDescriptionTests.swift (every case's exact text, plus
   one `localizedDescription`-through-`Error` check).
+- The app layer's `MicCaptureError` (Sources/DrumPadApp/MicCapture.swift) follows the same
+  convention: its `.unavailable` description names the cause (no microphone permission or
+  hardware) and the fix (grant access in Settings). Pinned by
+  `testUnavailableErrorDescriptionNamesCauseAndFix` (Tests/DrumPadAppTests/MicCaptureTests.swift).
 
 ## RecordingSession (record-gesture state machine)
 
