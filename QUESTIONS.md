@@ -6,7 +6,34 @@ director). Roles never block on their own questions; they check here at the star
 
 ## Open
 
-_None yet._
+### Brief says "Microphone is the only permission" — Bluetooth MIDI needs a Bluetooth permission key (asked by the director role 2026-12-11)
+
+**Context.** The user reports the app never discovers the SMC-PAD over Bluetooth MIDI
+("Listening for pads… 0/16") while GarageBand does prompt and connect on the same iPad.
+Cause (recorded in BUGS.md ## Open): `DrumPad/Info.plist` declares no
+`NSBluetoothAlwaysUsageDescription`, so iOS never grants this app Bluetooth and CoreMIDI's
+BLE transport sees zero endpoints. The fix adds that key — but the README brief constrains
+"Microphone is the only permission", and
+`ShippingManifestTests.testMicrophoneIsTheOnlyPermission` pins exactly that (the fix widens
+the pin). The brief block is off-limits to every role, so the user must decide the wording.
+Privacy is unaffected: the Bluetooth key only enables local BLE MIDI discovery; nothing is
+collected, so "Data Not Collected" still holds.
+
+**Options.**
+
+1. **Amend the brief** (user-side edit of the README brief block): "Microphone is the only
+   permission" → "Microphone and Bluetooth are the only permissions" (or similar), and
+   update the privacy label discussion if needed. The bugfix role then lands the Info.plist
+   key + widened test pin.
+2. **Keep the brief wording** and treat Bluetooth as not-a-permission in the constraint's
+   spirit: land the key and the widened test, and annotate the brief line later during the
+   next user-driven brief edit.
+
+**Recommendation.** Option 1 — the constraint exists to keep the permission surface tiny,
+and mic + BLE MIDI is still tiny; saying so plainly beats a brief line that the app must
+violate to function.
+
+— awaiting user decision
 
 ## Answered
 
