@@ -127,7 +127,7 @@ struct GrownUpsSheet: View {
                         Text(Self.controllerRow(name: nil))
                             .foregroundStyle(.secondary)
                     }
-                    Button("How to connect") { showingHelp = true }
+                    Button(HowToConnectView.helpTitle) { showingHelp = true }
                 }
                 Section("Controller activity") {
                     // Read-only diagnostic: every decoded MIDI event, newest
@@ -135,7 +135,7 @@ struct GrownUpsSheet: View {
                     // Clear is a plain tap — same harmlessness class as
                     // reading About.
                     if appState.midiActivity.isEmpty {
-                        Text("No MIDI events yet.")
+                        Text(Self.emptyActivityRow)
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(Array(appState.midiActivity.enumerated()), id: \.offset) { _, entry in
@@ -147,7 +147,7 @@ struct GrownUpsSheet: View {
                 Section("About") {
                     Text(appState.kitName)
                     Text(appState.appVersion)
-                    Text("DrumPad — recordings stay in memory and vanish when the app restarts.")
+                    Text(Self.memoryOnlyLine)
                 }
             }
             .navigationTitle("Grown-ups")
@@ -156,6 +156,13 @@ struct GrownUpsSheet: View {
             HowToConnectView()
         }
     }
+
+    /// The Controller activity section's empty-state read-out and the
+    /// About-section memory-only promise. Pure statics so
+    /// `PrivacyPromiseWordingTests` can pin the "nothing persists" promise
+    /// against a quiet copy edit.
+    static let emptyActivityRow = "No MIDI events yet."
+    static let memoryOnlyLine = "DrumPad — recordings stay in memory and vanish when the app restarts."
 
     /// The Remap section's row title: "Start remap" while no pad is armed
     /// for learning, "Stop learning" while one is — the wording is pure

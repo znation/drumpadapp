@@ -1122,6 +1122,18 @@ commit when a merge changes a guarantee.
   `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure` (Tests/DrumPadAppTests/AppStateLaunchTests.swift);
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
+- The user-facing privacy and hardware promises are pure statics on the
+  views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
+  and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep
+  "Nothing is saved or shared."), `HowToConnectView.helpTitle` and its three
+  step lines (pair inside the app — "not in iOS Settings" — the Settings
+  recovery step, and the USB-C "works with no setup" fallback; the
+  GrownUpsSheet help button reads `HowToConnectView.helpTitle`), and
+  `GrownUpsSheet.emptyActivityRow` / `GrownUpsSheet.memoryOnlyLine` (the
+  in-memory read-out — recordings "vanish when the app restarts"). The
+  "Allow"/"Don't Allow" buttons stay inline (system chrome, not a promise).
+  Pinned by `PrivacyPromiseWordingTests.swift`
+  (Tests/DrumPadAppTests/).
 - The shipping manifests (`DrumPad/Info.plist`, `DrumPad/PrivacyInfo.xcprivacy`)
   are read at test time: the brief's promises — "Data Not Collected",
   "Microphone is the only permission", and all-orientations support — are pinned so

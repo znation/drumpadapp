@@ -146,7 +146,7 @@ struct RootView: View {
         .sheet(isPresented: $showingGrownUps) {
             GrownUpsSheet(appState: appState)
         }
-        .alert("Record from the microphone?", isPresented: $showingMicPrompt) {
+        .alert(Self.micPromptTitle, isPresented: $showingMicPrompt) {
             Button("Allow") {
                 appState.requestMicPermission { granted in
                     // The gate returns the pad to press for real only if the
@@ -161,9 +161,17 @@ struct RootView: View {
                 promptGate.answer(granted: false)
             }
         } message: {
-            Text("Hold a pad down for a moment to record its sound; release keeps the new sound. DrumPad records only to replace a pad's sound. Nothing is saved or shared.")
+            Text(Self.micPromptMessage)
         }
     }
+
+    /// The mic pre-prompt's title and message — the app's privacy promise in
+    /// user-facing wording. Pure statics so
+    /// `PrivacyPromiseWordingTests` can pin the promise against a quiet copy
+    /// edit; the "Allow"/"Don't Allow" buttons are system chrome, not a
+    /// promise, and stay inline.
+    static let micPromptTitle = "Record from the microphone?"
+    static let micPromptMessage = "Hold a pad down for a moment to record its sound; release keeps the new sound. DrumPad records only to replace a pad's sound. Nothing is saved or shared."
 
     /// Routes the start of a pad long-press: the pre-prompt shows on the
     /// first press while access is `.notDetermined` (its confirm button then
@@ -239,14 +247,23 @@ struct HowToConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("How to connect")
+            Text(Self.helpTitle)
                 .font(.title2.bold())
-            Text("1. Open Control in this app's Bluetooth MIDI pairing and pair your SMC-PAD there — not in iOS Settings.")
-            Text("2. If a connection fails, forget/unpair the SMC-PAD in iOS Settings first, then pair again inside the app.")
-            Text("3. No Bluetooth? Plug the SMC-PAD in over USB-C — it works with no setup.")
+            Text(Self.stepBluetoothPairing)
+            Text(Self.stepSettingsRecovery)
+            Text(Self.stepUSBFallback)
             Button("Done") { dismiss() }
                 .buttonStyle(.borderedProminent)
         }
         .padding()
     }
+
+    /// The connection-help promise: pair inside the app (Settings-level
+    /// pairing breaks the app connection), recover via iOS Settings on a
+    /// failed connect, USB-C as the zero-config fallback. Pure statics so
+    /// `PrivacyPromiseWordingTests` pins each line's exact wording.
+    static let helpTitle = "How to connect"
+    static let stepBluetoothPairing = "1. Open Control in this app's Bluetooth MIDI pairing and pair your SMC-PAD there — not in iOS Settings."
+    static let stepSettingsRecovery = "2. If a connection fails, forget/unpair the SMC-PAD in iOS Settings first, then pair again inside the app."
+    static let stepUSBFallback = "3. No Bluetooth? Plug the SMC-PAD in over USB-C — it works with no setup."
 }
