@@ -334,51 +334,47 @@ final class PadSessionTests: XCTestCase {
 
     // MARK: - VoicePool construction failure propagates
 
-    func testInvalidSampleRateThrows() {
+    /// Asserts an error is `VoicePoolError.emptyBuffer` — the pool's rejection
+    /// of a corrupt/empty mic capture, pinned by the commit and
+    /// apply-override failure tests.
+    private func assertEmptyBuffer(_ error: any Error) {
+        guard case VoicePoolError.emptyBuffer = error else {
+            XCTFail("Expected emptyBuffer, got \(error)")
+            return
+        }
+    }
+
+    /// Asserts `PadSession.init` throws `VoicePoolError.sampleRateOutOfRange`
+    /// for the supplied rate and carries that rate back in the error (NaN is
+    /// matched with `isNaN`, since NaN != NaN) — the shared shape the three
+    /// boundary tests below pin.
+    private func assertInitThrowsSampleRateOutOfRange(_ rate: Double) {
         XCTAssertThrowsError(
             try PadSession(
-                sampleRate: .nan,
+                sampleRate: rate,
                 kitAssignment: KitAssignment.defaultKit.mapping,
                 now: { 0 }
             )
         ) { error in
-            guard case VoicePoolError.sampleRateOutOfRange = error else {
+            guard case let VoicePoolError.sampleRateOutOfRange(actual) = error else {
                 XCTFail("Expected sampleRateOutOfRange, got \(error)")
                 return
             }
+            XCTAssertTrue(rate.isNaN ? actual.isNaN : actual == rate,
+                          "Expected the supplied rate back, got \(actual) for \(rate)")
         }
+    }
+
+    func testInvalidSampleRateThrows() {
+        assertInitThrowsSampleRateOutOfRange(.nan)
     }
 
     func testZeroSampleRateThrowsPoolSampleRateError() {
-        XCTAssertThrowsError(
-            try PadSession(
-                sampleRate: 0,
-                kitAssignment: KitAssignment.defaultKit.mapping,
-                now: { 0 }
-            )
-        ) { error in
-            guard case let VoicePoolError.sampleRateOutOfRange(rate) = error else {
-                XCTFail("Expected sampleRateOutOfRange, got \(error)")
-                return
-            }
-            XCTAssertEqual(rate, 0)
-        }
+        assertInitThrowsSampleRateOutOfRange(0)
     }
 
     func testSampleRateAbovePoolMaximumThrows() {
-        XCTAssertThrowsError(
-            try PadSession(
-                sampleRate: VoicePool.maxSampleRate + 1,
-                kitAssignment: KitAssignment.defaultKit.mapping,
-                now: { 0 }
-            )
-        ) { error in
-            guard case let VoicePoolError.sampleRateOutOfRange(rate) = error else {
-                XCTFail("Expected sampleRateOutOfRange, got \(error)")
-                return
-            }
-            XCTAssertEqual(rate, VoicePool.maxSampleRate + 1)
-        }
+        assertInitThrowsSampleRateOutOfRange(VoicePool.maxSampleRate + 1)
     }
 
     func testKitMappingWithPadIndex16ThrowsPadOutOfRange() {
@@ -576,11 +572,8 @@ final class PadSessionTests: XCTestCase {
         armRecordingOnPad3(session)
 
         // An empty buffer is rejected by the pool.
-        XCTAssertThrowsError(try session.commitRecording([], forPad: 3)) { error in
-            guard case VoicePoolError.emptyBuffer = error else {
-                XCTFail("Expected emptyBuffer, got \(error)")
-                return
-            }
+        XCTAssertThrowsError(try session.commitRecording([], forPad: 3)) {
+            assertEmptyBuffer($0)
         }
 
         // The recording ended even though the commit threw.
@@ -681,11 +674,8 @@ final class PadSessionTests: XCTestCase {
         armRecordingOnPad3(session)
 
         // An empty buffer is rejected by the pool's validation.
-        XCTAssertThrowsError(try session.applyRecordingOverride([], forPad: 5)) { error in
-            guard case VoicePoolError.emptyBuffer = error else {
-                XCTFail("Expected emptyBuffer, got \(error)")
-                return
-            }
+        XCTAssertThrowsError(try session.applyRecordingOverride([], forPad: 5)) {
+            assertEmptyBuffer($0)
         }
 
         // The throw leaves the gesture exactly as it was (unlike a throwing
