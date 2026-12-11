@@ -118,6 +118,7 @@ DrumPad/
     VolumeStore.swift        — master-volume persistence seam
     AppVersion.swift         — bundle version string for the About section
     GrownUpsSheet.swift      — gated grown-ups ⚙️ sheet
+    GrownUpsSheetWording.swift — the sheet's pure static row wordings
   Tests/                     DrumPadCoreTests/, DrumPadAppTests/ — mirror Sources
 ```
 
