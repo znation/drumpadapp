@@ -204,6 +204,7 @@ final class RecordingGesture {
             // the gesture this buffer belongs to already ended when `.stopped`
             // was reported, and `commitRecording` would end whatever recording
             // is in progress now — possibly a newer one armed during the await.
+            var commitRejected = false
             do {
                 try session.applyRecordingOverride(buffer, forPad: pad)
                 if let override = session.voiceBuffer(forPad: pad) {
@@ -214,13 +215,20 @@ final class RecordingGesture {
                 // over-length samples — what a glitchy mic backend can hand
                 // back): the child's recording is lost, so report it the
                 // same way a thrown `mic.stop()` is, not swallow it into a
-                // silent no-commit.
-                onCaptureFailure()
+                // silent no-commit. The report is deferred until AFTER the
+                // republish below: `AppState`'s `onRecordingPadChange` clears
+                // the failure flag when a NON-nil pad republishes, so a newer
+                // gesture armed during the await would otherwise wipe the
+                // freshly raised flag.
+                commitRejected = true
             }
             // The gesture state may have moved on during the await (a newer
             // recording armed on another pad); republish the pad actually
             // recording so the UI mirror is never left stale.
             onRecordingPadChange(session.recordingPad)
+            if commitRejected {
+                onCaptureFailure()
+            }
         case .pendingLongPress, .cancelled:
             break
         }

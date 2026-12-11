@@ -21,10 +21,13 @@ captures: the pad keeps its current sound, and the grown-ups sheet reports the
 lost recording through the existing `lastCaptureFailed` read-out — the pinned
 wording "The last recording didn't take — that pad still plays its original
 sound. Hold the pad again to try once more." is exactly true of this case.
-Today `RecordingGesture.handle`'s `.stopped` branch swallows every commit
-throw with `try?`, so even the existing rejections (oversized, non-finite)
-fail silently; this plan makes every commit rejection raise the same
-failure flag, one contract: a recording that did not land is reported.
+The gesture-side half landed 2026-12-11: `RecordingGesture.handle`'s
+`.stopped` branch no longer swallows the `applyRecordingOverride` throw —
+the existing rejections (oversized, non-finite) already raise
+`lastCaptureFailed`, reported after the mirror republish so a newer armed
+gesture's republish cannot wipe the flag. Still open in this plan: the
+quiet-rejection guard in `VoicePool` above. One contract throughout: a
+recording that did not land is reported.
 
 **Approach.**
 

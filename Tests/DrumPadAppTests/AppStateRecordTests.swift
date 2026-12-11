@@ -984,6 +984,68 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
 
+    /// The same supersede contract the thrown-`mic.stop()` path pins
+    /// (`testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`),
+    /// for a POOL-REJECTED commit that lands late: the finalization stalls
+    /// while the user arms a newer gesture, then hands back an over-length
+    /// buffer the pool refuses. The mirror must republish the newer pad — and
+    /// the failure flag must SURVIVE the republish (the newer recording's own
+    /// outcome, not the republish, is what clears it).
+    func testRejectedLateCommitRepublishesTheNewerPadAndKeepsTheFlag() async throws {
+        let clock = Clock()
+        let mic = GatedFakeMic()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+        // Pool cap: Int(8.0 * 48_000) = 384_000 samples; one more is too long.
+        mic.stopResult = [Float](repeating: 0.5, count: 384_001)
+
+        // Record pad 3 (note 4); the release suspends inside the gated stop.
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+        clock.time = 1.2  // release clock past the minimum-duration floor
+
+        let release = Task { @MainActor in await state.recordRelease() }
+        while !mic.stopInFlight {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        // While the finalization stalls, the user arms a new recording on
+        // pad 5 (note 6).
+        await state.recordPress(pad: 5)
+        clock.time = 2.0
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 5)
+        XCTAssertFalse(state.lastCaptureFailed)
+
+        // The stalled stop now returns the over-length buffer and the pool
+        // rejects it. The mirror must show the pad ACTUALLY recording (5),
+        // and the raised flag must survive that republish — the republish's
+        // supersede-clear applies to the NEXT recording's outcome, not to a
+        // loss reported in the same breath.
+        mic.openFirstStop()
+        await release.value
+        XCTAssertTrue(state.lastCaptureFailed,
+                      "the late-arriving rejection still reports its loss")
+        XCTAssertEqual(state.recordingPad, 5,
+                       "the mirror republishes the newer in-flight gesture's pad")
+        XCTAssertTrue(audio.replaceCalls.isEmpty, "the rejected buffer commits nothing")
+
+        // The pad-5 recording supersedes the reported loss: a successful
+        // commit clears the stale flag.
+        mic.stopResult = [0.5, -0.25]
+        clock.time = 2.6  // release clock past the minimum-duration floor
+        await state.recordRelease()
+        XCTAssertEqual(audio.replaceCalls.count, 1)
+        XCTAssertEqual(audio.replaceCalls.first?.pad, 5)
+        XCTAssertFalse(state.lastCaptureFailed,
+                       "the newer successful commit supersedes the stale failure")
+        XCTAssertNil(state.recordingPad)
+    }
+
     // MARK: - Restore pad sounds
 
     /// Recording an override on pad 3, restoring, and striking pad 3's mapped

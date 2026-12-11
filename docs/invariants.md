@@ -1286,6 +1286,7 @@ commit when a merge changes a guarantee.
   `testNonFiniteCaptureBufferEndsGestureWithoutCommit`,
   `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
   `testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`,
+  `testRejectedLateCommitRepublishesTheNewerPadAndKeepsTheFlag`,
   `testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the session by
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
