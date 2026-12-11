@@ -67,8 +67,14 @@ final class RootViewStatusTests: XCTestCase {
     func testPadLabelMatchesVisibleNumberOverlay() {
         // The pad label is 1-based and must match the visible "\(index + 1)"
         // overlay; an off-by-one would desynchronize VoiceOver from the grid.
-        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 0), "Pad 1")
-        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 15), "Pad 16")
+        // Both ends pinned so a reversal cannot pass either way.
+        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 0, recorded: false), "Pad 1")
+        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 15, recorded: false), "Pad 16")
+        // Recorded-state clause: a pad holding a session recording reads
+        // "Pad N, recorded"; a kit-sound pad keeps the identity-only label.
+        // The exact wording is the contract — VoiceOver reads it verbatim.
+        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 2, recorded: true), "Pad 3, recorded")
+        XCTAssertEqual(RootView.padAccessibilityLabel(pad: 2, recorded: false), "Pad 3")
     }
 
     func testPadRecordActionNameFollowsRecordingState() {

@@ -128,9 +128,11 @@ struct RootView: View {
                         .overlay(Text("\(index + 1)")
                             .font(.headline))
                         // VoiceOver identity: "Pad N" matching the visible
-                        // number overlay, announced as a button. Additive
-                        // metadata — no behavior changes.
-                        .accessibilityLabel(Self.padAccessibilityLabel(pad: index))
+                        // number overlay, plus a ", recorded" clause when the
+                        // pad holds a session recording, announced as a button.
+                        // Additive metadata — no behavior changes.
+                        .accessibilityLabel(Self.padAccessibilityLabel(pad: index,
+                                                                       recorded: appState.recordedPads.contains(index)))
                         .accessibilityAddTraits(.isButton)
                         // VoiceOver record access: the record gesture is a
                         // zero-distance drag, which VoiceOver cannot perform,
@@ -299,9 +301,11 @@ struct RootView: View {
 
     /// VoiceOver announcement on a grid pad — 1-based, matching the pad's
     /// visible number overlay and `PadLayout.readingOrder` (top-left pad is
-    /// index 0 → "Pad 1"); wording pinned by `RootViewStatusTests`.
-    static func padAccessibilityLabel(pad index: Int) -> String {
-        "Pad \(index + 1)"
+    /// index 0 → "Pad 1"), with a ", recorded" clause when the pad holds a
+    /// session recording so a blind grown-up browsing the grid hears which
+    /// pads were replaced; wording pinned by `RootViewStatusTests`.
+    static func padAccessibilityLabel(pad index: Int, recorded: Bool) -> String {
+        recorded ? "Pad \(index + 1), recorded" : "Pad \(index + 1)"
     }
 
     /// Named VoiceOver rotor action on a pad cell: "Record" while no

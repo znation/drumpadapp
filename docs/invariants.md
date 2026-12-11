@@ -1632,10 +1632,13 @@ commit when a merge changes a guarantee.
   all combinations by
   `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).
 - Each grid pad carries an accessibility label from
-  `RootView.padAccessibilityLabel(pad:)` ("Pad 1"…"Pad 16", 1-based reading
-  order matching the pad's visible number overlay) plus the `.isButton`
-  trait, so VoiceOver announces every pad by identity and role; additive
-  metadata only — strike, learn-retarget, record gestures, and flash are
+  `RootView.padAccessibilityLabel(pad:recorded:)` ("Pad 1"…"Pad 16", 1-based
+  reading order matching the pad's visible number overlay; a pad holding a
+  session recording reads "Pad N, recorded" — the recorded-state clause comes
+  from `AppState.recordedPads`) plus the `.isButton`
+  trait, so VoiceOver announces every pad by identity, role, and recording
+  state; additive metadata only — strike, learn-retarget, record gestures,
+  and flash are
   unchanged. Pinned by `testPadLabelMatchesVisibleNumberOverlay`
   (`RootViewStatusTests.swift`).
 - Each grid pad also exposes a named VoiceOver rotor action whose wording
