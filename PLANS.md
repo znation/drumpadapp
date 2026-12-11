@@ -222,4 +222,66 @@ the status line, learn-mode flow, and persistence are untouched.
 5. `swift build` and `swift test` pass, and `docs/invariants.md`'s RootView +
    GrownUpsSheet section names the new row and its pinning test.
 
+### Shared validation doubles: the controllable fakes app-layer bug confirmation needs live once in test support, not rebuilt privately per bug (planned 2026-12-11 by the steward role — promotes the recurring `no-fake` gap tag, x3)
+
+**Why (promotion).** The `no-fake` validation-gap tag now appears on three Fixed entries in
+`BUGS-FIXED.md`, at the three-fold promotion threshold:
+
+- "A second touch's release ends the held pad's record gesture" (bugfix role 2026-12-09) —
+  confirming the cross-pad release needed the drag-guard logic extracted into a `PadPressTracker`
+  seam that did not exist (the seam exists now).
+- "A fresh launch comes up muted: `UserDefaultsVolumeStore.load()` reads a never-stored key as
+  0.0, not nil" (bugfix role 2026-12-09) — confirming it needed a test against the real
+  `UserDefaults` backend with an isolated suite, which did not exist.
+- "A late record commit ends a newer recording armed on another pad while the old mic
+  finalization is awaited" (bugfix role 2026-12-09) — confirming it needed a gated fake mic that
+  suspends `stop()` until the test opens it; the fixed-delay `SlowFakeMic` could not interleave a
+  new record gesture deterministically.
+
+Each fix supplied its missing piece but left it private and local: the gated, slow, and
+throwing mic doubles are `private final class`es inside `AppStateRecordTests.swift`, the
+isolated-suite pattern for the real `UserDefaults` backend is inlined in
+`AppStateVolumeTests.swift`, and `FakeRemapStore` exists as a private copy in both
+`AppStateRecordTests.swift` and `AppStateRemapTests.swift` — the exact drift
+`AppStateTestSupport.swift`'s header says its shared fixtures were created to prevent. The next
+app-layer bug that needs a controllable fake meets the same gap a fourth time.
+
+**Goal.** The fakes app-layer validation needs live once, in shared test support, reachable from
+every test file: a mic double whose finalization suspends on a test-controlled gate (covering the
+`SlowFakeMic` and `GatedFakeMic` use cases), an isolated real-backend `UserDefaults` suite
+helper, and the existing private fakes deduplicated into `AppStateTestSupport.swift`.
+
+**Approach.** Test-only; no `Sources/` change. `AppStateTestSupport.swift` already owns the
+shared `Clock`, `RecordingAudio`, `HapticsSpy`, `makeState`, and `discover` fixtures — extend the
+same pattern:
+
+1. `Tests/DrumPadAppTests/AppStateTestSupport.swift` — add the shared doubles: a gated fake mic
+   (a `MicCapture` whose stop/finalization suspends on a gate the test opens, with the recorded
+   buffer programmable) and an isolated-suite helper that creates a uniquely named
+   `UserDefaults` suite, runs the body, and removes the persistent domain — the pattern
+   `AppStateVolumeTests.testUserDefaultsBackendDistinguishesMissingFromZero` already uses inline.
+2. Migrate the consumers: `AppStateRecordTests` adopts the shared gated mic where its private
+   doubles' behavior matches (keep genuinely bespoke behavior private, e.g. the throwing variant
+   if its contract differs); `AppStateRecordTests` + `AppStateRemapTests` share one
+   `FakeRemapStore`; `AppStateVolumeTests` uses the isolated-suite helper.
+3. The move is a test-infrastructure refactor, not a contract change: every test that uses a
+   double keeps its assertions and passes unchanged.
+
+**Files touched.** `Tests/DrumPadAppTests/AppStateTestSupport.swift`,
+`Tests/DrumPadAppTests/AppStateRecordTests.swift`,
+`Tests/DrumPadAppTests/AppStateRemapTests.swift`,
+`Tests/DrumPadAppTests/AppStateVolumeTests.swift`. `Sources/`, `Package.swift`, and docs
+untouched.
+
+**Acceptance criteria.**
+
+1. No mic double or `FakeRemapStore` remains a private per-file copy in
+   `AppStateRecordTests.swift` / `AppStateRemapTests.swift` when an identical double lives in
+   `AppStateTestSupport.swift` (verified by grep of the `private final class` declarations).
+2. The real-backend volume tests keep the unique-suite-name-per-test property through the shared
+   helper — no cross-test state leaks (the helper removes the persistent domain after each run).
+3. `swift test` passes with no test deleted or renamed — only the doubles move.
+4. Each new shared double carries a doc comment stating the guarantee it provides (gate
+   semantics, suite isolation), matching the support file's existing style.
+
 ## Done
