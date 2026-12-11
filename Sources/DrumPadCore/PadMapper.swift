@@ -53,6 +53,12 @@ final class PadMapper {
     /// True once auto-map has assigned all 16 pads.
     private(set) var isMapped: Bool = false
 
+    /// True when at least one manual binding exists. Callers use this to
+    /// protect a grown-up's remapped configuration: a session holding manual
+    /// bindings never silently re-derives its map (the bank-switch re-arm in
+    /// `PadSession` gates on `!hasManualBindings`).
+    var hasManualBindings: Bool { !manuallyRemappedNotes.isEmpty }
+
     /// Returns the pad index for a note event, or `nil` when the note is
     /// unmapped, the event is a release (velocity 0), or auto-map has not
     /// yet completed.

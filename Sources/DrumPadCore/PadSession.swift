@@ -142,7 +142,12 @@ public final class PadSession {
     ///    disappearance was reported is dormant (excluded from the gate, but
     ///    still accumulating) until `endpointAppeared` re-arms it, so a pad
     ///    the controller no longer plays never makes sound.
-    /// 3. Triggers the voice pool and flashes the grid.
+    /// 3. Triggers the voice pool and flashes the grid. A trigger failure on
+    ///    a note that passed the gate (the mapper holds no binding for it)
+    ///    accumulates that note as bank-switch evidence for the endpoint; once
+    ///    16 distinct unmapped in-range notes accumulate from one endpoint, the
+    ///    map rebuilds itself from them (evidence-based bank-switch re-arm).
+    ///    A session holding manual bindings never accumulates or re-maps.
     ///
     /// The result is deliberately optional and often discarded (discovery
     /// strikes, releases, and out-of-gate notes all yield nil), so the method
@@ -168,10 +173,17 @@ public final class PadSession {
             return nil
         }
 
-        // Step 3: Trigger the voice pool.
+        // Step 3: Trigger the voice pool. A trigger failure on a note that
+        // passed the gate means the mapper holds no binding for it — the
+        // bank-switch signature. Below the 16-distinct threshold, stray notes
+        // are indistinguishable from discovery and must not touch a working
+        // map, so the note only accumulates as evidence; a successful trigger
+        // clears the endpoint's evidence (an old-bank note sounding is
+        // evidence against a switch).
         guard let trigger = pool.trigger(event, using: mapper) else {
-            return nil
+            return accumulateBankSwitchEvidence(event, from: endpoint)
         }
+        bankSwitchEvidence.removeValue(forKey: endpoint.id)
 
         // Step 3b: While a pad is being recorded, strikes of that pad are the
         // record gesture itself — suppress the outcome (so no flash and no
@@ -426,6 +438,38 @@ public final class PadSession {
     }
 
     // MARK: - Private
+
+    /// Per-endpoint sets of distinct unmapped in-range notes whose trigger
+    /// failed. Reaching `PadMapper.padCount` (16) distinct notes is the
+    /// bank-switch signature: the whole grid went silent, so the map rebuilds
+    /// itself from the evidence. Never accumulated while the mapper holds
+    /// manual bindings — a grown-up's remap is kept through a bank switch.
+    private var bankSwitchEvidence: [String: Set<Int>] = [:]
+
+    /// Records a trigger failure as bank-switch evidence for `endpoint`. When
+    /// the endpoint's evidence set reaches `PadMapper.padCount` distinct
+    /// notes, re-maps immediately: clears the mapper (safe — the caller
+    /// gated on `!mapper.hasManualBindings`, so no manual bindings exist to
+    /// discard) and feeds the evidence notes ascending through `observe`, so
+    /// the 16th observation completes auto-map and `isMapped` is true again.
+    /// The triggering strike stays silent either way (returns nil); the next
+    /// strike triggers. Recording state is untouched.
+    private func accumulateBankSwitchEvidence(_ event: PadEvent,
+                                              from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
+        guard !mapper.hasManualBindings else { return nil }
+        var evidence = bankSwitchEvidence[endpoint.id] ?? []
+        evidence.insert(event.note)
+        guard evidence.count < PadMapper.padCount else {
+            mapper.clearManualBindings()
+            for note in evidence.sorted() {
+                mapper.observe(PadEvent(note: note, velocity: 100))
+            }
+            bankSwitchEvidence.removeAll()
+            return nil
+        }
+        bankSwitchEvidence[endpoint.id] = evidence
+        return nil
+    }
 
     /// Feeds selected connections' notes to the mapper until isMapped is true.
     /// Uses velocity 100 as a synthetic struck note for each known note.

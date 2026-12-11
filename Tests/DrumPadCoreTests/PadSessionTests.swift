@@ -1498,6 +1498,78 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNil(session.handle(PadEvent(note: 200, velocity: 100), from: endpoint))
     }
 
+    // MARK: - Bank-switch re-arm (evidence-based)
+
+    func testSixteenDistinctUnmappedStrikesRemapWithoutRelaunch() throws {
+        let (session, _) = try makeMappedSession()
+
+        // The grid is alive at the start: old note 5 routes to pad 4.
+        XCTAssertEqual(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)?.pad, 4)
+
+        // 15 distinct unmapped strikes (102…116) each return nil — below the
+        // threshold they never touch the working map. (A successful trigger
+        // clears the endpoint's evidence by design, so "still routes" and
+        // "accumulating toward 16" cannot be demonstrated in one sequence;
+        // the liveness check happens before the evidence round.)
+        for note in 102...116 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+
+        // The 16th distinct unmapped strike (note 101) returns nil and
+        // re-maps the session from {101…116}: no relaunch, no grown-up action.
+        XCTAssertNil(session.handle(PadEvent(note: 101, velocity: 127), from: endpoint))
+        XCTAssertTrue(session.isMapped)
+
+        // The new bank routes: 101 is first ascending → pad 0; 116 last → pad 15.
+        XCTAssertEqual(session.handle(PadEvent(note: 101, velocity: 100), from: endpoint)?.pad, 0)
+        XCTAssertEqual(session.handle(PadEvent(note: 116, velocity: 100), from: endpoint)?.pad, 15)
+
+        // The old bank's note 5 is no longer bound: it fails the trigger and
+        // starts a fresh evidence round (nil, no crash).
+        XCTAssertNil(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint))
+    }
+
+    func testStrayUnmappedStrikesFromTwoEndpointsNeverRemap() throws {
+        // Merged fallback: A supplies notes 1…9, B supplies 100…106; neither
+        // qualifies alone.
+        let (session, _) = try makeSession()
+        for note in 1...9 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        for note in 100...106 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        XCTAssertTrue(session.isMapped)
+
+        // Post-map, each endpoint strikes 8 distinct unmapped notes. Below
+        // the 16-distinct threshold, a second controller's stray notes must
+        // not touch a working map: no re-map, and both banks still route.
+        for note in 20...27 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+        for note in 30...37 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpointB))
+        }
+        XCTAssertTrue(session.isMapped)
+        XCTAssertEqual(session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)?.pad, 2)
+        XCTAssertEqual(session.handle(PadEvent(note: 100, velocity: 100), from: endpointB)?.pad, 9)
+    }
+
+    func testManualBindingsBlockBankSwitchRemap() throws {
+        let (session, _) = try makeMappedSession()
+        try session.remap(note: 3, toPad: 7)
+
+        // 16 distinct unmapped strikes all return nil and nothing re-maps:
+        // silently discarding a saved grown-ups configuration is worse than
+        // a silent grid an adult can fix ("Reset remap" recovers).
+        for note in 101...116 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+        XCTAssertTrue(session.isMapped)
+        XCTAssertEqual(session.handle(PadEvent(note: 3, velocity: 100), from: endpoint)?.pad, 7)
+        XCTAssertEqual(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)?.pad, 4)
+    }
+
     // MARK: - Voice-buffer seam (plan part 3/5)
 
     func testVoiceBufferReturnsKitBufferForMappedPadsAndNilOutsideRange() throws {

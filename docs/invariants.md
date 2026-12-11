@@ -212,6 +212,22 @@ commit when a merge changes a guarantee.
   Pinned by: `testReleaseOfMappedNoteFromNonSelectedEndpointReturnsNil`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
+- Bank-switch recovery is evidence-based: a trigger failure on a note that
+  passed the gate (the mapper holds no binding) accumulates that note as
+  evidence for the endpoint; 16 distinct unmapped in-range notes from one
+  endpoint (`PadMapper.padCount`) re-map the session from those notes —
+  ascending to pads 0–15 — with no relaunch and no grown-up action, while the
+  triggering strike stays silent. Fewer than 16 never change a mapped session
+  (stray notes and a second controller's discovery cannot wipe a working map),
+  and a session holding manual bindings never accumulates evidence or re-maps:
+  a grown-up's remap survives a bank switch and recovers via "Reset remap".
+  `isMapped` never goes false during evidence accumulation or after the
+  re-map, so the status line stays "Ready".
+  Pinned by: `testSixteenDistinctUnmappedStrikesRemapWithoutRelaunch`,
+  `testStrayUnmappedStrikesFromTwoEndpointsNeverRemap`,
+  `testManualBindingsBlockBankSwitchRemap`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+
 - `VoicePool.voice(forPad:)` accepts every index in 0–15: pad 15 (the range's last valid index)
   returns its override or kit voice, and 16 returns nil — the missing-voice and out-of-range
   guards are pinned on both sides of the boundary.
