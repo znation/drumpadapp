@@ -28,6 +28,7 @@ struct DrumPadApp: App {
             }
             .modifier(BackgroundRecordAbort(launch: launch, scenePhase: scenePhase))
             .modifier(ForegroundRecordAbort(launch: launch, scenePhase: scenePhase))
+            .modifier(ScreenAwakeRearm(launch: launch, scenePhase: scenePhase))
         }
     }
 }
@@ -100,6 +101,29 @@ private struct ForegroundRecordAbort: ViewModifier {
     }
 }
 
+/// Re-arms the keep-awake idle timer when the scene returns to the
+/// foreground: iOS resets `isIdleTimerDisabled` when the app backgrounds, so
+/// the launch-time arm does not survive the first backgrounding — after a
+/// notification, a swipe-up, or a Control Center pull, Auto-Lock would
+/// otherwise dim and lock the screen mid-session, and a child playing with
+/// the hardware pad never touches the screen to hold it awake. Below the
+/// macOS 14 / iOS 17 floor no observer attaches, matching `BackgroundRecordAbort`.
+private struct ScreenAwakeRearm: ViewModifier {
+    let launch: AppStateLaunch
+    let scenePhase: ScenePhase
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14, iOS 17, *) {
+            content.onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                launch.sceneBecameActive()
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Builds the `AppState` once at launch, capturing a construction failure
 /// (an out-of-range sample rate, an invalid kit) as a value the error view
 /// can render. Audio is attached via `AppState.launch`: a started
@@ -120,6 +144,10 @@ final class AppStateLaunch: ObservableObject {
     /// Suspended `settled()` callers, resumed once the launch settles.
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var midiLink: MIDILink?
+    /// The keep-awake seam the launch arms once; the `.active` scene
+    /// transition re-arms it (`sceneBecameActive()`), because iOS resets the
+    /// idle timer when the app backgrounds.
+    private let screenAwake: ScreenAwake
     /// Drives flash expiry on the main run loop; kept so the schedule is
     /// owned by the launch (the closure self-invalidates if the state goes
     /// away, so a released launch does not leak a ticking timer).
@@ -134,6 +162,7 @@ final class AppStateLaunch: ObservableObject {
     init(sampleRate: Double = AppState.defaultSampleRate,
          kitAssignment: [Int: KitSound] = KitAssignment.defaultKit.mapping,
          screenAwake: ScreenAwake = launchDefaultScreenAwake()) {
+        self.screenAwake = screenAwake
         Task { @MainActor in
             do {
                 let state = try await AppState.launch(sampleRate: sampleRate, kitAssignment: kitAssignment)
@@ -181,5 +210,16 @@ final class AppStateLaunch: ObservableObject {
     func settled() async {
         guard result == nil else { return }
         await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Re-arms the keep-awake idle timer when the scene returns to the
+    /// foreground: iOS resets `isIdleTimerDisabled` when the app backgrounds,
+    /// so the launch-time arm alone leaves Auto-Lock to dim and lock the
+    /// screen after the first backgrounding. Idempotent — every `.active`
+    /// transition may call it. A failed launch keeps its contract and never
+    /// touches the idle timer.
+    func sceneBecameActive() {
+        guard case .success = result else { return }
+        screenAwake.setKeptAwake(true)
     }
 }

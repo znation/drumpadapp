@@ -778,15 +778,21 @@ commit when a merge changes a guarantee.
 
 ### Screen-awake seam (Sources/DrumPadApp/ScreenAwake.swift)
 
-- A successful `AppStateLaunch` calls `ScreenAwake.setKeptAwake(true)` exactly
-  once (default `launchDefaultScreenAwake()`: `IOScreenAwake` sets
+- A successful `AppStateLaunch` calls `ScreenAwake.setKeptAwake(true)` at
+  launch (default `launchDefaultScreenAwake()`: `IOScreenAwake` sets
   `UIApplication.shared.isIdleTimerDisabled` where UIKit is importable,
-  `NoScreenAwake` elsewhere), so a pad-only session never dims or locks;
-  the failure path (error view) changes nothing. Manual iPad check: with
+  `NoScreenAwake` elsewhere), and re-arms it on every `.active` scene
+  transition (`sceneBecameActive()`) — iOS resets the idle timer when the
+  app backgrounds, so the launch-time arm alone would leave Auto-Lock to dim
+  and lock the screen after the first backgrounding; the failure path (error
+  view) changes nothing on any transition. Manual iPad check: with
   Auto-Lock enabled, several minutes of pad-only play leave the display on and
-  struck pads still flashing. Pinned by
-  `testSuccessfulLaunchKeepsScreenAwakeExactlyOnce` and
-  `testFailedLaunchNeverTouchesScreenAwake`
+  struck pads still flashing, including after backgrounding the app and
+  returning. Pinned by
+  `testSuccessfulLaunchKeepsScreenAwakeExactlyOnce`,
+  `testFailedLaunchNeverTouchesScreenAwake`,
+  `testSceneBecameActiveRearmsScreenAwakeAfterSuccess`, and
+  `testSceneBecameActiveNeverTouchesScreenAwakeAfterFailure`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 
 ### Record-press tracker (Sources/DrumPadApp/PadPressTracker.swift)

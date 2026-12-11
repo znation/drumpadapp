@@ -11,7 +11,9 @@ import Foundation
 /// Keeps the display awake (or lets it sleep again) via the idle timer.
 protocol ScreenAwake {
     /// Sets whether the idle timer is disabled. `true` keeps the screen on
-    /// while a session is playing; the flag persists across foreground cycles.
+    /// while a session is playing. iOS resets the flag when the app
+    /// backgrounds, so callers re-arm it on every foreground return (see
+    /// `AppStateLaunch.sceneBecameActive()`).
     func setKeptAwake(_ keptAwake: Bool)
 }
 

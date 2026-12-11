@@ -107,6 +107,36 @@ final class AppStateLaunchTests: XCTestCase {
         XCTAssertEqual(fake.keptAwakeCalls, [true])
     }
 
+    func testSceneBecameActiveRearmsScreenAwakeAfterSuccess() async {
+        // iOS resets isIdleTimerDisabled when the app backgrounds, so the
+        // launch-time arm does not survive the first backgrounding: every
+        // `.active` transition must re-arm it, or Auto-Lock dims and locks
+        // the screen mid-session after a notification or a swipe-up.
+        let fake = FakeScreenAwake()
+        let launch = AppStateLaunch(screenAwake: fake)
+        await launch.settled()
+        guard case .success = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+        XCTAssertEqual(fake.keptAwakeCalls, [true])
+        launch.sceneBecameActive()
+        XCTAssertEqual(fake.keptAwakeCalls, [true, true],
+                       "foreground return never re-armed the idle timer")
+    }
+
+    func testSceneBecameActiveNeverTouchesScreenAwakeAfterFailure() async {
+        // The failure path keeps its contract on every transition: a launch
+        // that failed before any state existed never touches the idle timer.
+        let fake = FakeScreenAwake()
+        let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
+        await launch.settled()
+        guard case .failure = launch.result else {
+            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+        }
+        launch.sceneBecameActive()
+        XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
+    }
+
     func testFailedLaunchNeverTouchesScreenAwake() async {
         // The error view changes nothing about the display: a launch that
         // failed before any state existed must leave the idle timer alone.
