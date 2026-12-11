@@ -96,7 +96,7 @@ final class AppStateAnnounceTests: XCTestCase {
                        bytes: noteOnBytes([7]))
         XCTAssertNil(state.learningPad, "the first copy must have bound")
 
-        clock.time += 0.020  // inside dualTransportEchoWindowSeconds (0.05)
+        clock.time += 0.020  // inside DualTransportEchoGuard.windowSeconds (0.05)
         state.midiData(endpointID: "ble", endpointName: "SMC-PAD BLE",
                        bytes: noteOnBytes([7]))
         XCTAssertEqual(announcer.announcements,
