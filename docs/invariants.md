@@ -1478,6 +1478,18 @@ commit when a merge changes a guarantee.
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —
   the gate itself is verified on a device.
+  VoiceOver operability: each gated row announces as a button
+  (`.accessibilityAddTraits(.isButton)`) and its default accessibility
+  action fires the row's own gated closure (`onLongPress`) — VoiceOver's
+  double-tap needs no timed press — while rows that also carry a plain-tap
+  action (the remap row) expose a second named rotor action
+  `GrownUpsSheet.stopActionName` ("Stop") wired to that tap (disarming
+  learning); the touch gate (long-press timing, optional tap, and the
+  plain-tap-never-fires guarantee above) is unchanged. Pure view wiring,
+  verified by reading `GrownUpsSheet.LongPressRow` (no host-side SwiftUI
+  test exists); the action wording is pinned by
+  `testStopActionNameWording` (Tests/DrumPadAppTests/
+  GrownUpsSheetWordingTests.swift).
   Dismissing the grown-ups sheet also cancels an armed learn mode and an
   in-flight "Test all pads" sweep: `RootView`'s sheet carries its
   `onDismiss:` parameter wired to `appState.stopLearning()` and

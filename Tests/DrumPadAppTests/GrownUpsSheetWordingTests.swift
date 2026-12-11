@@ -22,6 +22,14 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertEqual(GrownUpsSheet.remapRowTitle(learningPad: 15), "Stop learning")
     }
 
+    /// The remap row's named VoiceOver rotor action is "Stop": the
+    /// wording is the sheet's contract for what the rotor entry says,
+    /// pinnable like the rest of the sheet's wording (the wiring onto
+    /// `LongPressRow` is view wiring, verified by reading the view).
+    func testStopActionNameWording() {
+        XCTAssertEqual(GrownUpsSheet.stopActionName, "Stop")
+    }
+
     /// The Sounds row offers "Test all pads" while no sweep is running and
     /// "Stop test" while one is — a swapped branch would show the wrong
     /// action on the sweep toggle (the title names what the row's tap will

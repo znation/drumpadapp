@@ -50,6 +50,30 @@ struct GrownUpsSheet: View {
                 .contentShape(Rectangle())
                 .onLongPressGesture(minimumDuration: seconds) { onLongPress() }
                 .modifier(OptionalTap(onTap: onTap))
+                // VoiceOver has no long-press gesture, so the touch gate
+                // would lock these rows out for a blind grown-up: announce
+                // the row as a button and let VoiceOver's double-tap (magic
+                // tap) fire the gated closure — an intentional VoiceOver
+                // action is a grown-up act. Touch semantics are untouched.
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onLongPress() }
+                .modifier(OptionalNamedAction(name: GrownUpsSheet.stopActionName, action: onTap))
+        }
+    }
+
+    /// Attaches a named rotor action only for rows that also carry a plain
+    /// tap (the remap row's "Stop" action disarms learning); rows without
+    /// an `action` expose no named action.
+    private struct OptionalNamedAction: ViewModifier {
+        let name: String
+        let action: (() -> Void)?
+
+        func body(content: Content) -> some View {
+            if let action {
+                content.accessibilityAction(named: name) { action() }
+            } else {
+                content
+            }
         }
     }
 
@@ -281,6 +305,11 @@ struct GrownUpsSheet: View {
     static func testSweepRowTitle(isSweeping: Bool) -> String {
         isSweeping ? "Stop test" : "Test all pads"
     }
+
+    /// The named VoiceOver rotor action on long-press rows that also carry
+    /// a plain tap (the remap row): disarms learning without a timed press.
+    /// Pinned by `GrownUpsSheetWordingTests`.
+    static let stopActionName = "Stop"
 
     /// The Remap section's shortfall read-out: nil once the session is
     /// mapped, otherwise "Detected N of 16 pads — strike every pad on the
