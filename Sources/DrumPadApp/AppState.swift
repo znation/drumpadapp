@@ -60,9 +60,9 @@ final class AppState: ObservableObject {
     /// through its `onCaptureFailure` callback.
     @Published private(set) var lastCaptureFailed: Bool = false
     /// Seconds left before the 8 s recording auto-cap (nil when no recording
-    /// is running), the pad's countdown read-out. Refreshed inside
-    /// `tickRecordGesture()` from the session's recording clock, assigned only
-    /// when it differs so idle ticks do not republish.
+    /// is running), the pad's countdown read-out. Refreshed by
+    /// `refreshCountdownMirror()` from the session's recording clock, assigned
+    /// only when it differs so idle ticks do not republish.
     @Published private(set) var recordingSecondsRemaining: Double?
     /// The pad whose strike the app is learning (nil when idle). Set by
     /// `startLearning(pad:)`; the next note-on with velocity > 0 and a valid
@@ -428,14 +428,7 @@ final class AppState: ObservableObject {
     /// `recordPress`.
     func tickRecordGesture() async {
         await recording.tick()
-        // Refresh the countdown read-out from the session's recording clock.
-        // Assign only when the value differs so idle ticks (no recording,
-        // mirror already nil) do not republish; after a stop or auto-cap the
-        // session reports nil, so the countdown clears on this tick.
-        let remaining = session.recordingRemainingSeconds(now: now())
-        if remaining != recordingSecondsRemaining {
-            recordingSecondsRemaining = remaining
-        }
+        refreshCountdownMirror()
     }
 
     /// Aborts the in-flight record gesture without committing — the app is
@@ -445,9 +438,14 @@ final class AppState: ObservableObject {
     /// `recordPress`.
     func abortRecordGesture() async {
         await recording.abort()
-        // Refresh the countdown read-out the same way `tickRecordGesture()`
-        // does: after an abort the session is no longer recording, so it
-        // reports nil and the countdown clears here.
+        refreshCountdownMirror()
+    }
+
+    /// Refreshes the `recordingSecondsRemaining` mirror from the session's
+    /// recording clock, assigning only when the value differs so idle updates
+    /// (no recording, mirror already nil) do not republish. After a stop or
+    /// auto-cap the session reports nil, so the countdown clears.
+    private func refreshCountdownMirror() {
         let remaining = session.recordingRemainingSeconds(now: now())
         if remaining != recordingSecondsRemaining {
             recordingSecondsRemaining = remaining
