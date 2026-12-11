@@ -179,6 +179,11 @@ final class AppState: ObservableObject {
     /// stay silent; `launch` swaps in whatever `launchDefaultHaptics()`
     /// supports (or `SilentHaptics` when CoreHaptics is unavailable).
     private let haptics: PadHaptics
+    /// The diagnostics seam every decoded MIDI event and endpoint
+    /// appearance/removal mirrors to the system log (the real-hardware
+    /// capture path). Injected so tests can record calls; `launch` swaps in
+    /// `OSLogMIDIDiagnostics`.
+    private let midiDiagnostics: MIDIDiagnostics
     /// One parser per endpoint id: the MIDI byte stream is per-endpoint,
     /// and CoreMIDI interleaves sources, so one endpoint's partial message
     /// must never be completed by another endpoint's bytes (a stray data
@@ -218,6 +223,7 @@ final class AppState: ObservableObject {
          remapStore: RemapStore = NoRemapStore(),
          volumeStore: VolumeStore = NoVolumeStore(),
          haptics: PadHaptics = SilentHaptics(),
+         midiDiagnostics: MIDIDiagnostics = SilentMIDIDiagnostics(),
          testSweepInterval: Double = AppState.defaultTestSweepInterval) throws {
         let savedBindings = remapStore.load()
         self.session = try PadSession(sampleRate: sampleRate, kitAssignment: kitAssignment, now: now,
@@ -236,6 +242,7 @@ final class AppState: ObservableObject {
         self.remapStore = remapStore
         self.volumeStore = volumeStore
         self.haptics = haptics
+        self.midiDiagnostics = midiDiagnostics
         self.testSweepInterval = testSweepInterval
         self.kitName = kitName
         self.appVersion = appVersion
@@ -322,7 +329,8 @@ final class AppState: ObservableObject {
                                  bluetooth: SystemBluetoothStatusProvider(),
                                  remapStore: UserDefaultsRemapStore(),
                                  volumeStore: UserDefaultsVolumeStore(),
-                                 haptics: launchDefaultHaptics())
+                                 haptics: launchDefaultHaptics(),
+                                 midiDiagnostics: OSLogMIDIDiagnostics())
         do {
             try await state.startEngine(audioSession: audioSession,
                                         sampleRate: sampleRate,
@@ -638,6 +646,8 @@ final class AppState: ObservableObject {
         let outcome = routedOutcome(event, from: endpoint)
         midiLog.append(MIDIActivityEntry(endpointName: endpoint.name, note: event.note,
                                           velocity: event.velocity, pad: outcome?.pad))
+        midiDiagnostics.logEvent(endpointName: endpoint.name, note: event.note,
+                                 velocity: event.velocity, pad: outcome?.pad)
         return outcome
     }
 
@@ -764,6 +774,7 @@ final class AppState: ObservableObject {
     /// the published mirrors.
     func midiEndpointAppeared(id: String, name: String) {
         session.endpointAppeared(MIDIEndpointInfo(id: id, name: name, isSource: true))
+        midiDiagnostics.logEndpointAppeared(id: id, name: name)
         sync()
     }
 
@@ -772,6 +783,7 @@ final class AppState: ObservableObject {
     /// mirrors.
     func midiEndpointDisappeared(id: String) {
         session.endpointDisappeared(id: id)
+        midiDiagnostics.logEndpointDisappeared(id: id)
         // A severed stream's partial message must not be completed by a
         // later reappearance's bytes: drop the endpoint's parser state so
         // a reconnect starts a fresh parse.

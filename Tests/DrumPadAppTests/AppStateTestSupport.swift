@@ -49,10 +49,11 @@ func makeState(clock: Clock,
                remapStore: RemapStore = NoRemapStore(),
                volumeStore: VolumeStore = NoVolumeStore(),
                haptics: PadHaptics = SilentHaptics(),
+               midiDiagnostics: MIDIDiagnostics = SilentMIDIDiagnostics(),
                testSweepInterval: Double = AppState.defaultTestSweepInterval) throws -> AppState {
     try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
                  permission: permission, remapStore: remapStore, volumeStore: volumeStore,
-                 haptics: haptics, testSweepInterval: testSweepInterval)
+                 haptics: haptics, midiDiagnostics: midiDiagnostics, testSweepInterval: testSweepInterval)
 }
 
 /// Fake `RemapStore`: records every `save(_:)` and serves the most recent

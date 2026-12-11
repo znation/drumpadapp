@@ -1438,6 +1438,14 @@ commit when a merge changes a guarantee.
   `testSyncOnlyPublishesWhenMirroredStateChanges` in AppStateTests.swift,
   which now expects exactly one notification per event — the activity-log
   mirror.
+- Every decoded MIDI event and every endpoint appearance/removal mirrors to
+  os_log (subsystem `com.drumpad.DrumPadApp`, category `MIDI`) through the
+  injected `MIDIDiagnostics` seam (`Sources/DrumPadApp/MIDIDiagnostics.swift`,
+  `SilentMIDIDiagnostics` default, `OSLogMIDIDiagnostics` from `launch`),
+  while the sheet's Controller activity monitor stays capped, newest-first,
+  and in-memory. Pinned by
+  Tests/DrumPadAppTests/MIDIDiagnosticsTests.swift (event mirror fields,
+  endpoint lifecycle calls, event-after-disappearance, default silence).
 - `DrumPadApp.swift` is launch wiring: `AppStateLaunch` builds the state once
   through the async `AppState.launch` (the audio-session activation awaits the
   system), captures a construction failure as a renderable error value (never
@@ -1524,7 +1532,8 @@ somewhere above: Error descriptions (PadErrors.swift), RecordingSession
 audio seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
 the AudioSessionConfig.swift session seam, the MicCapture.swift
 capture seam, the MicPermission.swift permission seam, the BluetoothStatus.swift Bluetooth
-seam, the PadHaptics.swift haptics seam, and the
+seam, the PadHaptics.swift haptics seam, the
+MIDIDiagnostics.swift diagnostics seam, and the
 VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
 (MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/
