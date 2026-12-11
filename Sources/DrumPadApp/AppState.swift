@@ -335,8 +335,12 @@ final class AppState: ObservableObject {
             // un-mute, so the committed recording stays audible.
             self?.audio.setOutputMuted(pad != nil)
         }
-        self.recording.onCaptureFailure = { [weak self] in
+        self.recording.onCaptureFailure = { [weak self] pad in
             self?.lastCaptureFailed = true
+            // The failure is a gesture outcome, not just a sheet row: a
+            // VoiceOver user hears the pad's recording was lost and the pad
+            // keeps its kit sound.
+            self?.announcer.announce(AccessibilityAnnouncement.recordingFailed(pad: pad))
         }
         self.recording.onOverrideCommit = { [weak self] pad, samples in
             self?.audio.replace(pad: pad, samples: samples)

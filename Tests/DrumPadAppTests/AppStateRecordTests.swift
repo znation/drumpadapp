@@ -155,6 +155,16 @@ final class AppStateRecordTests: XCTestCase {
                         AccessibilityAnnouncement.recordingCommitted(pad: 3)])
     }
 
+    /// The capture-failure wording names the pad 1-based at both ends of the
+    /// grid: index 0 is "Pad 1", index 15 is "Pad 16" — a 0-based formatter
+    /// would say "Pad 0" and "Pad 15".
+    func testRecordingFailedAnnouncementNamesPadsOneBased() {
+        XCTAssertEqual(AccessibilityAnnouncement.recordingFailed(pad: 0),
+                       "Recording Pad 1 failed — that pad still plays its original sound")
+        XCTAssertEqual(AccessibilityAnnouncement.recordingFailed(pad: 15),
+                       "Recording Pad 16 failed — that pad still plays its original sound")
+    }
+
     func testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio() async throws {
         let kit = try makeKit()
         XCTAssertNil(kit.state.recordingPad)
@@ -198,7 +208,8 @@ final class AppStateRecordTests: XCTestCase {
     /// capture-failure flag (a discard is intended, not a lost recording). The
     /// pad keeps its kit sound.
     func testTooShortReleaseDiscardsCaptureWithoutCommit() async throws {
-        let kit = try makeKit()
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
@@ -216,6 +227,11 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "the micro-recording never commits")
         XCTAssertEqual(kit.state.recordedPads, [], "the Recorded-pads mirror never sees it")
         XCTAssertFalse(kit.state.lastCaptureFailed, "a discard is not a capture failure")
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.mappingComplete,
+                        AccessibilityAnnouncement.recordingArmed(pad: 3)],
+                       "the intended micro-recording discard stays silent — only the arm announced")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
         XCTAssertEqual(outcome?.voiceIsOverride, false, "the pad keeps its kit sound")
@@ -739,7 +755,8 @@ final class AppStateRecordTests: XCTestCase {
     // MARK: - Capture-start failure
 
     func testCaptureStartFailureEndsGestureWithoutCommit() async throws {
-        let kit = try makeKit()
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
         kit.mic.startError = MicCaptureError.unavailable
         await longPress(kit)
 
@@ -754,6 +771,13 @@ final class AppStateRecordTests: XCTestCase {
                       "a capture that never started is a lost recording: report it")
         XCTAssertNotNil(GrownUpsSheet.captureFailedRow(captureFailed: kit.state.lastCaptureFailed),
                         "the flag surfaces the grown-ups failed-recording row")
+        // The arm AND the failure both announce, naming the pad 1-based:
+        // discovery's feeds announce the connection flip and auto-map first.
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.mappingComplete,
+                        AccessibilityAnnouncement.recordingArmed(pad: 3),
+                        AccessibilityAnnouncement.recordingFailed(pad: 3)])
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
 
@@ -761,6 +785,8 @@ final class AppStateRecordTests: XCTestCase {
         // arm-time clearing the stop-throw path relies on.
         kit.mic.startError = nil
         await longPress(kit)
+        XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingArmed(pad: 3),
+                       "the successful re-arm announces, and no second failure follows")
         XCTAssertFalse(kit.state.lastCaptureFailed,
                        "arming a new recording clears the failed-start flag")
     }
@@ -789,7 +815,8 @@ final class AppStateRecordTests: XCTestCase {
     /// AND surface the failure via `lastCaptureFailed` instead of dropping
     /// the error on the floor. A later successful recording clears the flag.
     func testThrowingCaptureStopEndsGestureAndFlagsTheFailure() async throws {
-        let kit = try makeKit()
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
         kit.mic.stopError = MicCaptureError.unavailable
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
@@ -802,6 +829,8 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
         XCTAssertTrue(kit.state.lastCaptureFailed,
                       "a thrown finalization must be reported, not swallowed")
+        XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingFailed(pad: 3),
+                       "the thrown stop announces the lost recording, naming the pad 1-based")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
         // The strike above triggered a kit-voice play (1 call).
@@ -1158,7 +1187,8 @@ final class AppStateRecordTests: XCTestCase {
     /// guard against a corrupt capture reaching playback AND against the
     /// loss going unreported.
     func testOversizedCaptureBufferEndsGestureWithoutCommit() async throws {
-        let kit = try makeKit()
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
         // Pool cap: Int(8.0 * 48_000) = 384_000 samples; one more is too long.
         kit.mic.stopResult = [Float](repeating: 0.5, count: 384_001)
         await longPress(kit)
@@ -1172,6 +1202,8 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
         XCTAssertTrue(kit.state.lastCaptureFailed,
                       "a rejected capture is a lost recording: the flag must be raised, not swallowed")
+        XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingFailed(pad: 3),
+                       "the pool's rejection announces the lost recording")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
         XCTAssertEqual(outcome?.voiceIsOverride, false,
@@ -1183,7 +1215,8 @@ final class AppStateRecordTests: XCTestCase {
     /// refused by the pool's finiteness guard, so nothing commits — and the
     /// loss is reported via `lastCaptureFailed`, never silently discarded.
     func testNonFiniteCaptureBufferEndsGestureWithoutCommit() async throws {
-        let kit = try makeKit()
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
         kit.mic.stopResult = [0.5, Float.nan]
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
@@ -1195,6 +1228,8 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
         XCTAssertTrue(kit.state.lastCaptureFailed,
                       "a corrupt capture is a lost recording: the flag must be raised, not swallowed")
+        XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingFailed(pad: 3),
+                       "the corrupt capture announces the lost recording")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }

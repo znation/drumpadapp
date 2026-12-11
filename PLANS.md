@@ -7,6 +7,10 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
+_None yet._
+
+## Done
+
 ### A failed recording is silent to VoiceOver: all three capture-failure paths in `RecordingGesture.handle` (a thrown `mic.start()`, a thrown `mic.stop()`, and the pool rejecting the captured buffer) end on `onCaptureFailure()`, which only raises `AppState.lastCaptureFailed` — a read-only grown-ups-sheet row VoiceOver reads only when focus sits there — while the record gesture's arm ("Recording Pad N"), commit ("Pad N sound replaced"), and abort ("Recording Pad N stopped — not saved") outcomes all announce through the seam; a blind grown-up who armed a recording via the pad's named "Record" accessibility action and whose capture failed hears the arm and then nothing about the outcome (grep of the `onCaptureFailure` closure in `AppState.swift` finds no `announcer.announce`) (planned 2026-12-11 by the plan role)
 
 **Goal.** Announce a failed recording capture exactly once per real failure through the existing `AccessibilityAnnouncer` seam — naming the failed pad, 1-based — so a VoiceOver user hears the gesture's outcome, not just its arm. The `lastCaptureFailed` flag and the sheet's failed-recording row stay exactly as they are.
@@ -32,6 +36,4 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 3. Given a too-short release (intended micro-recording discard), only the arm announcement lands — the discard stays silent and `lastCaptureFailed` stays false.
 4. The grown-ups sheet's failed-recording row is unchanged: `captureFailedRow(captureFailed:)` still returns the pinned wording, and the flag is still cleared only by a new arm or a successful commit.
 5. `docs/invariants.md`'s VoiceOver announcement seam bullet ("the ten grown-up state transitions…") counts the capture-failure announcement among the announced transitions, updated in the same commit.
-6. `swift build` and the test suite pass.
-
-## Done
+6. `swift build` and the test suite pass. — done 2026-12-11 by the feature role

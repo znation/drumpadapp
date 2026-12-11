@@ -1,10 +1,11 @@
 // AccessibilityAnnouncer.swift — the app's VoiceOver announcement seam: the
 // only file in the repo referencing `UIAccessibility` (mirroring the
 // `PadHaptics.swift`/`ScreenAwake.swift` sole-import pattern). Grown-up state
-// transitions (remap learn, record gestures, remap reset, the auto-map
-// completion, the "Test all pads" sweep, the restore-pad-sounds reset, and
-// the MIDI connection flip) are visual-only on screen; this seam announces
-// them so a VoiceOver user knows the gated action took effect.
+// transitions (remap learn, record gestures including capture failure, remap
+// reset, the auto-map completion, the "Test all pads" sweep, the
+// restore-pad-sounds reset, and the MIDI connection flip) are visual-only on
+// screen; this seam announces them so a VoiceOver user knows the gated
+// action took effect.
 
 import Foundation
 
@@ -40,6 +41,12 @@ enum AccessibilityAnnouncement {
     /// An armed recording's capture discarded by an abort (backgrounding, an
     /// audio interruption, or the MIDI link dropping).
     static func recordAborted(pad: Int) -> String { "Recording Pad \(pad + 1) stopped — not saved" }
+    /// A record gesture's capture failed (a thrown `mic.start()`, a thrown
+    /// `mic.stop()`, or a pool-rejected buffer): the recording is lost and
+    /// the pad keeps its kit sound.
+    static func recordingFailed(pad: Int) -> String {
+        "Recording Pad \(pad + 1) failed — that pad still plays its original sound"
+    }
     /// The "Test all pads" sweep started.
     static let testSweepStarted = "Testing all pads"
     /// The "Test all pads" sweep ended (completion, cancellation, or

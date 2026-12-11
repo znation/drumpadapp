@@ -641,7 +641,7 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
   `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
   `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
-- VoiceOver announcement seam: the ten grown-up state transitions announce
+- VoiceOver announcement seam: the eleven grown-up state transitions announce
   through the injected `AccessibilityAnnouncer` exactly once on a real change
   — `startLearning` (valid pad only), `stopLearning` (only when armed), the
   remap learn bind: `routedOutcome` announces `learnBound` ("Pad N remapped")
@@ -651,7 +651,11 @@ commit when a merge changes a guarantee.
   dual-transport echo guard runs before learn-mode handling, so an echo copy
   never announces — the
   record gesture's arm and commit (via `RecordingGesture`'s
-  `onRecordingPadChange`/`onOverrideCommit`), the record abort:
+  `onRecordingPadChange`/`onOverrideCommit`), the record gesture's capture
+  failure (`onCaptureFailure` now carries the failed pad, and `AppState`
+  announces `recordingFailed` — "Recording Pad N failed — that pad still
+  plays its original sound" — exactly once per real failure: start-throw,
+  stop-throw, and pool-rejection; too-short discards stay silent), the record abort:
   `abortRecordGesture()` announces `recordAborted` ("Recording Pad N
   stopped — not saved") once per real armed discard — silent on idle
   aborts, on pending-candidate aborts (the `recordingPad` mirror is nil
@@ -687,7 +691,11 @@ commit when a merge changes a guarantee.
   `testLearnBindAnnouncesOnceAndDisarmsSilently`,
   `testLearnVelocityZeroReleaseAnnouncesNothing`, and
   `testLearnBindEchoAnnouncesOnlyOnce`,
-  `testRecordArmAndCommitAnnouncePads`, and the abort-announcement cases
+  `testRecordArmAndCommitAnnouncePads`, and the capture-failure
+  announcement cases `testCaptureStartFailureEndsGestureWithoutCommit`,
+  `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
+  `testOversizedCaptureBufferEndsGestureWithoutCommit`, and
+  `testNonFiniteCaptureBufferEndsGestureWithoutCommit`, and the abort-announcement cases
   `testAbortAnnouncesDiscardedPad`,
   `testPendingCandidateAbortAnnouncesNothing`,
   `testIdleAbortAnnouncesNothing`,
@@ -1526,8 +1534,11 @@ commit when a merge changes a guarantee.
   capture never began, yet the child held the pad and spoke for a recording
   that cannot exist, so the gesture raises `AppState.lastCaptureFailed` via
   the same `onCaptureFailure` callback the thrown-`stop()` and pool-rejected
-  paths use — cleared when a new gesture arms or a later recording commits,
-  and surfaced as the failed-recording row (pinned by
+  paths use — the callback carries the failed pad, and `AppState` announces
+  `recordingFailed` ("Recording Pad N failed — that pad still plays its
+  original sound") through the VoiceOver seam — cleared when a new gesture
+  arms or a later recording commits, and surfaced as the failed-recording row
+  (pinned by
   `testCaptureStartFailureEndsGestureWithoutCommit` below). A THROWN `mic.stop()` (finalization
   failed — not "nothing recorded"; the real `AVMicCapture` backend throws this for every
   read-back failure — missing, corrupt, empty, or unconvertible capture file, never returning

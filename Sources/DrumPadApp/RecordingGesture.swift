@@ -49,10 +49,12 @@ final class RecordingGesture {
     /// Reports a recording that was lost: either its finalization threw
     /// (`mic.stop()` failed) or the pool rejected the captured buffer (a
     /// corrupt, non-finite, or over-length capture from a glitchy mic
-    /// backend). The app layer surfaces that instead of letting the child's
-    /// recording vanish silently. `AppState` wires this in `init`; the
-    /// default no-op keeps non-wired hosts (tests, previews) unchanged.
-    var onCaptureFailure: () -> Void = {}
+    /// backend). Carries the 0-based pad whose capture was lost. The app
+    /// layer surfaces that — flag and VoiceOver announcement — instead of
+    /// letting the child's recording vanish silently. `AppState` wires this
+    /// in `init`; the default no-op keeps non-wired hosts (tests, previews)
+    /// unchanged.
+    var onCaptureFailure: (Int) -> Void = {_ in }
 
     init(session: PadSession,
          now: @escaping () -> Double,
@@ -143,11 +145,12 @@ final class RecordingGesture {
     ///
     /// - `.recordingStarted`: announces the pad and starts capture; a failed
     ///   start ends the gesture immediately so nothing stays armed, and is
-    ///   reported through `onCaptureFailure` — the capture never began, but
+    ///   reported through `onCaptureFailure(pad)` — the capture never began, but
     ///   the child's hold and voice were for a recording that cannot exist.
     /// - `.stopped`: clears the mirror and commits only when capture actually
     ///   started (`captureArmed`); a committed override goes to
-    ///   `onOverrideCommit`, which swaps the pad's audio buffer. The mic's
+    ///   `onOverrideCommit`, which swaps the pad's audio buffer; a lost
+    ///   capture is reported through `onCaptureFailure(pad)`. The mic's
     ///   `stop()` await suspends during backend finalization instead of
     ///   blocking the caller, so the grid and ticker keep running while a
     ///   capture's file settles.
@@ -168,7 +171,7 @@ final class RecordingGesture {
                 // release above republishes a nil pad, which never clears
                 // the flag; only arming a NEW gesture does).
                 await handle(session.release(at: now()))
-                onCaptureFailure()
+                onCaptureFailure(pad)
             }
         case .stopped(let pad, let reason):
             onRecordingPadChange(nil)
@@ -197,7 +200,7 @@ final class RecordingGesture {
                 // Republish in case a newer gesture armed while we waited,
                 // then surface the failure.
                 onRecordingPadChange(session.recordingPad)
-                onCaptureFailure()
+                onCaptureFailure(pad)
                 return
             }
             guard let buffer else {
@@ -233,7 +236,7 @@ final class RecordingGesture {
             // recording so the UI mirror is never left stale.
             onRecordingPadChange(session.recordingPad)
             if commitRejected {
-                onCaptureFailure()
+                onCaptureFailure(pad)
             }
         case .pendingLongPress, .cancelled:
             break
