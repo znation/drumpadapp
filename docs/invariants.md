@@ -1107,6 +1107,18 @@ commit when a merge changes a guarantee.
   routing or playback behavior. Pinned by `testRecordedPadsRowWording` and
   `testRecordedPadsMirrorFollowsCommitsAndRestore`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+- The Recordings section's blocked-state row renders above the recorded-pads
+  row only when microphone access is denied, via pure static wording through
+  `GrownUpsSheet.recordingBlockedRow(permission:)`: for `.denied`, the exact
+  line "Recording is off — DrumPad's microphone access is blocked. Allow
+  Microphone for DrumPad in iOS Settings, then return to the app." — naming
+  the only fix and deliberately promising no in-app re-prompt (iOS never
+  re-prompts after a denial); `.granted` and `.notDetermined` return nil, so
+  no row renders (the pre-prompt flow owns `.notDetermined`). Tap-free text,
+  a live read of `appState.permissionStatus` at sheet render, no gesture —
+  gesture behavior is untouched (a denied press stays refused). Pinned by
+  `testRecordingBlockedRowOnlyForDeniedPermission`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
 - The "Controller activity" section is a read-only, grown-ups-only monitor of
   every decoded MIDI event: `AppState.routeStrike` appends one
   `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event

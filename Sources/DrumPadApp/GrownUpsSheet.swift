@@ -103,6 +103,16 @@ struct GrownUpsSheet: View {
                         .accessibilityLabel("Master volume")
                 }
                 Section("Recordings") {
+                    // When microphone access is denied, recording is a
+                    // silent no-op and iOS never re-prompts — say why the
+                    // feature is off and where the grown-up can fix it.
+                    // Read-only, tap-free text; the row disappears when
+                    // access is granted again (the sheet re-reads the
+                    // permission seam at render).
+                    if let blocked = Self.recordingBlockedRow(permission: appState.permissionStatus) {
+                        Text(blocked)
+                            .foregroundStyle(.secondary)
+                    }
                     // Read-only answer to "did my recording actually take?":
                     // the pads recorded this session, in-memory only. No
                     // gesture — a plain tap-free text row, same harmlessness
@@ -188,6 +198,18 @@ struct GrownUpsSheet: View {
     static func activityRow(_ entry: MIDIActivityEntry) -> String {
         let pad = entry.pad.map { "pad \($0 + 1)" } ?? "unmapped"
         return "Note \(entry.note) · vel \(entry.velocity) · \(pad)"
+    }
+
+    /// The Recordings section's blocked-state row: when microphone access
+    /// is `.denied`, explain that recording is off and name the only fix
+    /// (iOS Settings) — the wording deliberately promises no in-app
+    /// re-prompt, because iOS never re-prompts after a denial. `.granted`
+    /// and `.notDetermined` render no row (nil). Pinned by
+    /// `GrownUpsSheetWordingTests`.
+    static func recordingBlockedRow(permission: MicPermission) -> String? {
+        guard permission == .denied else { return nil }
+        return "Recording is off — DrumPad's microphone access is blocked. "
+            + "Allow Microphone for DrumPad in iOS Settings, then return to the app."
     }
 
     /// The Recordings section's read-only row: the session's recorded pads

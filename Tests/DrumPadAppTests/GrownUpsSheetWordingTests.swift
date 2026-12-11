@@ -30,4 +30,20 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertEqual(GrownUpsSheet.controllerRow(name: nil),
                        "No controller connected")
     }
+
+    /// The Recordings section's blocked-state row renders only for a denied
+    /// microphone: the exact pinned wording for `.denied` (naming the iOS
+    /// Settings fix, with no promise of an in-app re-prompt — iOS never
+    /// re-prompts after a denial), and nil for `.granted` and
+    /// `.notDetermined` (the pre-prompt flow owns those cases, so no row).
+    /// A flipped branch would either hide the only fix from a grown-up
+    /// whose child tapped "Don't Allow", or nag one who never blocked it.
+    func testRecordingBlockedRowOnlyForDeniedPermission() {
+        XCTAssertEqual(
+            GrownUpsSheet.recordingBlockedRow(permission: .denied),
+            "Recording is off — DrumPad's microphone access is blocked. "
+                + "Allow Microphone for DrumPad in iOS Settings, then return to the app.")
+        XCTAssertNil(GrownUpsSheet.recordingBlockedRow(permission: .granted))
+        XCTAssertNil(GrownUpsSheet.recordingBlockedRow(permission: .notDetermined))
+    }
 }
