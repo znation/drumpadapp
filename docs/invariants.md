@@ -876,10 +876,11 @@ commit when a merge changes a guarantee.
   (added by the feature role 2026-12-11)
 - Output-latency read-out: `PadAudio.outputLatencyMilliseconds` defaults to
   `nil` (silent backends, fakes, previews report none); `AudioPlayback`
-  reports `AVAudioEngine.outputLatency` in whole milliseconds (rounded) only
+  reports `AVAudioSession.outputLatency` in whole milliseconds (rounded) only
   while the engine is running and the value is positive, so a stopped engine
-  shows no stale number (the override is guarded `#if os(iOS)` — the latency
-  API has no macOS member; other platforms keep the nil default). `AppState.audioLatencyMilliseconds` is a computed
+  shows no stale number (the override is guarded `#if os(iOS)` — the session
+  latency API is `API_UNAVAILABLE(macos)`; other platforms keep the nil
+  default). `AppState.audioLatencyMilliseconds` is a computed
   passthrough; the grown-ups About section renders it through
   `GrownUpsSheet.latencyRow(_:)` ("Audio latency: N ms", nil for no positive
   value) and shows nothing when the value is nil. Pinned by
@@ -890,9 +891,11 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadAppTests/AudioPlaybackTests.swift), and
   `testAudioLatencyMillisecondsFlowsThroughAudioSeamVerbatim`
   (Tests/DrumPadAppTests/AppStateTests.swift). Validation gap: the positive
-  path of the real `AVAudioEngine.outputLatency` is hardware/render-bound —
-  the test host cannot pin a nonzero engine latency — so confirmation is a
-  real-iPad check (running engine shows a plausible milliseconds row).
+  path of the real `AVAudioSession.outputLatency` is hardware/render-bound —
+  the test host cannot pin a nonzero session latency — so confirmation is a
+  real-iPad check (running engine shows a plausible milliseconds row). The
+  headless `xcodebuild` CI step (see the CI bullet) at least compiles this
+  iOS-only branch on every push.
   (added by the feature role 2026-12-11)
 - Interruption/route-change recovery: `AudioPlayback` exposes `isRunning`
   (read-through to `engine.isRunning`) and `restartIfStopped()` (restarts
@@ -1716,12 +1719,14 @@ commit when a merge changes a guarantee.
   `@MainActor` code, optional interpolation, global mutable state — fails the
   build instead of hiding behind a plain build. Pinned by
   `StrictConcurrencyManifestTests` (Tests/DrumPadAppTests).
-- CI runs the declared check then the suite — `swift build` followed by
-  `swift test`, in that order — on a macOS runner (`.github/workflows/ci.yml`)
-  on every push to `main` and every pull request, so a red build or failing
-  test shows up on GitHub instead of only locally. The headless `xcodebuild`
-  flow is deliberately not a CI job until its open BUGS.md entry resolves.
-  Pinned by `CIWorkflowTests` (Tests/DrumPadAppTests).
+- CI runs the declared check, then the suite, then the headless Xcode
+  project build — `swift build`, `swift test`, then the
+  `xcodebuild -project DrumPad.xcodeproj -scheme DrumPad` build documented in
+  docs/ios-app.md (with `CODE_SIGNING_ALLOWED=NO`), in that order — on a macOS
+  runner (`.github/workflows/ci.yml`) on every push to `main` and every pull
+  request, so a red build, failing test, or broken Xcode project shows up on
+  GitHub instead of only locally. Pinned by `CIWorkflowTests`
+  (Tests/DrumPadAppTests).
 
 ## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
 

@@ -80,6 +80,36 @@ final class CIWorkflowTests: XCTestCase {
                           + "runs them")
     }
 
+    /// The headless Xcode project build runs after the suite: a `run:` line
+    /// executes `xcodebuild -project DrumPad.xcodeproj -scheme DrumPad` with
+    /// `CODE_SIGNING_ALLOWED=NO`, strictly after the `swift test` `run:` line
+    /// — the app-project build is a second gate, not a replacement for the
+    /// declared check. Matching is against `run:` code lines only (comments
+    /// excluded), so a step mentioned only in a comment does not satisfy the
+    /// pin.
+    func testXcodeBuildRunsAfterTest() throws {
+        let runLines = codeLines(try loadWorkflowText())
+            .filter { $0.contains("run:") }
+        let testIndex = try XCTUnwrap(
+            runLines.firstIndex { $0.contains("swift test") },
+            "CI: a step must run the suite (`run: swift test`); "
+                + "no `run:` line contains it")
+        let xcodeIndex = try XCTUnwrap(
+            runLines.firstIndex {
+                $0.contains("xcodebuild")
+                    && $0.contains("-project DrumPad.xcodeproj")
+                    && $0.contains("-scheme DrumPad")
+                    && $0.contains("CODE_SIGNING_ALLOWED=NO")
+            },
+            "CI: a step must run the documented headless Xcode build "
+                + "(`xcodebuild -project DrumPad.xcodeproj -scheme DrumPad "
+                + "... CODE_SIGNING_ALLOWED=NO`); no `run:` line carries "
+                + "it")
+        XCTAssertGreaterThan(xcodeIndex, testIndex,
+                             "CI: the Xcode project build must run AFTER "
+                              + "the `swift test` step, not instead of it")
+    }
+
     /// Both triggers fire: a `push` restricted to the `main` branch and a
     /// `pull_request` trigger. A workflow that only fires on one of them
     /// leaves the other path unguarded on GitHub.

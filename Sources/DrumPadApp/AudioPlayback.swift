@@ -110,12 +110,14 @@ final class AudioPlayback: PadAudio, AudioPlaybackRestarting {
     /// when the engine is stopped or reports no positive latency: a stopped
     /// engine (interruption, backgrounding, degraded launch) must not show a
     /// stale number, so the grown-ups sheet's row disappears instead.
-    /// iOS-only: `AVAudioEngine.outputLatency` has no macOS API, so other
-    /// platforms keep the protocol's nil default (the product is an iPad).
+    /// iOS-only: the latency API is `AVAudioSession.outputLatency`
+    /// (`API_UNAVAILABLE(macos)` — `AVAudioEngine` has no latency member on
+    /// any SDK), so other platforms keep the protocol's nil default (the
+    /// product is an iPad).
 #if os(iOS)
     var outputLatencyMilliseconds: Int? {
         guard isRunning else { return nil }
-        let latency = engine.outputLatency
+        let latency = AVAudioSession.sharedInstance().outputLatency
         guard latency > 0 else { return nil }
         return Int((latency * 1000).rounded())
     }

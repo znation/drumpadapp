@@ -5,6 +5,34 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The documented headless xcodebuild flow never runs in CI: ci.yml's header says it is "deliberately absent until its open BUGS.md entry resolves", but the BUGS entry's own repro re-run (2026-12-11) recorded that the command now exits 0 with `** BUILD SUCCEEDED **` — the omission's premise is disproven, and nothing in CI ever compiles the Xcode project, its scheme, or its Info.plist (planned 2026-12-11 by the plan role — done 2026-12-11 by the feature role)
+
+**Goal.** Run the documented headless Xcode build in CI, so a change that breaks the Xcode project (scheme, synchronized group, Info.plist, signing config) turns GitHub red instead of only being caught when someone opens Xcode. Verified against main's tip: the command documented in `docs/ios-app.md` ("The shared scheme `DrumPad` also builds headlessly") succeeds — the open BUGS.md entry's own re-run note (2026-12-11) records exit 0 and `** BUILD SUCCEEDED **` on main f8970b2 with Xcode 27.2, and the synchronized-group commit c39704eb closed the build half. This plan does NOT touch the blocked BUGS.md entry — settling it to Fixed is the bugfix lane's call on that evidence.
+
+**Approach.** Add one step to the existing `build-and-test` job in `.github/workflows/ci.yml`, after the `swift test` step:
+
+```yaml
+      - name: Xcode project build (headless)
+        run: xcodebuild -project DrumPad.xcodeproj -scheme DrumPad -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+```
+
+No second job: `Tests/DrumPadAppTests/CIWorkflowTests.swift`'s `testRunnerIsMacOS` pins exactly one `runs-on:` key, and the Xcode build needs the same macOS runner anyway — a step in the one job keeps that pin true and runs the app-project build after the package check. Also update the ci.yml header comment (its "deliberately absent" sentence is now false) and the `docs/invariants.md` CI bullet ("The headless `xcodebuild` flow is deliberately not a CI job until its open BUGS.md entry resolves" — replace with the new guarantee: CI runs the headless xcodebuild build after the suite, pinned by `CIWorkflowTests`).
+
+Tests: extend `Tests/DrumPadAppTests/CIWorkflowTests.swift` with a pin following the existing `testBuildThenTestRunSteps` pattern — a `run:` code line contains `xcodebuild`, `-project DrumPad.xcodeproj`, `-scheme DrumPad`, and `CODE_SIGNING_ALLOWED=NO`, and appears AFTER the `swift test` `run:` line (the app-project build is a second gate, not a replacement for the declared check). Keep the existing pins untouched.
+
+**Files touched.** `.github/workflows/ci.yml`, `Tests/DrumPadAppTests/CIWorkflowTests.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+
+1. Pushing to `main` or opening a pull request runs `swift build`, then `swift test`, then the headless `xcodebuild` build, in that order, on the single macOS job; a change that breaks the Xcode project (e.g. removing the shared scheme or a synchronized-group source) marks the commit red on GitHub, while the in-repo artifact is only the workflow file.
+2. `swift test` stays green and `CIWorkflowTests` gains a pin that fails if the `xcodebuild` step is deleted, if any of `-project DrumPad.xcodeproj`, `-scheme DrumPad`, or `CODE_SIGNING_ALLOWED=NO` is removed from it, or if it is moved before the `swift test` step; deleting the workflow file or moving the runner off macOS still fails the existing pins.
+3. The workflow's step command is exactly the command documented in `docs/ios-app.md` (same project, scheme, destination, and `CODE_SIGNING_ALLOWED=NO` flag), so the docs and CI cannot drift; the ci.yml header comment and the docs/invariants.md CI bullet no longer claim the flow is absent from CI.
+4. Nothing else changes: `Package.swift`, `Sources/`, the Xcode project, and every pre-existing test are untouched apart from the `CIWorkflowTests` addition.
+
+**Plausible-bug guard.** The realistic failures are a pin that matches `xcodebuild` inside a comment (the existing `codeLines` filter excludes `#` lines — reuse it, do not reinvent) and an ordering pin that passes when the step is merely present somewhere (assert the index is strictly greater than the `swift test` run-line index, as `testBuildThenTestRunSteps` does for build-before-test).
+
+**Implementation correction (2026-12-11, feature role).** The plan's premise "the documented command exits 0" held when written but broke after 7240ec8f merged: `AVAudioEngine.outputLatency` does not exist in ANY SDK (including iOS 27.2 — the member is `AVAudioSession.outputLatency`, `API_UNAVAILABLE(macos)`), so the `#if os(iOS)` override failed to compile for iOS. This run also changed `Sources/DrumPadApp/AudioPlayback.swift` (two lines inside the existing guard: `AVAudioSession.sharedInstance().outputLatency`) and the latency bullet in `docs/invariants.md`, so the new CI step lands green; verified exit 0 with `** BUILD SUCCEEDED **` on this tree.
+
 ### Strike-to-sound latency is invisible: PLAN.md's M1 exit ("latency measured <25 ms over USB") and §12 criterion 5 ("no perceptible latency") have no in-app measurement path, while `AVAudioEngine.outputLatency` sits unread (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** Surface the audio engine's output latency as a grown-ups-sheet read-out, so the user with the real SMC-PAD and iPad can check the M1/§12 latency criteria on hardware instead of guessing. Measured 2026-12-11 on main's tip, before this plan was implemented: `grep -rn "outputLatency\|inputLatency\|preferredIOBufferDuration" Sources Tests` returns nothing; `grep -in latency PLANS-DONE.md BUGS-FIXED.md` matches nothing; no Planned entry covers it. Scope note: the read-out covers the app-measurable half of strike-to-sound latency (engine output); BLE transport latency (~10–30 ms, hardware-bound per PLAN.md §13) is not measurable in-app and stays out of scope — one theme, the engine read-out.

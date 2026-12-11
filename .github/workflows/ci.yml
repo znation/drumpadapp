@@ -2,9 +2,10 @@ name: CI
 
 # The project's declared check is plain `swift build`; the suite is
 # `swift test`. Both run on macOS (the package builds an AppKit/SwiftUI app,
-# so the Linux toolchain is not an option). The headless `xcodebuild` flow is
-# deliberately absent until its open BUGS.md entry resolves — a job pinned to
-# it would be red on arrival.
+# so the Linux toolchain is not an option). After the suite, the headless
+# `xcodebuild` build of the Xcode project (the command documented in
+# docs/ios-app.md) runs as a second gate, so a change that breaks the scheme,
+# the synchronized group, or the Info.plist turns CI red.
 
 on:
   push:
@@ -22,3 +23,5 @@ jobs:
         run: swift build
       - name: Test (the suite)
         run: swift test
+      - name: Xcode project build (headless)
+        run: xcodebuild -project DrumPad.xcodeproj -scheme DrumPad -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
