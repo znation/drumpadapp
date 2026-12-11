@@ -1780,7 +1780,7 @@ the AudioSessionConfig.swift session seam, the MicCapture.swift
 capture seam, the MicPermission.swift permission seam, the BluetoothStatus.swift Bluetooth
 seam, the PadHaptics.swift haptics seam, the
 MIDIDiagnostics.swift diagnostics seam, and the
-VolumeStore.swift/RemapStore.swift persistence seams), MIDIPacketParser
+VolumeStore.swift/RemapStore.swift/HapticsStore.swift persistence seams), MIDIPacketParser
 (MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/
 SynthSampleRate, SplitMix64, PadLayout, ConnectionTracker, MIDIService,
