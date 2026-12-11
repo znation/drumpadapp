@@ -251,9 +251,18 @@ final class MIDILink {
     /// partial walk would splice junk bytes into the stream, so the whole
     /// list is dropped when any declared packet overruns.
     nonisolated func deliver(_ packetList: UnsafePointer<MIDIPacketList>, identity: SourceIdentity?) {
-        // The live callback's buffer always holds exactly one full
-        // `MIDIPacketList` header — every packet beyond the first lives in
-        // the header's trailing data area (MIDIServices.h).
+        // CoreMIDI never tells the read callback how large its buffer is, so
+        // the only allocation size the walk can soundly bound against is the
+        // guaranteed minimum: one full `MIDIPacketList` — the struct CoreMIDI
+        // hands out, including its first packet slot. The walk never reads
+        // past that floor, so a corrupt count or length can never walk out of
+        // bounds. The trade, pinned by `MIDILinkTests`: CoreMIDI packs
+        // variable-length packets contiguously from the first packet slot, so
+        // a perfectly valid list — a sysex dump, or a run of small packets —
+        // can declare geometry past the floor. Without the buffer's real size
+        // a truncated list and a legitimate large list are indistinguishable
+        // there, so a list declaring geometry past the floor drops whole,
+        // corrupt or not.
         let bytes = Self.rawBytes(
             packetList: packetList,
             packetListBytes: MemoryLayout<MIDIPacketList>.stride)
@@ -266,8 +275,8 @@ final class MIDILink {
     }
 
     /// Extracts the raw bytes of every packet in `packetList`, given the
-    /// size of the `packetListBytes` allocation the list (and its trailing
-    /// packet data area) occupies. Returns `[]` when the list declares no
+    /// size of the allocation `packetListBytes` the caller guarantees the
+    /// list (and its trailing packet data) sits in. Returns `[]` when the list declares no
     /// packets, and when ANY declared packet — its header or its data —
     /// would be read outside that allocation: a corrupt `numPackets` or an
     /// oversized `length` drops the whole list rather than reading out of

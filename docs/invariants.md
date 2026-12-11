@@ -1182,7 +1182,15 @@ commit when a merge changes a guarantee.
   span) would be read outside it. A corrupt `numPackets` or oversized
   `length` in the buffer the read callback was handed is therefore never
   walked out of bounds (undefined behavior: a crash or heap garbage) and
-  never splices junk bytes into the stream. The header bound is
+  never splices junk bytes into the stream. CoreMIDI discloses no size for
+  the read callback's buffer, so the bound `deliver` passes is the
+  guaranteed allocation floor — one full `MIDIPacketList`, its first packet
+  slot. CoreMIDI packs variable-length packets contiguously from that slot,
+  so a perfectly valid list (a sysex dump, a run of small packets) can
+  declare geometry past the floor; past it a truncated list and a
+  legitimate large list are indistinguishable without the buffer's real
+  size, so a list declaring geometry past the floor drops whole — the trade
+  this guarantee makes against undefined behavior. The header bound is
   `MemoryLayout<MIDIPacket>.offset(of: \.data)` — the fields actually read —
   NOT `MemoryLayout<MIDIPacket>.stride`: a variable-length packet occupies
   only its header plus `length` data bytes, so a stride-sized check would
@@ -1190,7 +1198,8 @@ commit when a merge changes a guarantee.
   off-by-stride bug hung `testDeliverWalksVariableLengthPacketsInOrder`'s
   discovery await until it was caught). Pinned by `MIDILinkTests`
   (a packet length overrunning the allocation drops the list; the repaired
-  list still extracts its bytes).
+  list still extracts its bytes; a CoreMIDI-built two-packet list whose
+  declared geometry crosses the allocation floor drops whole, valid or not).
 - `MIDILink.start()` runs its CoreMIDI lifecycle through the injectable
   `MIDILinkBackend` seam (`makeLive()` wraps the real `MIDIClientCreate` /
   `MIDIInputPortCreate` / `MIDIClientDispose`). A refused **port** creation

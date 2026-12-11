@@ -232,4 +232,27 @@ final class MIDILinkTests: XCTestCase {
             [0x90, 1, 100],
             "the repaired list must still extract its packet bytes")
     }
+
+    /// CoreMIDI packs variable-length packets contiguously from the list's
+    /// first packet slot, so a perfectly valid list can declare geometry past
+    /// the one-header allocation floor `deliver` bounds against — CoreMIDI
+    /// never discloses the callback buffer's real size, and past the floor a
+    /// truncated list and a legitimate large list are indistinguishable.
+    /// The whole list therefore drops, like the corrupt-length case. This
+    /// list is built by CoreMIDI's own `MIDIPacketListAdd`: a 250-byte sysex
+    /// packet plus a 3-byte note — the second packet lands at offset 264 and
+    /// its data ends at byte 277, past the 272-byte floor but inside the
+    /// full allocation `makePacketList` made (stride + one packet stride).
+    func testRawBytesDropsListWhoseDeclaredGeometryCrossesTheAllocationFloor() {
+        let sysex: [UInt8] = [0xF0] + [UInt8](repeating: 0x07, count: 248) + [0xF7]
+        let buffer = makePacketList([sysex, [0x90, 1, 100]])
+        defer { buffer.deallocate() }
+        let list = buffer.assumingMemoryBound(to: MIDIPacketList.self)
+        XCTAssertEqual(
+            list.pointee.numPackets, 2,
+            "precondition: CoreMIDI must build a two-packet list for this test to mean anything")
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: MemoryLayout<MIDIPacketList>.stride),
+            [], "declared geometry past the guaranteed allocation drops the whole list, valid or not")
+    }
 }
