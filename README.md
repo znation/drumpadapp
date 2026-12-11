@@ -36,7 +36,7 @@ PLAN.md in this repo holds the detailed engineering plan (architecture, mileston
 ## Status
 
 <!-- tumwater:status:start -->
-Native iPadOS drum pad app with 16-pad MIDI controller support, mic recording, haptic feedback, and persistent volume/remap settings.
+Native iPadOS drum pad app with 16-pad MIDI controller support, on-screen tap strikes, mic recording, haptic feedback, and persistent volume/remap settings.
 
 Open work: [PLANS.md](PLANS.md) · [BUGS.md](BUGS.md) · [QUESTIONS.md](QUESTIONS.md)
 <!-- tumwater:status:end -->
