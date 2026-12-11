@@ -39,7 +39,10 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   point is the existing `@main struct DrumPadApp` in `Sources/DrumPadApp/DrumPadApp.swift`.
 - `DrumPad/Info.plist` — bundle id, microphone usage string, iPad orientations
   (all four — App Store review requires full-orientation support; pinned by
-  `ShippingManifestTests.testAllOrientations`), and the launch screen. The icon name
+  `ShippingManifestTests.testAllOrientations`), the export-compliance declaration
+  (`ITSAppUsesNonExemptEncryption` = false — the app uses no encryption, so App Store
+  Connect skips the per-submission encryption question; pinned by
+  `ShippingManifestTests.testExportComplianceIsDeclaredNoEncryption`), and the launch screen. The icon name
   (`CFBundleIconName`) is injected
   by the asset catalog compiler, not stored here.
 - `DrumPad/Assets.xcassets/AppIcon.appiconset` — the app icon: a 4×4 grid of pads in

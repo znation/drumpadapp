@@ -54,6 +54,25 @@ final class ShippingManifestTests: XCTestCase {
                 + "carry a non-empty usage string")
     }
 
+    /// Export compliance is declared up front: the app uses no encryption
+    /// at all (no networking, no crypto), so `ITSAppUsesNonExemptEncryption`
+    /// must be present and `false` — App Store Connect then skips the
+    /// per-submission encryption question instead of asking it every time.
+    func testExportComplianceIsDeclaredNoEncryption() throws {
+        let info = try loadPlist("DrumPad/Info.plist")
+        guard info.keys.contains("ITSAppUsesNonExemptEncryption") else {
+            XCTFail("Export compliance: Info.plist must declare "
+                + "ITSAppUsesNonExemptEncryption so App Store Connect can skip "
+                + "the per-submission encryption question; the key is absent")
+            return
+        }
+        XCTAssertEqual(
+            info["ITSAppUsesNonExemptEncryption"] as? Bool, false,
+            "Export compliance: the app uses no encryption (no networking, no "
+                + "crypto anywhere in Sources), so ITSAppUsesNonExemptEncryption "
+                + "must be false")
+    }
+
     /// All orientations: `UISupportedInterfaceOrientations~ipad` must contain
     /// the four entries — iPad apps are required to support all orientations
     /// (the runtime warns when they do not; App Store review will enforce).
