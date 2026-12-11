@@ -52,6 +52,27 @@ func makeState(clock: Clock,
                  haptics: haptics)
 }
 
+/// Fake `RemapStore`: records every `save(_:)` and serves the most recent
+/// saved bytes (or a seeded `loadData:`) from `load()`. Shared by the remap
+/// tests (bind persistence, relaunch restore, corrupt-data clearing) and the
+/// record tests (learn-mode binds); each test file used to keep its own
+/// private copy.
+final class FakeRemapStore: RemapStore {
+    private(set) var saved: [Data] = []
+    private var stored: Data?
+
+    init(loadData: Data? = nil) {
+        stored = loadData
+    }
+
+    func load() -> Data? { stored }
+
+    func save(_ data: Data) {
+        saved.append(data)
+        stored = data
+    }
+}
+
 /// Feeds notes 1…16 (velocity 100) to complete discovery. Every feed must
 /// return nil: nothing is mapped until all 16 pads have been struck.
 @MainActor

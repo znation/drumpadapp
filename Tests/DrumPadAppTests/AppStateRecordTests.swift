@@ -47,14 +47,6 @@ final class AppStateRecordTests: XCTestCase {
         }
     }
 
-    /// Fake remap store: records saved bytes (mirrors the one in
-    /// AppStateRemapTests) so learn-mode binds can be pinned in this file.
-    private final class FakeRemapStore: RemapStore {
-        private(set) var saved: [Data] = []
-        func load() -> Data? { nil }
-        func save(_ data: Data) { saved.append(data) }
-    }
-
     /// A standard record test's harness: the driven clock, the counting fake
     /// mic, the recording audio seam, and a discovered `AppState` wired to
     /// all three. Tests needing a different mic backend (e.g. `SlowFakeMic`)

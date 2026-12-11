@@ -8,22 +8,6 @@ import XCTest
 
 @MainActor
 final class AppStateRemapTests: XCTestCase {
-    /// Fake `RemapStore`: records saved bytes and serves a seeded `load()`.
-    private final class FakeRemapStore: RemapStore {
-        private(set) var saved: [Data] = []
-        private var stored: Data?
-
-        init(loadData: Data? = nil) {
-            stored = loadData
-        }
-
-        func load() -> Data? { stored }
-
-        func save(_ data: Data) {
-            saved.append(data)
-            stored = data
-        }
-    }
 
     // MARK: - Criterion 1: bind
 
