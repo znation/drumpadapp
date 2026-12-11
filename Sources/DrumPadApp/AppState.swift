@@ -211,6 +211,11 @@ final class AppState: ObservableObject {
     /// stay silent; `launch` swaps in whatever `launchDefaultHaptics()`
     /// supports (or `SilentHaptics` when CoreHaptics is unavailable).
     private let haptics: PadHaptics
+    /// The VoiceOver announcement seam grown-up state transitions fire
+    /// through. `SilentAnnouncer` is the default so tests, previews, and
+    /// hosts without accessibility services stay silent; `launch` swaps in
+    /// `SystemAnnouncer`.
+    private let announcer: AccessibilityAnnouncer
     /// The diagnostics seam every decoded MIDI event and endpoint
     /// appearance/removal mirrors to the system log (the real-hardware
     /// capture path). Injected so tests can record calls; `launch` swaps in
@@ -256,6 +261,7 @@ final class AppState: ObservableObject {
          volumeStore: VolumeStore = NoVolumeStore(),
          hapticsStore: HapticsStore = NoHapticsStore(),
          haptics: PadHaptics = SilentHaptics(),
+         announcer: AccessibilityAnnouncer = SilentAnnouncer(),
          midiDiagnostics: MIDIDiagnostics = SilentMIDIDiagnostics(),
          testSweepInterval: Double = AppState.defaultTestSweepInterval) throws {
         let savedBindings = remapStore.load()
@@ -276,6 +282,7 @@ final class AppState: ObservableObject {
         self.volumeStore = volumeStore
         self.hapticsStore = hapticsStore
         self.haptics = haptics
+        self.announcer = announcer
         self.midiDiagnostics = midiDiagnostics
         self.bringUp = AudioBringUp()
         self.testSweepInterval = testSweepInterval
@@ -313,13 +320,17 @@ final class AppState: ObservableObject {
             // outcome: clear a stale capture-failure flag so the flag means
             // "the last ENDED recording failed", not "one recording ever
             // failed this session".
-            if pad != nil { self?.lastCaptureFailed = false }
+            if let pad {
+                self?.lastCaptureFailed = false
+                self?.announcer.announce(AccessibilityAnnouncement.recordingArmed(pad: pad))
+            }
         }
         self.recording.onCaptureFailure = { [weak self] in
             self?.lastCaptureFailed = true
         }
         self.recording.onOverrideCommit = { [weak self] pad, samples in
             self?.audio.replace(pad: pad, samples: samples)
+            self?.announcer.announce(AccessibilityAnnouncement.recordingCommitted(pad: pad))
             // Audition the committed buffer immediately: the pad plays its
             // new sound once, so the record gesture ends with audible
             // confirmation.  Gain is the session master volume (velocity 127
@@ -400,6 +411,7 @@ final class AppState: ObservableObject {
                                  volumeStore: UserDefaultsVolumeStore(),
                                  hapticsStore: UserDefaultsHapticsStore(),
                                  haptics: launchDefaultHaptics(),
+                                 announcer: SystemAnnouncer(),
                                  midiDiagnostics: OSLogMIDIDiagnostics())
         do {
             try await state.startEngine(audioSession: audioSession,
@@ -528,11 +540,15 @@ final class AppState: ObservableObject {
     func startLearning(pad: Int) {
         guard PadLayout.isValid(pad) else { return }
         learningPad = pad
+        announcer.announce(AccessibilityAnnouncement.learnArmed(pad: pad))
     }
 
-    /// Disarms learn mode; strikes after this trigger normally.
+    /// Disarms learn mode; strikes after this trigger normally. Announces
+    /// only a real disarm — an already-disarmed stop announces nothing.
     func stopLearning() {
+        guard learningPad != nil else { return }
         learningPad = nil
+        announcer.announce(AccessibilityAnnouncement.learnStopped)
     }
 
     // MARK: - Test sweep
@@ -552,7 +568,11 @@ final class AppState: ObservableObject {
     /// range.
     func runTestSweep() async {
         isTestSweeping = true
-        defer { isTestSweeping = false }
+        announcer.announce(AccessibilityAnnouncement.testSweepStarted)
+        defer {
+            isTestSweeping = false
+            announcer.announce(AccessibilityAnnouncement.testSweepEnded)
+        }
         for pad in PadLayout.padRange {
             audio.play(pad: pad, gain: masterVolume)
             try? await Task.sleep(nanoseconds: UInt64(testSweepInterval * 1_000_000_000))
@@ -596,6 +616,7 @@ final class AppState: ObservableObject {
         // throw path is unreachable — same reasoning as `setMasterVolume`.
         // Safe to unwrap: JSONEncoder always encodes an empty dictionary.
         try! remapStore.save(session.savedBindings())
+        announcer.announce(AccessibilityAnnouncement.remapReset)
         sync()
     }
 

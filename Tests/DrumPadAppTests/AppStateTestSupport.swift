@@ -36,6 +36,13 @@ final class HapticsSpy: PadHaptics {
     func trigger() { triggerCount += 1 }
 }
 
+/// Counts every `announced` string so tests can pin which state-transition
+/// announcements fire (and that no-op paths announce nothing).
+final class RecordingAnnouncer: AccessibilityAnnouncer {
+    private(set) var announcements: [String] = []
+    func announce(_ text: String) { announcements.append(text) }
+}
+
 /// Builds an `AppState` over the controllable clock, the launch's 48 kHz
 /// sample-rate contract, and the silent default backends. Call sites pass
 /// only the seams they vary (haptics for the strike tests, mic/permission/
@@ -50,12 +57,14 @@ func makeState(clock: Clock,
                volumeStore: VolumeStore = NoVolumeStore(),
                hapticsStore: HapticsStore = NoHapticsStore(),
                haptics: PadHaptics = SilentHaptics(),
+               announcer: AccessibilityAnnouncer = SilentAnnouncer(),
                midiDiagnostics: MIDIDiagnostics = SilentMIDIDiagnostics(),
                testSweepInterval: Double = AppState.defaultTestSweepInterval) throws -> AppState {
     try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
                  permission: permission, remapStore: remapStore, volumeStore: volumeStore,
                  hapticsStore: hapticsStore,
-                 haptics: haptics, midiDiagnostics: midiDiagnostics, testSweepInterval: testSweepInterval)
+                 haptics: haptics, announcer: announcer, midiDiagnostics: midiDiagnostics,
+                 testSweepInterval: testSweepInterval)
 }
 
 /// Fake `RemapStore`: records every `save(_:)` and serves the most recent

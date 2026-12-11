@@ -5,6 +5,31 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Grown-up state transitions are silent to VoiceOver users: arming/disarming remap learn, arming a record gesture, committing a recording, resetting the remap, and the "Test all pads" sweep are visible only through on-screen color, border, or row title, so a blind grown-up gets no announcement that a gated action took effect — every interactive control now carries a label (pads, status dot, slider, gated rows), but no state transition is ever announced (grep of `Sources/` for `UIAccessibility` finds no hits) (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** VoiceOver announces the four grown-up-facing state transitions that are currently visual-only, so a blind grown-up knows remap learn armed, a recording committed to pad N, the remap reset, and when the kit sweep starts and ends.
+
+**Approach.**
+1. New `Sources/DrumPadApp/AccessibilityAnnouncer.swift` — the repo's only file referencing `UIAccessibility`, following the `PadHaptics.swift`/`ScreenAwake.swift` seam pattern: `protocol AccessibilityAnnouncer { func announce(_ text: String) }`, a no-op `SilentAnnouncer` default, and a `SystemAnnouncer` under `#if canImport(UIKit)` that calls `UIAccessibility.post(notification: .announcement, argument: text)` (macOS host stays silent — no availability break on this host's build). Each transition's wording is a pure static string constant so tests pin it.
+2. `AppState.init` gains `announcer: AccessibilityAnnouncer = SilentAnnouncer()` (mirroring `hapticsStore: HapticsStore = NoHapticsStore()`), stored private; the production construction site — `AppState.launch` in `Sources/DrumPadApp/AppState.swift`, the one passing `UserDefaultsHapticsStore()` — passes `SystemAnnouncer()` (the entry originally named `DrumPadApp.swift`; corrected during implementation).
+3. Fire announcements only on real state changes:
+   - `startLearning(pad:)` after the validity guard passes: armed announcement naming the pad.
+   - `stopLearning()` when `learningPad != nil`: stopped announcement (no announcement when already disarmed).
+   - The `recording.onRecordingPadChange` closure when the pad is non-nil: recording announcement naming pad N (1-based, matching `padAccessibilityLabel`); the `recording.onOverrideCommit` closure: "pad N sound replaced" announcement.
+   - `runTestSweep()`: start announcement at entry; end announcement in the existing `defer` (however the sweep ends).
+   - `clearRemap()`: reset announcement.
+4. Tests in `Tests/DrumPadAppTests/`: a recording fake announcer (alongside the existing shared fakes in `AppStateTestSupport.swift`) pins which announcement fires for each transition and that no-op paths (invalid pad to `startLearning`, already-nil `stopLearning`, sweep guard refusal) announce nothing; wording tests pin each constant.
+5. `docs/invariants.md`: extend the "AppState (app-target state bridge)" section — transitions announce exactly once on a real change, the default announcer is silent, and `UIAccessibility` is referenced only inside the seam file.
+
+**Files touched:** new `Sources/DrumPadApp/AccessibilityAnnouncer.swift`, `Sources/DrumPadApp/AppState.swift` (init, transitions, and the `launch` production site), `Tests/DrumPadAppTests/` (fake + tests), `docs/invariants.md`.
+
+**Acceptance criteria:**
+1. With a fake announcer injected, arming remap learn announces the armed wording once, disarming announces the stopped wording once, and an invalid-pad arm or an already-disarmed stop announces nothing.
+2. Arming a record gesture announces the pad being recorded (1-based), and committing a recording announces that pad N's sound was replaced.
+3. Starting the "Test all pads" sweep announces its start, and — completion, cancellation, or backgrounding — announces its end exactly once via the existing defer.
+4. A default-constructed `AppState` announces nothing; the production app wires `SystemAnnouncer`; grep of `Sources/` for `UIAccessibility` matches only `AccessibilityAnnouncer.swift`.
+5. `swift build` succeeds on the macOS host (no UIKit import outside the `#if canImport(UIKit)` guard), and the new tests pin every announcement's wording and firing point.
+
 ### Reduce Motion still swells every struck pad: RootView's strike feedback animates scale and brightness unconditionally (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** A user with the system's Reduce Motion setting on (vestibular sensitivity) still sees every struck pad swell (`scaleEffect` 1.05), brighten (`brightness` 0.12), and animate over 0.12 s (`RootView`'s pad cell, the `scaleEffect`/`brightness`/`.animation(.easeOut(duration: 0.12), value: appState.flashingPads)` chain) — grep for `accessibilityReduceMotion`/`reduceMotion` across `Sources/`, `Tests/`, `docs/`, and both archives finds nothing, so no mode adapts it. The strike feedback should honor the setting: suppress the swell/brightness motion, keep the fill-color flash (`padFillColor` switching to `Color.accentColor` while the pad is in `flashingPads`) as the strike signal — a color change is not motion and stays in both modes.

@@ -56,20 +56,22 @@ final class AppStateRecordTests: XCTestCase {
         let mic: FakeMic
         let audio: RecordingAudio
         let state: AppState
+        let announcer: AccessibilityAnnouncer
     }
 
     /// Builds a `RecordKit` over `makeState` + `discover`, with the default
     /// (granted) permission backend unless one is given.
     private func makeKit(permission: MicPermissionProvider = GrantedMicPermissionProvider(),
-                         remapStore: RemapStore = NoRemapStore())
+                         remapStore: RemapStore = NoRemapStore(),
+                         announcer: AccessibilityAnnouncer = SilentAnnouncer())
             throws -> RecordKit {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
         let state = try makeState(clock: clock, audio: audio, mic: mic, permission: permission,
-                                  remapStore: remapStore)
+                                  remapStore: remapStore, announcer: announcer)
         discover(with: state)
-        return RecordKit(clock: clock, mic: mic, audio: audio, state: state)
+        return RecordKit(clock: clock, mic: mic, audio: audio, state: state, announcer: announcer)
     }
 
     /// Performs the record gesture's long-press on pad 3: presses at t=0
@@ -121,6 +123,29 @@ final class AppStateRecordTests: XCTestCase {
     }
 
     // MARK: - Arm + manual stop with commit
+
+    /// The record gesture's arm and commit announce through the
+    /// `AccessibilityAnnouncer` seam: arming names the pad being recorded
+    /// (1-based), and the commit announces that pad's sound was replaced —
+    /// exactly once each.
+    func testRecordArmAndCommitAnnouncePads() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        XCTAssertEqual(announcer.announcements, [],
+                       "a fresh press is pending, not armed — nothing announced")
+
+        await longPress(kit)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.recordingArmed(pad: 3)])
+
+        await releasePastMinimumDuration(kit)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.recordingArmed(pad: 3),
+                        AccessibilityAnnouncement.recordingCommitted(pad: 3)])
+    }
 
     func testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio() async throws {
         let kit = try makeKit()

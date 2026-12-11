@@ -1,0 +1,106 @@
+// AppStateAnnounceTests.swift — Pins the VoiceOver announcements grown-up
+// state transitions fire through the `AccessibilityAnnouncer` seam: remap
+// learn arming/disarming, the "Test all pads" sweep's start/end, the remap
+// reset, the exact wording of every announcement, and the no-op paths that
+// must announce nothing. The record-gesture announcements (arm/commit) live
+// in AppStateRecordTests.swift, whose private harness (FakeMic/RecordKit/
+// longPress) drives the recording session.
+
+import XCTest
+@testable import DrumPadApp
+
+@MainActor
+final class AppStateAnnounceTests: XCTestCase {
+    // MARK: - Remap learn
+
+    func testStartLearningAnnouncesArmedOnceAndInvalidPadAnnouncesNothing() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer)
+
+        state.startLearning(pad: 3)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.learnArmed(pad: 3)])
+
+        state.startLearning(pad: 99)  // outside PadLayout.padRange: no-op
+        XCTAssertEqual(announcer.announcements.count, 1,
+                       "an invalid-pad arm announces nothing")
+    }
+
+    func testStopLearningAnnouncesStoppedOnceAndDisarmedStopAnnouncesNothing() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer)
+
+        state.stopLearning()  // already disarmed: no announcement
+        XCTAssertEqual(announcer.announcements, [])
+
+        state.startLearning(pad: 1)
+        state.stopLearning()
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.learnArmed(pad: 1),
+                        AccessibilityAnnouncement.learnStopped])
+
+        state.stopLearning()  // second stop: nothing more
+        XCTAssertEqual(announcer.announcements.count, 2)
+    }
+
+    // MARK: - Test sweep
+
+    func testRunTestSweepAnnouncesStartThenEndExactlyOnce() async throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer,
+                                  testSweepInterval: 0.01)
+
+        await state.runTestSweep()
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.testSweepStarted,
+                        AccessibilityAnnouncement.testSweepEnded])
+    }
+
+    func testCancelledSweepAnnouncesEndExactlyOnceViaDefer() async throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer,
+                                  testSweepInterval: 0.05)
+
+        let task = Task { await state.runTestSweep() }
+        task.cancel()
+        await task.value
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.testSweepStarted,
+                        AccessibilityAnnouncement.testSweepEnded],
+                       "the end announcement fires once however the sweep ends")
+    }
+
+    // MARK: - Remap reset
+
+    func testClearRemapAnnouncesReset() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer)
+
+        state.clearRemap()
+        XCTAssertEqual(announcer.announcements, [AccessibilityAnnouncement.remapReset])
+    }
+
+    // MARK: - Wording and the silent default
+
+    /// Pins every announcement's exact wording — 1-based pad names matching
+    /// `RootView.padAccessibilityLabel`.
+    func testAnnouncementWording() {
+        XCTAssertEqual(AccessibilityAnnouncement.learnArmed(pad: 0),
+                       "Remap learn armed for Pad 1")
+        XCTAssertEqual(AccessibilityAnnouncement.learnStopped, "Remap learn stopped")
+        XCTAssertEqual(AccessibilityAnnouncement.recordingArmed(pad: 15),
+                       "Recording Pad 16")
+        XCTAssertEqual(AccessibilityAnnouncement.recordingCommitted(pad: 2),
+                       "Pad 3 sound replaced")
+        XCTAssertEqual(AccessibilityAnnouncement.testSweepStarted, "Testing all pads")
+        XCTAssertEqual(AccessibilityAnnouncement.testSweepEnded, "Pad test ended")
+        XCTAssertEqual(AccessibilityAnnouncement.remapReset, "Remap reset to auto-map")
+    }
+
+    /// The default announcer discards everything: a default-constructed
+    /// `AppState` (whose `announcer:` parameter defaults to
+    /// `SilentAnnouncer`) never speaks.
+    func testSilentAnnouncerDiscards() {
+        SilentAnnouncer().announce("anything")  // no crash, nothing recorded
+    }
+}
