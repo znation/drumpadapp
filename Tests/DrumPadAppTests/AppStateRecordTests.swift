@@ -20,6 +20,7 @@ final class AppStateRecordTests: XCTestCase {
         private(set) var startCalls = 0
         private(set) var stopCalls = 0
         var startError: Error?
+        var stopError: Error?
         var stopResult: [Float]? = [0.5, -0.25]
         func start() throws {
             startCalls += 1
@@ -27,6 +28,7 @@ final class AppStateRecordTests: XCTestCase {
         }
         func stop() async throws -> [Float]? {
             stopCalls += 1
+            if let stopError { throw stopError }
             return stopResult
         }
     }
@@ -348,6 +350,39 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "nothing recorded: no commit, no swap")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
+    }
+
+    // MARK: - Capture finalization failure is reported, not swallowed
+
+    /// A mic whose `stop()` THROWS (finalization failed) is not "nothing
+    /// recorded": the recording is lost, and the gesture must end cleanly
+    /// AND surface the failure via `lastCaptureFailed` instead of dropping
+    /// the error on the floor. A later successful recording clears the flag.
+    func testThrowingCaptureStopEndsGestureAndFlagsTheFailure() async throws {
+        let kit = try makeKit()
+        kit.mic.stopError = MicCaptureError.unavailable
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertFalse(kit.state.lastCaptureFailed)
+
+        await kit.state.recordRelease()
+        XCTAssertNil(kit.state.recordingPad, "the gesture still ends")
+        XCTAssertEqual(kit.mic.stopCalls, 1)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "no buffer can commit from a failed stop")
+        XCTAssertTrue(kit.state.lastCaptureFailed,
+                      "a thrown finalization must be reported, not swallowed")
+        let outcome = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.voiceIsOverride, false)
+
+        // A fresh gesture supersedes the failure: arming clears the flag,
+        // and a successful commit keeps it clear.
+        kit.mic.stopError = nil
+        await longPress(kit)
+        XCTAssertFalse(kit.state.lastCaptureFailed,
+                       "arming a new recording clears the stale failure flag")
+        await kit.state.recordRelease()
+        XCTAssertFalse(kit.state.lastCaptureFailed)
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
     }
 
     // MARK: - Non-blocking capture finalization

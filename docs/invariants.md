@@ -1077,11 +1077,16 @@ commit when a merge changes a guarantee.
   without release, and a committed buffer swaps in as the pad's audio override
   through the `onOverrideCommit` callback while `onRecordingPadChange`
   republishes the mirror. A failed `mic.start()` ends the gesture with no
-  commit (the pad keeps its kit sound). Pinned by
+  commit (the pad keeps its kit sound). A THROWN `mic.stop()` (finalization
+  failed — not "nothing recorded") also ends the gesture with no commit but
+  is reported: `AppState.lastCaptureFailed` is set via the gesture's
+  `onCaptureFailure` callback, cleared when a new gesture arms or a later
+  recording commits. Pinned by
   `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
   `testReleaseBeforeThresholdCancelsWithoutCapture`,
   `testAutoCapStopsAndCommitsWithoutRelease`,
-  `testCaptureStartFailureEndsGestureWithoutCommit`
+  `testCaptureStartFailureEndsGestureWithoutCommit`,
+  `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the session by
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).

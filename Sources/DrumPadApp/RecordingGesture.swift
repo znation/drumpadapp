@@ -46,6 +46,12 @@ final class RecordingGesture {
     /// Swaps a committed override through the audio seam — `AppState` sets
     /// this in `init` to call `PadAudio.replace`. Default no-op.
     var onOverrideCommit: (Int, [Float]) -> Void = { _, _ in }
+    /// Reports a capture whose finalization threw (`mic.stop()` failed):
+    /// the recording is lost, and the app layer surfaces that instead of
+    /// letting the child's recording vanish silently. `AppState` wires this
+    /// in `init`; the default no-op keeps non-wired hosts (tests, previews)
+    /// unchanged.
+    var onCaptureFailure: () -> Void = {}
 
     init(session: PadSession,
          now: @escaping () -> Double,
@@ -161,12 +167,22 @@ final class RecordingGesture {
             onRecordingPadChange(nil)
             guard captureArmed else { return }
             captureArmed = false
-            // `try?` flattens the inner optional (SE-0230): nil covers both
-            // a throw and "nothing recorded". The await suspends while the
-            // backend finalizes the capture — the caller is never held — and
-            // during that suspension the user may arm a NEW recording on
-            // another pad.
-            guard let buffer = try? await mic.stop() else {
+            // The await suspends while the backend finalizes the capture —
+            // the caller is never held — and during that suspension the user
+            // may arm a NEW recording on another pad. A throw is NOT the same
+            // as "nothing recorded": the backend failed to finalize, so the
+            // child's recording is lost and must be reported, not swallowed.
+            let buffer: [Float]?
+            do {
+                buffer = try await mic.stop()
+            } catch {
+                // Republish in case a newer gesture armed while we waited,
+                // then surface the failure.
+                onRecordingPadChange(session.recordingPad)
+                onCaptureFailure()
+                return
+            }
+            guard let buffer else {
                 // Republish in case a newer gesture armed while we waited.
                 onRecordingPadChange(session.recordingPad)
                 return

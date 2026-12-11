@@ -53,6 +53,12 @@ final class AppState: ObservableObject {
     /// reports it through the wiring callback `init` sets; the UI gates the
     /// pad's record pulse on it.
     @Published private(set) var recordingPad: Int?
+    /// True when the most recent capture's finalization threw (`mic.stop()`
+    /// failed): that recording was lost, and the failure must stay visible
+    /// instead of vanishing with the gesture. Cleared when a new gesture
+    /// arms or a later recording commits. Reported by `RecordingGesture`
+    /// through its `onCaptureFailure` callback.
+    @Published private(set) var lastCaptureFailed: Bool = false
     /// Seconds left before the 8 s recording auto-cap (nil when no recording
     /// is running), the pad's countdown read-out. Refreshed inside
     /// `tickRecordGesture()` from the session's recording clock, assigned only
@@ -196,9 +202,20 @@ final class AppState: ObservableObject {
         self.recording = RecordingGesture(session: session, now: now, mic: mic, permission: permission)
         self.recording.onRecordingPadChange = { [weak self] pad in
             self?.recordingPad = pad
+            // A newly armed gesture supersedes the previous recording's
+            // outcome: clear a stale capture-failure flag so the flag means
+            // "the last ENDED recording failed", not "one recording ever
+            // failed this session".
+            if pad != nil { self?.lastCaptureFailed = false }
+        }
+        self.recording.onCaptureFailure = { [weak self] in
+            self?.lastCaptureFailed = true
         }
         self.recording.onOverrideCommit = { [weak self] pad, samples in
             self?.audio.replace(pad: pad, samples: samples)
+            // A committed recording succeeded: the previous failure is
+            // superseded, so the flag goes back to false.
+            self?.lastCaptureFailed = false
             // Refresh the recordedPads mirror the moment the commit lands:
             // the pad holds an override now, so the grown-ups sheet's
             // "Recorded this session" row must not stay stale until the
