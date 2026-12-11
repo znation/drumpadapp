@@ -36,7 +36,7 @@ PLAN.md in this repo holds the detailed engineering plan (architecture, mileston
 ## Status
 
 <!-- tumwater:status:start -->
-Native iPadOS drum pad app: 16-pad MIDI controller over Bluetooth or USB-C (a dual-transport echo guard keeps one strike per hit when the same controller is connected on both), on-screen tap strikes, mic recording with playback muted while a gesture is armed and aborted if the controller disconnects mid-record, toggleable haptic feedback, VoiceOver-labeled pads with a Record rotor action plus announced grown-up state transitions, controller connect/disconnect and restored-pad events, Reduce Motion honored, and a grown-ups sheet holding volume, remap, a test-all-pads sweep, recording/remap/MIDI-link failure and audio-latency read-outs, and connection/activity diagnostics.
+Native iPadOS drum pad app: 16-pad MIDI controller over Bluetooth or USB-C (dual-transport echo guard), on-screen tap strikes, mic recording with playback muted while a gesture is armed and aborted if the controller disconnects mid-record, toggleable haptic feedback, a test-all-pads sweep that flashes each pad as it sounds, VoiceOver pad labels that announce recorded state, a Record rotor action, and announcements for remap-learn binds, auto-map completion, record aborts and capture failures, and controller and restored-pad events, Reduce Motion honored, a grown-ups sheet holding volume, remap, the sweep, and recording/remap/MIDI-link/latency/diagnostics read-outs, and orange main-screen notes for a Bluetooth blocker or a refused MIDI start.
 
 Open work: [PLANS.md](PLANS.md) · [BUGS.md](BUGS.md) · [QUESTIONS.md](QUESTIONS.md)
 <!-- tumwater:status:end -->
