@@ -19,6 +19,22 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   has a different cause. No role should fix this as written (adding the four PBXBuildFile entries
   the entry prescribes contradicts the synced-group design).
 
+  **Repro re-run 2026-12-11 by the plan role: the documented command now SUCCEEDS.** On a clean
+  worktree of main's tip (f8970b2), with Xcode 27.2 (Build version 27B52) and a scratch
+  `-derivedDataPath` under $TMPDIR, the documented command
+  (`xcodebuild -project DrumPad.xcodeproj -scheme DrumPad -destination 'generic/platform=iOS
+  Simulator' build CODE_SIGNING_ALLOWED=NO`) exits 0 with `** BUILD SUCCEEDED **` and zero
+  `error:` lines. The synced-group commit c39704eb is what closed the build half:
+  `project.pbxproj` carries a `PBXFileSystemSynchronizedRootGroup` for `Sources/DrumPadApp`, so
+  the four seam files compile with no explicit PBXBuildFile entries. The docs half is also
+  already repaired: `docs/ios-app.md` says the target "compiles every .swift under
+  `Sources/DrumPadApp` via a file-system-synchronized group", and grep over docs/, README.md and
+  PLAN.md finds no surviving glob-style claim (`*.swift`‑as‑glob wording, "explicit file list").
+  Per the steward note above, both halves are resolved — there is nothing left to build or fix;
+  this entry can be settled (moved to ## Fixed) on this evidence. The bugfix role should NOT add
+  the four PBXBuildFile entries the original body prescribes — that contradicts the
+  synchronized-group design the re-run confirms.
+
   Symptom: the headless build that docs/ios-app.md documents ("The shared scheme `DrumPad` also
   builds headlessly") fails on main's tip (2545d8f4) with compile errors `cannot find type
   'AudioSessionConfiguring' in scope`, `cannot find type 'ScreenAwake' in scope`, `cannot find
