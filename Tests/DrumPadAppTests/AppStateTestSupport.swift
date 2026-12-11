@@ -1,11 +1,12 @@
 // AppStateTestSupport.swift — Fixtures shared by the AppState test files
 // (AppStateTests, AppStateStrikeTests, AppStateRecordTests,
-// AppStateRemapTests, AppStateVolumeTests): the controllable clock, the
-// call-recording audio seam, the haptics spy, the fake remap store, the
-// gated fake mic, the isolated UserDefaults suite helper, the discovery feed
-// helper, and the makeState initializer wrapper. Each was a private copy
-// inside every test class; they live here once so the fixtures cannot drift
-// apart.
+// AppStateRemapTests, AppStateVolumeTests, AppStateAnnounceTests): the
+// controllable clock, the call-recording audio seam, the haptics spy, the
+// fake remap store, the gated fake mic, the isolated UserDefaults suite
+// helper, the discovery feed helper, the simulated endpoint's fixture name
+// and discovery announcement baseline, and the makeState initializer
+// wrapper. Each was a private copy inside every test class; they live here
+// once so the fixtures cannot drift apart.
 
 import XCTest
 @testable import DrumPadApp
@@ -161,6 +162,22 @@ func discover(with state: AppState) {
                      "note \(note) is a discovery feed and must return nil")
     }
 }
+
+/// The name AppState's own discovery registers for the simulated endpoint
+/// (id "simulated"). Announcement assertions pinning the connection-flip
+/// wording use this constant so the fixture name lives in one place.
+let simulatedEndpointName = "Simulated SMC-PAD"
+
+/// The two announcements the harness's discovery run makes: the simulated
+/// endpoint's connection flip, then mapping completion once the 16 distinct
+/// notes have been fed. Expected-announcement lists for a session that
+/// completed discovery take this as a prefix instead of restating the pair;
+/// a session that only registered the endpoint announces the connection
+/// flip alone until its discovery completes.
+let harnessBaselineAnnouncements: [String] = [
+    AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
+    AccessibilityAnnouncement.mappingComplete
+]
 
 /// Builds one note-on message per note: channel 0, given velocity
 /// (100 by default). Shared by every test file that feeds raw MIDI bytes

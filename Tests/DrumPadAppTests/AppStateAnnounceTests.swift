@@ -58,7 +58,7 @@ final class AppStateAnnounceTests: XCTestCase {
                      "the bind consumes the strike")
         XCTAssertNil(state.learningPad, "the bind disarms learn mode")
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
                         AccessibilityAnnouncement.learnArmed(pad: 3),
                         AccessibilityAnnouncement.learnBound(pad: 3)])
 
@@ -76,7 +76,7 @@ final class AppStateAnnounceTests: XCTestCase {
         state.startLearning(pad: 0)
         XCTAssertNil(state.feed(note: 1, velocity: 0))
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
                         AccessibilityAnnouncement.learnArmed(pad: 0)],
                        "a velocity-0 release while armed announces nothing")
         XCTAssertEqual(state.learningPad, 0, "the release leaves learn armed")
@@ -100,7 +100,7 @@ final class AppStateAnnounceTests: XCTestCase {
         state.midiData(endpointID: "ble", endpointName: "SMC-PAD BLE",
                        bytes: noteOnBytes([7]))
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
                         AccessibilityAnnouncement.learnArmed(pad: 2),
                         AccessibilityAnnouncement.learnBound(pad: 2)],
                        "the echo copy must not announce a second bind")
@@ -182,9 +182,9 @@ final class AppStateAnnounceTests: XCTestCase {
     private func makePreconnectedState(announcer: RecordingAnnouncer,
                                        clock: Clock = Clock()) throws -> AppState {
         let state = try makeState(clock: clock, announcer: announcer)
-        state.midiEndpointAppeared(id: "simulated", name: "Simulated SMC-PAD")
+        state.midiEndpointAppeared(id: "simulated", name: simulatedEndpointName)
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")])
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName)])
         return state
     }
 
@@ -202,9 +202,7 @@ final class AppStateAnnounceTests: XCTestCase {
         }
         XCTAssertNil(state.feed(note: 16, velocity: 100))
         XCTAssertTrue(state.isMapped)
-        XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
-                        AccessibilityAnnouncement.mappingComplete])
+        XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements)
     }
 
     /// Once mapped, further strikes and the no-op `sync()` passes they run
@@ -236,13 +234,13 @@ final class AppStateAnnounceTests: XCTestCase {
         state.clearRemap()
         XCTAssertFalse(state.isMapped)
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
                         AccessibilityAnnouncement.remapReset],
                        "the reset action never announces a mapping flip")
 
         discover(with: state)
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName),
                         AccessibilityAnnouncement.remapReset,
                         AccessibilityAnnouncement.mappingComplete],
                        "the completion after the reset announces once")
@@ -263,9 +261,7 @@ final class AppStateAnnounceTests: XCTestCase {
         XCTAssertTrue(state.isMapped,
                       "the 16 retained notes re-complete auto-map inside clearRemap")
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
-                        AccessibilityAnnouncement.mappingComplete,
-                        AccessibilityAnnouncement.remapReset],
+                       harnessBaselineAnnouncements + [AccessibilityAnnouncement.remapReset],
                        "the true→false direction never announces, and the re-map flips nothing")
     }
 

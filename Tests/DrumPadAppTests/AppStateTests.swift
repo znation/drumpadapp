@@ -78,7 +78,7 @@ final class AppStateTests: XCTestCase {
         // A fresh state's feed registers the simulated stand-in endpoint.
         let fed = try makeState(clock: Clock())
         _ = fed.feed(note: 1, velocity: 100)
-        XCTAssertEqual(fed.connectedControllerName, "Simulated SMC-PAD")
+        XCTAssertEqual(fed.connectedControllerName, simulatedEndpointName)
     }
 
     func testKitNameDefaultsToDefaultKitNameAndForwardsArgument() throws {

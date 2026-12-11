@@ -58,7 +58,7 @@ final class MIDIActivityLogTests: XCTestCase {
         // A discovery feed still maps to no pad.
         state.feed(note: 1, velocity: 100)
         XCTAssertEqual(state.midiActivity.first?.pad, nil)
-        XCTAssertEqual(state.midiActivity.first?.endpointName, "Simulated SMC-PAD")
+        XCTAssertEqual(state.midiActivity.first?.endpointName, simulatedEndpointName)
         discover(with: state)
 
         // A note outside the mapped set (17 never discovered) records nil.

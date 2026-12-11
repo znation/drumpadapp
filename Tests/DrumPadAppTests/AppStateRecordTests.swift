@@ -135,24 +135,22 @@ final class AppStateRecordTests: XCTestCase {
     func testRecordArmAndCommitAnnouncePads() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
-        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
-        let mapped = AccessibilityAnnouncement.mappingComplete
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
-        XCTAssertEqual(announcer.announcements, [connected, mapped],
+        XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements,
                        "discovery's feeds flipped the connection once and completed "
                        + "auto-map once; a fresh press is pending, not armed — nothing more announced")
 
         await longPress(kit)
         XCTAssertEqual(announcer.announcements,
-                       [connected, mapped, AccessibilityAnnouncement.recordingArmed(pad: 3)])
+                       harnessBaselineAnnouncements + [AccessibilityAnnouncement.recordingArmed(pad: 3)])
 
         await releasePastMinimumDuration(kit)
         XCTAssertEqual(announcer.announcements,
-                       [connected, mapped,
-                        AccessibilityAnnouncement.recordingArmed(pad: 3),
-                        AccessibilityAnnouncement.recordingCommitted(pad: 3)])
+                       harnessBaselineAnnouncements
+                           + [AccessibilityAnnouncement.recordingArmed(pad: 3),
+                              AccessibilityAnnouncement.recordingCommitted(pad: 3)])
     }
 
     /// The capture-failure wording names the pad 1-based at both ends of the
@@ -228,9 +226,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordedPads, [], "the Recorded-pads mirror never sees it")
         XCTAssertFalse(kit.state.lastCaptureFailed, "a discard is not a capture failure")
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
-                        AccessibilityAnnouncement.mappingComplete,
-                        AccessibilityAnnouncement.recordingArmed(pad: 3)],
+                       harnessBaselineAnnouncements + [AccessibilityAnnouncement.recordingArmed(pad: 3)],
                        "the intended micro-recording discard stays silent — only the arm announced")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
@@ -352,19 +348,17 @@ final class AppStateRecordTests: XCTestCase {
     func testAbortAnnouncesDiscardedPad() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
-        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
-        let mapped = AccessibilityAnnouncement.mappingComplete
 
         await longPress(kit)
-        XCTAssertEqual(announcer.announcements, [connected, mapped,
-                                                 AccessibilityAnnouncement.recordingArmed(pad: 3)])
+        XCTAssertEqual(announcer.announcements,
+                       harnessBaselineAnnouncements + [AccessibilityAnnouncement.recordingArmed(pad: 3)])
 
         await kit.state.abortRecordGesture()
 
         XCTAssertEqual(announcer.announcements,
-                       [connected, mapped,
-                        AccessibilityAnnouncement.recordingArmed(pad: 3),
-                        AccessibilityAnnouncement.recordAborted(pad: 3)],
+                       harnessBaselineAnnouncements
+                           + [AccessibilityAnnouncement.recordingArmed(pad: 3),
+                              AccessibilityAnnouncement.recordAborted(pad: 3)],
                        "the abort speaks the discarded pad exactly once, after the discard")
         XCTAssertNil(kit.state.recordingPad)
     }
@@ -374,8 +368,6 @@ final class AppStateRecordTests: XCTestCase {
     func testPendingCandidateAbortAnnouncesNothing() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
-        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
-        let mapped = AccessibilityAnnouncement.mappingComplete
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
@@ -385,7 +377,7 @@ final class AppStateRecordTests: XCTestCase {
 
         await kit.state.abortRecordGesture()
 
-        XCTAssertEqual(announcer.announcements, [connected, mapped],
+        XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements,
                        "nothing armed, nothing discarded — the abort stays silent")
     }
 
@@ -393,12 +385,10 @@ final class AppStateRecordTests: XCTestCase {
     func testIdleAbortAnnouncesNothing() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
-        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
-        let mapped = AccessibilityAnnouncement.mappingComplete
 
         await kit.state.abortRecordGesture()
 
-        XCTAssertEqual(announcer.announcements, [connected, mapped])
+        XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements)
     }
 
     /// The disconnect abort announces `controllerDisconnected` and
@@ -408,8 +398,6 @@ final class AppStateRecordTests: XCTestCase {
     func testDisconnectAbortAnnouncesDisconnectedAndAbortedPad() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
-        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
-        let mapped = AccessibilityAnnouncement.mappingComplete
 
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
@@ -421,7 +409,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(announcer.announcements.filter { $0 == AccessibilityAnnouncement.recordAborted(pad: 3) }.count, 1,
                        "the discarded capture is announced exactly once")
         XCTAssertEqual(announcer.announcements.prefix(3).map { $0 },
-                       [connected, mapped, AccessibilityAnnouncement.recordingArmed(pad: 3)])
+                       harnessBaselineAnnouncements + [AccessibilityAnnouncement.recordingArmed(pad: 3)])
         XCTAssertNil(kit.state.recordingPad)
     }
 
@@ -774,10 +762,9 @@ final class AppStateRecordTests: XCTestCase {
         // The arm AND the failure both announce, naming the pad 1-based:
         // discovery's feeds announce the connection flip and auto-map first.
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
-                        AccessibilityAnnouncement.mappingComplete,
-                        AccessibilityAnnouncement.recordingArmed(pad: 3),
-                        AccessibilityAnnouncement.recordingFailed(pad: 3)])
+                       harnessBaselineAnnouncements
+                           + [AccessibilityAnnouncement.recordingArmed(pad: 3),
+                              AccessibilityAnnouncement.recordingFailed(pad: 3)])
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
 
@@ -1442,15 +1429,11 @@ final class AppStateRecordTests: XCTestCase {
         let kit = try makeKit(announcer: announcer)
         // Discovery's feeds already flipped the connection once and
         // completed auto-map once.
-        XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
-                        AccessibilityAnnouncement.mappingComplete])
+        XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements)
 
         kit.state.restorePadSounds()
 
-        XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
-                        AccessibilityAnnouncement.mappingComplete],
+        XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements,
                        "the no-recordings restore must add no announcement")
     }
 
