@@ -10,10 +10,6 @@ import XCTest
 
 @MainActor
 final class MIDIActivityLogTests: XCTestCase {
-    private func makeState(clock: Clock) throws -> AppState {
-        try AppState(sampleRate: 48_000, now: { clock.time })
-    }
-
     // MARK: - MIDIActivityLog value type
 
     func testAppendKeepsNewestFirstAndClearEmpties() {

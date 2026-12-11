@@ -59,10 +59,6 @@ final class MIDILinkStartTests: XCTestCase {
         )
     }
 
-    private func makeState() throws -> AppState {
-        try AppState(sampleRate: 48_000)
-    }
-
     /// A refused port creation after a successful client creation: the
     /// client must be disposed (its notification callback would otherwise
     /// live forever, firing rescan() with an unretained link pointer on
@@ -70,7 +66,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// call with an accepting port backend rebuilds the link instead of
     /// being blocked by a half-built one.
     func testPortCreationFailureDisposesClientAndLeavesLinkRetryable() throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let recorder = Recorder()
         recorder.createPortStatus = OSStatus(1) // any non-noErr refusal
         let link = MIDILink(appState: state, backend: makeBackend(recorder))
@@ -94,7 +90,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// A refused client creation: no client exists, so nothing is disposed
     /// and no port is ever requested.
     func testClientCreationFailureDisposesNothingAndRequestsNoPort() throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let recorder = Recorder()
         recorder.createClientStatus = OSStatus(1)
         let link = MIDILink(appState: state, backend: makeBackend(recorder))
@@ -173,7 +169,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// change. The connection survives; nothing is disconnected; the
     /// connection's identity refCon is not released.
     func testTransientPropertyReadFailureDoesNotEvictLiveConnection() throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let recorder = RescanRecorder()
         // Source 0x11 is the connected controller; 0x22 is a second source
         // the first rescan also connects.
@@ -211,7 +207,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// and the connection's identity refCon is released (no leak per
     /// reconnect cycle).
     func testCompleteEnumerationEvictsVanishedSourceAndReleasesIdentity() throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let recorder = RescanRecorder()
         recorder.sourcesByIndex = [0x11]
         recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])

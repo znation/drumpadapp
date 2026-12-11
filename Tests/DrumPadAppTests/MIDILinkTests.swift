@@ -44,10 +44,6 @@ final class MIDILinkTests: XCTestCase {
         notes.flatMap { [0x90, UInt8($0), 100] }
     }
 
-    private func makeState() throws -> AppState {
-        try AppState(sampleRate: 48_000)
-    }
-
     /// Awaits the first value from `publisher` that satisfies `matches`,
     /// then cancels the subscription. Both await helpers below share this
     /// continuation-and-cancel scaffolding.
@@ -78,7 +74,7 @@ final class MIDILinkTests: XCTestCase {
     }
 
     func testDeliverExtractsSinglePacketBytesIntoMidiData() async throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let link = MIDILink(appState: state)
         XCTAssertEqual(state.connectionStatus, .disconnected)
         // 16 note-ons in one packet (48 bytes): extraction that drops or
@@ -98,7 +94,7 @@ final class MIDILinkTests: XCTestCase {
     }
 
     func testDeliverConcatenatesMultiplePacketsInOrder() async throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let link = MIDILink(appState: state)
         // 16 note-ons split across three packets; only the concatenation in
         // packet order forms the full 16-note discovery stream.
@@ -122,7 +118,7 @@ final class MIDILinkTests: XCTestCase {
     }
 
     func testDeliverWalksVariableLengthPacketsInOrder() async throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let link = MIDILink(appState: state)
         // A genuine TWO-packet list: MIDIPacketListAdd starts a new packet for
         // data following a sysex terminator, and CoreMIDI packs packets
@@ -160,7 +156,7 @@ final class MIDILinkTests: XCTestCase {
     /// leave the endpoint registered under "unknown", so the disappearance
     /// of "pad-abc" would not reconnect-status-flip and this test fails.
     func testDeliverWithIdentityRoutesIdAndNameToAppState() async throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let link = MIDILink(appState: state)
         let identity = SourceIdentity(id: "pad-abc", name: "SMC-PAD Mini")
         let buffer = makePacketList([noteOnBytes(Array(1...16))])
@@ -183,7 +179,7 @@ final class MIDILinkTests: XCTestCase {
     /// connection carries no refCon — falls back to the documented defaults:
     /// endpoint id "unknown", endpoint name "MIDI source".
     func testDeliverWithNilIdentityUsesDefaultSourceName() async throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let link = MIDILink(appState: state)
         let buffer = makePacketList([noteOnBytes(Array(1...16))])
         defer { buffer.deallocate() }
@@ -193,7 +189,7 @@ final class MIDILinkTests: XCTestCase {
     }
 
     func testDeliverEmptyPacketListReachesNoSeam() async throws {
-        let state = try makeState()
+        let state = try makeState(clock: Clock())
         let link = MIDILink(appState: state)
         let buffer = makePacketList([])
         defer { buffer.deallocate() }
