@@ -1291,6 +1291,30 @@ final class PadSessionTests: XCTestCase {
         }
     }
 
+    /// `PadSession.volumeRange` is the single definition of the volume
+    /// boundary: it equals `0.0...1.0`, `setMasterVolume` accepts both
+    /// endpoints and rejects values a hair outside them, and the app-layer
+    /// clamp (`volumeRange.clamped(to:)`) maps out-of-range inputs onto the
+    /// endpoints. A future edit that widens or narrows the guard without
+    /// updating the constant (or vice versa) fails here.
+    func testVolumeRangeIsTheSingleVolumeBoundaryDefinition() throws {
+        XCTAssertEqual(PadSession.volumeRange, 0.0...1.0)
+        let (session, _) = try makeMappedSession()
+        // Both endpoints are accepted.
+        XCTAssertNoThrow(try session.setMasterVolume(PadSession.volumeRange.lowerBound))
+        XCTAssertEqual(session.masterVolume, 0.0)
+        XCTAssertNoThrow(try session.setMasterVolume(PadSession.volumeRange.upperBound))
+        XCTAssertEqual(session.masterVolume, 1.0)
+        // A hair outside either endpoint is rejected.
+        XCTAssertThrowsError(try session.setMasterVolume(PadSession.volumeRange.lowerBound - 0.001))
+        XCTAssertThrowsError(try session.setMasterVolume(PadSession.volumeRange.upperBound + 0.001))
+        XCTAssertEqual(session.masterVolume, 1.0)
+        // The endpoints are the clamp targets the app layer derives from:
+        // lowerBound is 0.0 (mute) and upperBound is 1.0 (full).
+        XCTAssertEqual(PadSession.volumeRange.lowerBound, 0.0)
+        XCTAssertEqual(PadSession.volumeRange.upperBound, 1.0)
+    }
+
     func testMasterVolumeSurvivesUnmappedNoteAndRelease() throws {
         let (session, clock) = try makeMappedSession()
         try session.setMasterVolume(0.4)

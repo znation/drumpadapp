@@ -45,6 +45,13 @@ public final class PadSession {
     /// `setMasterVolume(_:)`.
     public private(set) var masterVolume: Double = 1.0
 
+    /// The accepted master-volume range, `0.0...1.0` — the single definition
+    /// every volume-boundary check derives from (`setMasterVolume`'s guard,
+    /// the app's slider and clamps), the volume analogue of
+    /// `VoicePool`'s `minSampleRate`/`maxSampleRate` pair. NaN is outside
+    /// every range, so it is out of range here by construction.
+    public static let volumeRange: ClosedRange<Double> = 0.0...1.0
+
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     public var isMapped: Bool { mapper.isMapped }
 
@@ -412,7 +419,7 @@ public final class PadSession {
     /// - Throws: `PadSessionVolumeError.outOfRange` when `value` is not within
     ///   `0.0...1.0` (NaN is out of range by this rule).
     public func setMasterVolume(_ value: Double) throws {
-        guard (0.0...1.0).contains(value) else {
+        guard Self.volumeRange.contains(value) else {
             throw PadSessionVolumeError.outOfRange(value)
         }
         masterVolume = value

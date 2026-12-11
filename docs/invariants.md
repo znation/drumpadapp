@@ -225,13 +225,15 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
 - `masterVolume` starts at `1.0` and multiplies every strike's outcome gain exactly once, at the
-  session outcome; `setMasterVolume` accepts only `0.0...1.0` (NaN included as out of range) and
+  session outcome; `setMasterVolume` accepts only `PadSession.volumeRange` (`0.0...1.0` — the
+  single definition the app's slider and clamps derive from; NaN included as out of range) and
   throws `PadSessionVolumeError.outOfRange` without changing the current value. A strike at volume
   0 still flashes its pad and returns an outcome with `gain == 0.0`; unmapped-note events and
   velocity-0 releases return nil and never touch the volume.
   Pinned by: `testMasterVolumeDefaultsToOneAndChangesNothing`, `testSetMasterVolumeScalesStrikeGain`,
   `testMasterVolumeZeroStillFlashesAndReturnsOutcome`,
   `testSetMasterVolumeOutOfRangeThrowsAndKeepsPreviousValue`,
+  `testVolumeRangeIsTheSingleVolumeBoundaryDefinition`,
   `testMasterVolumeSurvivesUnmappedNoteAndRelease`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 - At the app level, master-volume persistence is an injectable seam like `RemapStore`:

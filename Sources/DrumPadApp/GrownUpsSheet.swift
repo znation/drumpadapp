@@ -99,7 +99,7 @@ struct GrownUpsSheet: View {
                     Slider(value: Binding(
                         get: { appState.masterVolume },
                         set: { appState.setMasterVolume($0) }
-                    ), in: 0...1)
+                    ), in: PadSession.volumeRange)
                         .accessibilityLabel("Master volume")
                 }
                 Section("Recordings") {

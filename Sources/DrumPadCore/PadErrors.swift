@@ -13,7 +13,7 @@ extension PadSessionVolumeError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .outOfRange(let value):
-            return "Volume \(value) is outside 0.0...1.0 (NaN is out of range)."
+            return "Volume \(value) is outside \(PadSession.volumeRange) (NaN is out of range)."
         }
     }
 }

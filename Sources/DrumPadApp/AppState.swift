@@ -194,7 +194,7 @@ final class AppState: ObservableObject {
             if stored.isNaN {
                 restored = 1.0
             } else {
-                restored = min(max(stored, 0.0), 1.0)
+                restored = min(max(stored, PadSession.volumeRange.lowerBound), PadSession.volumeRange.upperBound)
             }
             try! session.setMasterVolume(restored)
         }
@@ -524,7 +524,7 @@ final class AppState: ObservableObject {
         if value.isNaN {
             clamped = 0.0
         } else {
-            clamped = min(max(value, 0.0), 1.0)
+            clamped = min(max(value, PadSession.volumeRange.lowerBound), PadSession.volumeRange.upperBound)
         }
         // Safe: `clamped` is within the core setter's accepted range by
         // construction, so the throw path is unreachable.
