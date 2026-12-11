@@ -14,7 +14,7 @@ enum KitAssignmentError: Error {
 ///
 /// A valid assignment covers every pad exactly once. The default layout
 /// assigns `KitSound.allCases` in declaration order (pad 0 = kick … pad 15 = animalBlip).
-public struct KitAssignment {
+public struct KitAssignment: Sendable {
     /// The pad→sound mapping. Keys are 0–15; values are kit sounds.
     public let mapping: [Int: KitSound]
     /// The kit's display name — shown in the app's top bar and in the

@@ -26,7 +26,7 @@ final class SourceIdentity {
 /// The CoreMIDI lifecycle calls `MIDILink.start()` makes, as injectable
 /// closures so the failure paths (client or port creation refused) are
 /// testable host-side without hardware — the same seam precedent as
-/// `RemapStore`/`MicCapture`. `MIDILinkBackend.live` wraps the real
+/// `RemapStore`/`MicCapture`. `MIDILinkBackend.makeLive()` wraps the real
 /// `MIDIClientCreate`/`MIDIInputPortCreate`/`MIDIClientDispose`.
 struct MIDILinkBackend {
     /// Creates the client, installing `notify` with `refCon`; returns the
@@ -64,8 +64,13 @@ struct MIDILinkBackend {
     /// reconnect of a flaky endpoint leaks one identity object).
     var releaseSourceIdentity: (UnsafeMutableRawPointer?) -> Void
 
-    /// The real CoreMIDI calls.
-    static let live = MIDILinkBackend(
+    /// The real CoreMIDI calls. A factory, not a `static let`: the closure
+    /// members are not `Sendable`, so a shared static would trip
+    /// `-strict-concurrency=complete` (`MIDILinkBackend` may have shared
+    /// mutable state). Each call rebuilds the same lifecycle closures over the
+    /// stateless CoreMIDI C functions, so there is no shared state to protect.
+    static func makeLive() -> MIDILinkBackend {
+        return MIDILinkBackend(
         createClient: { notify, refCon in
             var ref: MIDIClientRef = 0
             let status = MIDIClientCreate("DrumPad" as CFString, notify, refCon, &ref)
@@ -98,7 +103,8 @@ struct MIDILinkBackend {
             guard let refCon else { return }
             Unmanaged<SourceIdentity>.fromOpaque(refCon).release()
         }
-    )
+        )
+    }
 }
 
 /// Bridges CoreMIDI to `AppState`. `start()` creates the client and input
@@ -130,7 +136,7 @@ final class MIDILink {
     /// second refusal.
     var isLive: Bool { client != 0 }
 
-    init(appState: AppState, backend: MIDILinkBackend = .live) {
+    init(appState: AppState, backend: MIDILinkBackend = .makeLive()) {
         self.appState = appState
         self.backend = backend
     }
@@ -218,7 +224,11 @@ final class MIDILink {
         }
         guard enumerationComplete else { return }
         for (id, connection) in connections where !seen.contains(id) {
-            backend.disconnectSource(port, connection.endpoint)
+            // The OSStatus of a teardown disconnect is deliberately dropped:
+            // the endpoint is gone, so a nonzero status carries no action —
+            // the explicit `_ =` says so (and keeps the declared check's
+            // output warning-free, per docs/invariants.md).
+            _ = backend.disconnectSource(port, connection.endpoint)
             // End of the connection: release the identity we created +1 so
             // a flaky reconnect cycle cannot leak one per pass.
             backend.releaseSourceIdentity(connection.identityRefCon)

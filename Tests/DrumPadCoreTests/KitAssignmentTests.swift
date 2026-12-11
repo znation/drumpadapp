@@ -207,4 +207,16 @@ final class KitAssignmentTests: XCTestCase {
         XCTAssertEqual(assignment.sound(forPad: 1), .kick)
         XCTAssertEqual(assignment.sound(forPad: 15), .animalBlip)
     }
+
+    /// Compile-time pin: `requiresSendable` only accepts a `Sendable` type,
+    /// so removing `KitAssignment: Sendable` fails `swift test` at compile
+    /// time (the strict-concurrency build flags the `defaultKit` static let
+    /// otherwise). The runtime assertion is trivial — the pin is the call
+    /// compiling at all.
+    private func requiresSendable<T: Sendable>(_ type: T.Type) {}
+
+    func testKitAssignmentIsSendable() {
+        requiresSendable(KitAssignment.self)
+        XCTAssertNotNil(KitAssignment.defaultKit)
+    }
 }

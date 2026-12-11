@@ -15,8 +15,12 @@ let package = Package(
         .executable(name: "DrumPadApp", targets: ["DrumPadApp"])
     ],
     targets: [
-        .target(name: "DrumPadCore"),
-        .executableTarget(name: "DrumPadApp", dependencies: ["DrumPadCore"]),
+        // The strict-concurrency lint is pinned for both production targets
+        // only (see PackageSettingsTests in DrumPadAppTests); test targets
+        // stay unflagged so `swift test` output is unchanged. One target per
+        // line: PackageSettingsTests inspects whole declarations line-wise.
+        .target(name: "DrumPadCore", swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])]),
+        .executableTarget(name: "DrumPadApp", dependencies: ["DrumPadCore"], swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])]),
         .testTarget(name: "DrumPadCoreTests", dependencies: ["DrumPadCore"]),
         .testTarget(name: "DrumPadAppTests", dependencies: ["DrumPadApp"])
     ]

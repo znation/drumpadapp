@@ -1666,6 +1666,16 @@ commit when a merge changes a guarantee.
   `docs/licenses.md` §3: no module outside the allowlist is imported anywhere
   under `Sources/`, and every allowlisted module is still imported. Pinned by
   `SourceImportManifestTests` (Tests/DrumPadAppTests).
+- Both production targets (`DrumPadCore`, `DrumPadApp`) compile the declared
+  check — plain `swift build` — with `-strict-concurrency=complete` pinned in
+  `Package.swift`, and build warning-free under it: `KitAssignment` is
+  `Sendable` (clearing the `defaultKit` static-let warning), and
+  `MIDILinkBackend.makeLive()` replaces the `live` static constant with a
+  per-call factory (the closure members are not `Sendable`, and a factory has
+  no shared state to protect). Test targets stay unflagged so `swift test`
+  output is unchanged. Pinned by `PackageSettingsTests`
+  (Tests/DrumPadAppTests), the compile-time `KitAssignment` Sendable pin in
+  `KitAssignmentTests` (Tests/DrumPadCoreTests), and the build itself.
 
 ## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
 
