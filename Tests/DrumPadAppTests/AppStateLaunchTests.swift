@@ -31,6 +31,20 @@ private final class FakeScreenAwake: ScreenAwake {
     }
 }
 
+/// Test fake: a restartable `PadAudio` (same shape as the real
+/// `AudioPlayback`) that counts `restartIfStopped()` calls, so the
+/// foreground engine re-arm can be pinned.
+private final class FakeRestartablePlayback: PadAudio, AudioPlaybackRestarting {
+    private(set) var restartCalls = 0
+    let isRunning: Bool = false
+
+    func play(pad: Int, gain: Double) {}
+
+    func restartIfStopped() {
+        restartCalls += 1
+    }
+}
+
 @MainActor
 final class AppStateLaunchTests: XCTestCase {
 
@@ -135,6 +149,63 @@ final class AppStateLaunchTests: XCTestCase {
         }
         launch.sceneBecameActive()
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
+    }
+
+    func testRestartAudioIfStoppedForwardsToRestartableBackend() async throws {
+        // The conditional cast is the whole contract: a backend conforming
+        // to `AudioPlaybackRestarting` gets exactly one restart per call;
+        // a running engine stays single-started by the guard inside the real
+        // `AudioPlayback.restartIfStopped`.
+        let fake = FakeRestartablePlayback()
+        let state = try AppState(audio: fake)
+        state.restartAudioIfStopped()
+        XCTAssertEqual(fake.restartCalls, 1)
+        state.restartAudioIfStopped()
+        XCTAssertEqual(fake.restartCalls, 2)
+    }
+
+    func testRestartAudioIfStoppedIsSafeNoOpOnSilentBackend() throws {
+        // The default `SilentAudio` does not conform to
+        // `AudioPlaybackRestarting`, so the conditional cast fails and the
+        // call is a safe no-op: no crash, nothing observable.
+        let state = try AppState()
+        state.restartAudioIfStopped()
+    }
+
+    func testSceneBecameActiveRearmsAudioEngineAfterSuccess() async {
+        // iOS stops the engine on backgrounding and a plain switch posts no
+        // interruption notification, so the `.active` transition is the only
+        // place a stopped engine comes back: every transition must re-arm it
+        // alongside the idle timer.
+        let screenAwake = FakeScreenAwake()
+        let launch = AppStateLaunch(screenAwake: screenAwake)
+        await launch.settled()
+        guard case .success(let state) = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+        let fake = FakeRestartablePlayback()
+        state.audio = fake
+        XCTAssertEqual(screenAwake.keptAwakeCalls, [true])
+        launch.sceneBecameActive()
+        XCTAssertEqual(fake.restartCalls, 1,
+                       "foreground return never re-armed the audio engine")
+        XCTAssertEqual(screenAwake.keptAwakeCalls, [true, true],
+                       "idle-timer re-arm regressed while adding the engine re-arm")
+    }
+
+    func testSceneBecameActiveNeverRestartsAudioAfterFailure() async {
+        // A failed launch has no state, hence no audio: the transition
+        // touches nothing — no idle-timer call and no restart.
+        let screenAwake = FakeScreenAwake()
+        let launch = AppStateLaunch(sampleRate: 0, screenAwake: screenAwake)
+        await launch.settled()
+        guard case .failure = launch.result else {
+            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+        }
+        let fake = FakeRestartablePlayback()
+        launch.sceneBecameActive()
+        XCTAssertTrue(screenAwake.keptAwakeCalls.isEmpty)
+        XCTAssertEqual(fake.restartCalls, 0)
     }
 
     func testFailedLaunchNeverTouchesScreenAwake() async {

@@ -113,7 +113,9 @@ final class AppState: ObservableObject {
     /// The audio backend every non-nil strike outcome plays through.
     /// Injected so tests (and previews) can record or silence playback;
     /// `launch` swaps in a started `AudioPlayback` when hardware allows.
-    private var audio: PadAudio
+    /// Internal (matching `audioInterruptionRecovery`) so
+    /// `sceneBecameActive()`'s foreground re-arm and its tests can reach it.
+    var audio: PadAudio
     /// The interruption/route-change recovery seam. `launch` retains it here
     /// for the life of the state: the observer blocks capture the recovery
     /// weakly, so nothing else may own it — if the state let go, the recovery
@@ -364,6 +366,19 @@ final class AppState: ObservableObject {
         } catch {
             // startEngine logged this failure; stay degraded.
         }
+    }
+
+    /// Re-arms the audio engine when the app returns to the foreground:
+    /// iOS stops the `AVAudioEngine` on backgrounding, and a switch that was
+    /// not an interruption posts no notification for
+    /// `SystemAudioInterruptionRecovery` to act on, so the engine would stay
+    /// stopped for the rest of the session. The conditional cast keeps the
+    /// default `SilentAudio` backend (and any non-restartable fake) a safe
+    /// no-op, and the guarded no-op-while-running behavior lives in
+    /// `AudioPlayback.restartIfStopped` — this adds no second start path and
+    /// never double-starts a running engine.
+    func restartAudioIfStopped() {
+        (audio as? AudioPlaybackRestarting)?.restartIfStopped()
     }
 
     /// One line naming the audio stage that failed and the error, so a

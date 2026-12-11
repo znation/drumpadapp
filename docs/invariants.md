@@ -823,7 +823,18 @@ commit when a merge changes a guarantee.
   transition (`sceneBecameActive()`) — iOS resets the idle timer when the
   app backgrounds, so the launch-time arm alone would leave Auto-Lock to dim
   and lock the screen after the first backgrounding; the failure path (error
-  view) changes nothing on any transition. Manual iPad check: with
+  view) changes nothing on any transition. The same `.active` transition also
+  restarts a stopped audio engine via `AppState.restartAudioIfStopped()` —
+  iOS stops the `AVAudioEngine` on backgrounding and a switch that was not an
+  interruption posts no notification for the interruption recovery to act on;
+  the conditional cast on `AudioPlaybackRestarting` makes the call a safe
+  no-op on the default `SilentAudio` backend, and no-op while running is the
+  guard inside `AudioPlayback.restartIfStopped` (no second start path, no
+  double-start). Pinned by
+  `testRestartAudioIfStoppedForwardsToRestartableBackend`,
+  `testRestartAudioIfStoppedIsSafeNoOpOnSilentBackend`,
+  `testSceneBecameActiveRearmsAudioEngineAfterSuccess`, and
+  `testSceneBecameActiveNeverRestartsAudioAfterFailure`. Manual iPad check: with
   Auto-Lock enabled, several minutes of pad-only play leave the display on and
   struck pads still flashing, including after backgrounding the app and
   returning. Pinned by

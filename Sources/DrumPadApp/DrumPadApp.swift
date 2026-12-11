@@ -80,12 +80,14 @@ private struct RecordAbort: ViewModifier {
     }
 }
 
-/// Re-arms the keep-awake idle timer when the scene returns to the
-/// foreground: iOS resets `isIdleTimerDisabled` when the app backgrounds, so
-/// the launch-time arm does not survive the first backgrounding — after a
-/// notification, a swipe-up, or a Control Center pull, Auto-Lock would
-/// otherwise dim and lock the screen mid-session, and a child playing with
-/// the hardware pad never touches the screen to hold it awake. Below the
+/// Re-arms everything the OS resets on backgrounding when the scene returns
+/// to the foreground: iOS resets `isIdleTimerDisabled` when the app
+/// backgrounds, so the launch-time arm does not survive the first
+/// backgrounding — after a notification, a swipe-up, or a Control Center
+/// pull, Auto-Lock would otherwise dim and lock the screen mid-session, and
+/// a child playing with the hardware pad never touches the screen to hold it
+/// awake. The same transition (`sceneBecameActive()`) also restarts a stopped
+/// audio engine, the other OS-reset state the transition owns. Below the
 /// macOS 14 / iOS 17 floor no observer attaches, matching `RecordAbort`.
 private struct ScreenAwakeRearm: ViewModifier {
     let launch: AppStateLaunch
@@ -193,17 +195,23 @@ final class AppStateLaunch: ObservableObject {
         await withCheckedContinuation { waiters.append($0) }
     }
 
-    /// Re-arms the keep-awake idle timer when the scene returns to the
-    /// foreground: iOS resets `isIdleTimerDisabled` when the app backgrounds,
-    /// so the launch-time arm alone leaves Auto-Lock to dim and lock the
-    /// screen after the first backgrounding. Idempotent — every `.active`
-    /// transition may call it. A failed launch keeps its contract and never
-    /// touches the idle timer. A degraded launch (audio configuration or
-    /// engine start threw at launch) also retries the audio bring-up on every
-    /// transition, so the pads can recover without an app restart.
+    /// Re-arms the keep-awake idle timer and restarts a stopped audio engine
+    /// when the scene returns to the foreground: iOS resets
+    /// `isIdleTimerDisabled` when the app backgrounds, so the launch-time arm
+    /// alone leaves Auto-Lock to dim and lock the screen after the first
+    /// backgrounding, and a backgrounding that was not an interruption posts
+    /// no notification for the interruption recovery to act on — so the
+    /// engine needs this transition's restart. Idempotent — every `.active`
+    /// transition may call it; `restartAudioIfStopped()` is a guarded no-op
+    /// while the engine runs. A failed launch keeps its contract and never
+    /// touches the idle timer or the engine. A degraded launch (audio
+    /// configuration or engine start threw at launch) also retries the audio
+    /// bring-up on every transition, so the pads can recover without an app
+    /// restart.
     func sceneBecameActive() {
         guard case .success(let state) = result else { return }
         screenAwake.setKeptAwake(true)
+        state.restartAudioIfStopped()
         if state.audioDegraded {
             Task { await state.retryAudio() }
         }
