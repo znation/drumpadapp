@@ -1,6 +1,6 @@
 // AppStateAnnounceTests.swift — Pins the VoiceOver announcements grown-up
 // state transitions fire through the `AccessibilityAnnouncer` seam: remap
-// learn arming/disarming, the "Test all pads" sweep's start/end, the remap
+// learn arming/binding/disarming, the "Test all pads" sweep's start/end, the remap
 // reset, the auto-map completion flip, the MIDI connection connect/disconnect
 // flips, the exact wording of
 // every announcement, and the no-op paths that must announce nothing. The
@@ -43,6 +43,67 @@ final class AppStateAnnounceTests: XCTestCase {
 
         state.stopLearning()  // second stop: nothing more
         XCTAssertEqual(announcer.announcements.count, 2)
+    }
+
+    /// The bind announces exactly once: after arming pad 3, one valid
+    /// note-on feed appends `learnBound` after `learnArmed`, and
+    /// `learningPad` goes nil — a second `stopLearning` then announces
+    /// nothing (the bind already disarmed).
+    func testLearnBindAnnouncesOnceAndDisarmsSilently() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+
+        state.startLearning(pad: 3)
+        XCTAssertNil(state.feed(note: 1, velocity: 100),
+                     "the bind consumes the strike")
+        XCTAssertNil(state.learningPad, "the bind disarms learn mode")
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.learnArmed(pad: 3),
+                        AccessibilityAnnouncement.learnBound(pad: 3)])
+
+        state.stopLearning()  // already disarmed by the bind: nothing
+        XCTAssertEqual(announcer.announcements.count, 3)
+    }
+
+    /// A velocity-0 note-on while armed announces nothing: the announce sits
+    /// inside the `do` block after the velocity/note guards, so a release
+    /// leaves learn mode armed and silent.
+    func testLearnVelocityZeroReleaseAnnouncesNothing() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+
+        state.startLearning(pad: 0)
+        XCTAssertNil(state.feed(note: 1, velocity: 0))
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.learnArmed(pad: 0)],
+                       "a velocity-0 release while armed announces nothing")
+        XCTAssertEqual(state.learningPad, 0, "the release leaves learn armed")
+    }
+
+    /// An echo copy of the bound note announces nothing: `routeStrike`'s
+    /// dual-transport echo guard runs before learn-mode handling, so the
+    /// second endpoint's copy within the echo window is dropped before it
+    /// could re-bind or re-announce — exactly one `learnBound` per real bind.
+    func testLearnBindEchoAnnouncesOnlyOnce() throws {
+        let clock = Clock()
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+
+        state.startLearning(pad: 2)
+        state.midiData(endpointID: "usb", endpointName: "SMC-PAD USB",
+                       bytes: noteOnBytes([7]))
+        XCTAssertNil(state.learningPad, "the first copy must have bound")
+
+        clock.time += 0.020  // inside dualTransportEchoWindowSeconds (0.05)
+        state.midiData(endpointID: "ble", endpointName: "SMC-PAD BLE",
+                       bytes: noteOnBytes([7]))
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD"),
+                        AccessibilityAnnouncement.learnArmed(pad: 2),
+                        AccessibilityAnnouncement.learnBound(pad: 2)],
+                       "the echo copy must not announce a second bind")
     }
 
     // MARK: - Test sweep
@@ -286,6 +347,7 @@ final class AppStateAnnounceTests: XCTestCase {
     func testAnnouncementWording() {
         XCTAssertEqual(AccessibilityAnnouncement.learnArmed(pad: 0),
                        "Remap learn armed for Pad 1")
+        XCTAssertEqual(AccessibilityAnnouncement.learnBound(pad: 0), "Pad 1 remapped")
         XCTAssertEqual(AccessibilityAnnouncement.learnStopped, "Remap learn stopped")
         XCTAssertEqual(AccessibilityAnnouncement.recordingArmed(pad: 15),
                        "Recording Pad 16")

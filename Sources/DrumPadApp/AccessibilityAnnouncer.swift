@@ -28,6 +28,9 @@ protocol AccessibilityAnnouncer {
 enum AccessibilityAnnouncement {
     /// Remap learn armed on a 0-based pad index.
     static func learnArmed(pad: Int) -> String { "Remap learn armed for Pad \(pad + 1)" }
+    /// A remap learn bind landed: the hardware note now maps to the 0-based
+    /// pad index.
+    static func learnBound(pad: Int) -> String { "Pad \(pad + 1) remapped" }
     /// Remap learn disarmed.
     static let learnStopped = "Remap learn stopped"
     /// A record gesture armed on a 0-based pad index.

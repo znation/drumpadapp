@@ -635,9 +635,15 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
   `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
   `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
-- VoiceOver announcement seam: the eight grown-up state transitions announce
+- VoiceOver announcement seam: the nine grown-up state transitions announce
   through the injected `AccessibilityAnnouncer` exactly once on a real change
   — `startLearning` (valid pad only), `stopLearning` (only when armed), the
+  remap learn bind: `routedOutcome` announces `learnBound` ("Pad N remapped")
+  only inside its `do` block after both `session.remap` and
+  `remapStore.save` succeed, so velocity-0 releases, invalid notes, and
+  refused binds (the `catch` path) announce nothing, and `routeStrike`'s
+  dual-transport echo guard runs before learn-mode handling, so an echo copy
+  never announces — the
   record gesture's arm and commit (via `RecordingGesture`'s
   `onRecordingPadChange`/`onOverrideCommit`), `runTestSweep` (start at entry,
   end in the existing `defer`, so completion, cancellation, and backgrounding
@@ -666,7 +672,10 @@ commit when a merge changes a guarantee.
   `RootView.padAccessibilityLabel`). Pinned by `AppStateAnnounceTests`
   (including `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent`,
   `testDefaultAnnouncerConnectionSequenceIsSilent`, and
-  `testMappingCompletionAnnouncesOnceOnRealFlip`) and
+  `testMappingCompletionAnnouncesOnceOnRealFlip`) and the learn-bind cases
+  `testLearnBindAnnouncesOnceAndDisarmsSilently`,
+  `testLearnVelocityZeroReleaseAnnouncesNothing`, and
+  `testLearnBindEchoAnnouncesOnlyOnce`,
   `testRecordArmAndCommitAnnouncePads`, and the restore-announcement cases
   `testRestorePadSoundsAnnouncesWhenRecordingsRevert` and
   `testRestorePadSoundsWithoutRecordingsAnnouncesNothing`

@@ -648,8 +648,9 @@ final class AppState: ObservableObject {
 
     /// Routes one strike event and records it in the controller-activity
     /// log: while learning, a note-on with velocity > 0 and a valid note
-    /// binds to `learningPad` (persisting the bindings, and consuming the
-    /// strike — nil outcome, no playback, no flash) instead of triggering; a
+    /// binds to `learningPad` (persisting the bindings, announcing the bind
+    /// through the announcer seam, and consuming the strike — nil outcome,
+    /// no playback, no flash) instead of triggering; a
     /// velocity-0 release, an out-of-range note, or a remap throw leaves learn
     /// mode armed and plays nothing. Otherwise the event goes through the
     /// session normally. A dual-transport echo — a note-on whose note number's
@@ -689,8 +690,8 @@ final class AppState: ObservableObject {
         return outcome
     }
 
-    /// The routing half of `routeStrike`, unchanged: session handling, or a
-    /// learn-mode bind that consumes the strike.
+    /// The routing half of `routeStrike`: session handling, or a learn-mode
+    /// bind that announces and consumes the strike.
     private func routedOutcome(_ event: PadEvent, from endpoint: MIDIEndpointInfo) -> PadSessionOutcome? {
         guard let pad = learningPad else {
             return session.handle(event, from: endpoint)
@@ -700,6 +701,12 @@ final class AppState: ObservableObject {
             try session.remap(note: event.note, toPad: pad)
             remapStore.save(try session.savedBindings())
             learningPad = nil
+            // Announce the bind only after both the remap and the save
+            // succeeded: the `catch` path below (refused bind: stays armed,
+            // plays nothing) and the pre-remap guards (velocity-0 release,
+            // invalid note) stay silent, and `routeStrike`'s dual-transport
+            // echo guard runs before this, so an echo copy never announces.
+            announcer.announce(AccessibilityAnnouncement.learnBound(pad: pad))
             return nil
         } catch {
             // Unbindable (out-of-range note or pad): stay armed, play nothing.
