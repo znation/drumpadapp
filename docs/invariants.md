@@ -936,7 +936,13 @@ commit when a merge changes a guarantee.
   `testRetryAudioClearsDegradedAfterSuccessfulRetry`,
   `testRetryAudioStaysDegradedWhenRetryFails`,
   `testRetryAudioIsNoOpWhenAudioLive`
-  (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
+  (Tests/DrumPadAppTests/AppStateLaunchTests.swift), and at the seam itself
+  `testStartEngineSessionFailureThrowsBeforeAnyEngineStarts` (the stage
+  order: a refusing configuration throws before any buffer gather or engine),
+  `testRetryAudioWithNoHeldRetryIsNoOpEvenWhenDegraded` (the held-retry
+  guard), `testStartEngineSuccessHandsOverStartedEngineAndRetainsRecovery`
+  (the success-path callback wiring), and `testUnwiredSeamIsInertWithDefaultCallbacks`
+  (Tests/DrumPadAppTests/AudioBringUpTests.swift).
 
 ### Screen-awake seam (Sources/DrumPadApp/ScreenAwake.swift)
 
