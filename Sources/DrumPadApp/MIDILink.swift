@@ -249,13 +249,6 @@ final class MIDILink {
         }
     }
 
-    private func stringProperty(_ object: MIDIObjectRef, _ property: CFString) -> String? {
-        var value: Unmanaged<CFString>?
-        let status = MIDIObjectGetStringProperty(object, property, &value)
-        guard status == noErr, let value else { return nil }
-        return value.takeRetainedValue() as String
-    }
-
     // MARK: - C callbacks (non-capturing; state arrives via refCon)
 
     private static let notifyCallback: MIDINotifyProc = { _, refCon in

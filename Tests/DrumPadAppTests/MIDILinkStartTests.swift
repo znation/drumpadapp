@@ -113,10 +113,20 @@ final class MIDILinkStartTests: XCTestCase {
     private final class RescanRecorder {
         /// The fake endpoint refs by source index (index 0 = first source).
         var sourcesByIndex: [MIDIEndpointRef] = []
-        /// The unique-id property per fake endpoint; nil = the read fails.
-        var uniqueIDs: [MIDIEndpointRef: String] = [:]
-        /// The name property per fake endpoint; nil = the read fails.
-        var names: [MIDIEndpointRef: String] = [:]
+        /// Per-endpoint queue of `stringProperty` return values, consumed
+        /// in call order. The fake never inspects the property argument:
+        /// dispatching on the CoreMIDI string constants (CFEqual against
+        /// `kMIDIPropertyUniqueID`/`kMIDIPropertyName`) traps with signal 5
+        /// on this host, so tests script each endpoint's reads instead —
+        /// rescan() reads a source's unique id then its name, in that
+        /// order, and a `nil` at the front fails that read.
+        var propertyReadQueue: [MIDIEndpointRef: [String?]] = [:]
+
+        /// Scripts the next `stringProperty` reads for `endpoint`
+        /// (unique id first, then name; a `nil` entry fails the read).
+        func queueReads(_ endpoint: MIDIEndpointRef, _ values: [String?]) {
+            propertyReadQueue[endpoint] = values
+        }
         /// Endpoints passed to the last `connectSource` calls, in order.
         var connectedEndpoints: [MIDIEndpointRef] = []
         /// Endpoints passed to `disconnectSource`, in order.
@@ -134,15 +144,12 @@ final class MIDILinkStartTests: XCTestCase {
                     guard let self, index < self.sourcesByIndex.count else { return nil }
                     return self.sourcesByIndex[index]
                 },
-                stringProperty: { [weak self] endpoint, property in
-                    guard let self else { return nil }
-                    if CFEqual(property, kMIDIPropertyUniqueID) {
-                        return self.uniqueIDs[endpoint]
-                    }
-                    if CFEqual(property, kMIDIPropertyName) {
-                        return self.names[endpoint]
-                    }
-                    return nil
+                stringProperty: { [weak self] endpoint, _ in
+                    guard var queue = self?.propertyReadQueue[endpoint],
+                          !queue.isEmpty else { return nil }
+                    let value = queue.removeFirst()
+                    self?.propertyReadQueue[endpoint] = queue
+                    return value
                 },
                 connectSource: { [weak self] _, endpoint, _ in
                     self?.connectedEndpoints.append(endpoint)
@@ -171,15 +178,18 @@ final class MIDILinkStartTests: XCTestCase {
         // Source 0x11 is the connected controller; 0x22 is a second source
         // the first rescan also connects.
         recorder.sourcesByIndex = [0x11, 0x22]
-        recorder.uniqueIDs = [0x11: "smc-1", 0x22: "other-2"]
-        recorder.names = [0x11: "SMC-PAD", 0x22: "Other"]
+        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        recorder.queueReads(0x22, ["other-2", "Other"])
         let link = MIDILink(appState: state, backend: recorder.backend())
         link.start()
         XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x22])
 
         // Topology-change notification arrives while source 0x11's unique-id
-        // read transiently fails: the enumeration is incomplete.
-        recorder.uniqueIDs[0x11] = nil
+        // read transiently fails: the enumeration is incomplete. The leading
+        // nil fails the unique-id read (its name is never read); 0x22's
+        // reads are re-armed so only 0x11 is the flaky source.
+        recorder.queueReads(0x11, [nil])
+        recorder.queueReads(0x22, ["other-2", "Other"])
         link.rescan()
         XCTAssertEqual(recorder.disconnectedEndpoints, [],
                        "a flaky property read must not evict a live connection")
@@ -188,7 +198,8 @@ final class MIDILinkStartTests: XCTestCase {
 
         // The read recovers: the rescan completes normally and still evicts
         // nothing (both sources present).
-        recorder.uniqueIDs[0x11] = "smc-1"
+        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
+        recorder.queueReads(0x22, ["other-2", "Other"])
         link.rescan()
         XCTAssertEqual(recorder.disconnectedEndpoints, [])
         XCTAssertEqual(recorder.connectedEndpoints, [0x11, 0x22],
@@ -203,8 +214,7 @@ final class MIDILinkStartTests: XCTestCase {
         let state = try makeState()
         let recorder = RescanRecorder()
         recorder.sourcesByIndex = [0x11]
-        recorder.uniqueIDs = [0x11: "smc-1"]
-        recorder.names = [0x11: "SMC-PAD"]
+        recorder.queueReads(0x11, ["smc-1", "SMC-PAD"])
         let link = MIDILink(appState: state, backend: recorder.backend())
         link.start()
         XCTAssertEqual(recorder.connectedEndpoints, [0x11])
