@@ -122,6 +122,28 @@ final class AppStateRecordTests: XCTestCase {
         return release
     }
 
+    /// Pins the shared "lost capture" contract for a gesture whose commit was
+    /// rejected or failed: the mirror clears, the mic stopped exactly once,
+    /// nothing reaches the audio seam, the loss is reported through
+    /// `lastCaptureFailed` (never swallowed), and the pad keeps its kit voice
+    /// (one strike, not an override). `rejects`/`reports` carry each test's
+    /// own wording for the seam and flag pins; the caller keeps its extra pins
+    /// (the failed-recording announcement, the pad number, any supersede
+    /// flow) and receives the strike outcome for them.
+    @discardableResult
+    private func assertLostCaptureEndsWithoutCommit(_ kit: RecordKit,
+                                                    rejects: String,
+                                                    reports: String) -> PadSessionOutcome? {
+        XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit fails")
+        XCTAssertEqual(kit.mic.stopCalls, 1)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty, rejects)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+        XCTAssertTrue(kit.state.lastCaptureFailed, reports)
+        let outcome = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.voiceIsOverride, false)
+        return outcome
+    }
+
     // MARK: - Arm + manual stop with commit
 
     /// The record gesture's arm and commit announce through the
@@ -810,16 +832,11 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertFalse(kit.state.lastCaptureFailed)
 
         await releasePastMinimumDuration(kit)
-        XCTAssertNil(kit.state.recordingPad, "the gesture still ends")
-        XCTAssertEqual(kit.mic.stopCalls, 1)
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "no buffer can commit from a failed stop")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
-        XCTAssertTrue(kit.state.lastCaptureFailed,
-                      "a thrown finalization must be reported, not swallowed")
+        assertLostCaptureEndsWithoutCommit(kit,
+                                           rejects: "no buffer can commit from a failed stop",
+                                           reports: "a thrown finalization must be reported, not swallowed")
         XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingFailed(pad: 3),
                        "the thrown stop announces the lost recording, naming the pad 1-based")
-        let outcome = kit.state.feed(note: 4, velocity: 100)
-        XCTAssertEqual(outcome?.voiceIsOverride, false)
         // The strike above triggered a kit-voice play (1 call).
         let strikesBeforeRecommit = kit.audio.calls.count
 
@@ -1182,19 +1199,12 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3)
 
         await releasePastMinimumDuration(kit)
-        XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit is rejected")
-        XCTAssertEqual(kit.mic.stopCalls, 1)
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "an over-length capture must not reach the audio seam")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
-        XCTAssertTrue(kit.state.lastCaptureFailed,
-                      "a rejected capture is a lost recording: the flag must be raised, not swallowed")
+        let outcome = assertLostCaptureEndsWithoutCommit(kit,
+                                                         rejects: "an over-length capture must not reach the audio seam",
+                                                         reports: "a rejected capture is a lost recording: the flag must be raised, not swallowed")
         XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingFailed(pad: 3),
                        "the pool's rejection announces the lost recording")
-        let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
-        XCTAssertEqual(outcome?.voiceIsOverride, false,
-                       "the rejected buffer must not become the pad's override")
     }
 
     /// Same contract for the other rejection path: a corrupt capture with a
@@ -1209,16 +1219,11 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3)
 
         await releasePastMinimumDuration(kit)
-        XCTAssertNil(kit.state.recordingPad)
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "a non-finite capture must not reach the audio seam")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
-        XCTAssertTrue(kit.state.lastCaptureFailed,
-                      "a corrupt capture is a lost recording: the flag must be raised, not swallowed")
+        assertLostCaptureEndsWithoutCommit(kit,
+                                           rejects: "a non-finite capture must not reach the audio seam",
+                                           reports: "a corrupt capture is a lost recording: the flag must be raised, not swallowed")
         XCTAssertEqual(announcer.announcements.last, AccessibilityAnnouncement.recordingFailed(pad: 3),
                        "the corrupt capture announces the lost recording")
-        let outcome = kit.state.feed(note: 4, velocity: 100)
-        XCTAssertEqual(outcome?.voiceIsOverride, false)
     }
 
     /// A NEAR-SILENT capture (peak below `VoicePool.quietPeakThreshold`) is
@@ -1237,19 +1242,12 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3)
 
         await releasePastMinimumDuration(kit)
-        XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit is rejected")
-        XCTAssertEqual(kit.mic.stopCalls, 1)
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "a near-silent capture must not reach the audio seam")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
-        XCTAssertTrue(kit.state.lastCaptureFailed,
-                      "a rejected near-silent capture is a lost recording: the flag must be raised")
+        let outcome = assertLostCaptureEndsWithoutCommit(kit,
+                                                         rejects: "a near-silent capture must not reach the audio seam",
+                                                         reports: "a rejected near-silent capture is a lost recording: the flag must be raised")
         XCTAssertNotNil(GrownUpsSheet.captureFailedRow(captureFailed: kit.state.lastCaptureFailed),
                         "the sheet's Recordings section must show the capture-failed row")
-        let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
-        XCTAssertEqual(outcome?.voiceIsOverride, false,
-                       "the rejected buffer must not become the pad's override")
 
         // The supersede rule: a successful recording on another pad clears
         // the stale failure flag.
