@@ -5,6 +5,71 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Dismissing the grown-ups sheet cancels an armed remap learn mode (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** `RootView` presents `GrownUpsSheet` via `.sheet(isPresented: $showingGrownUps)`
+with no dismiss handling (`Sources/DrumPadApp/RootView.swift` — the sheet modifier has no
+`.onDismiss`). A grown-up who long-presses "Start remap" (arming `AppState.learningPad = 0`,
+`GrownUpsSheet`'s remap row) and then dismisses the sheet without striking a hardware pad
+leaves learn mode armed indefinitely, with three user-visible consequences:
+
+- hardware strikes bind their note to pad 1 instead of playing it — `routeStrike` →
+  `routedOutcome` (`Sources/DrumPadApp/AppState.swift`) takes the learn branch whenever
+  `learningPad != nil` and consumes the strike;
+- an on-screen pad tap re-arms learning instead of striking (`RootView`'s tap branch on
+  `appState.learningPad != nil`), so the child's taps play nothing;
+- `recordPress(pad:)` returns early while `learningPad != nil`, silently blocking recording.
+
+The only recovery is reopening the sheet and tapping "Stop learning". The brief's premise is
+that neither a child mashing pads nor a grown-up who changes their mind leaves the session
+half-configured; a dismiss-without-striking is the ordinary abandon path (swipe-down, or the
+sheet's own dismiss), and today it strands the session. Grep finds no dismiss handling or
+cancel-on-close anywhere: `stopLearning()` exists and is pinned
+(`Tests/DrumPadAppTests/AppStateRemapTests.swift`, `testStopLearningRestoresNormalTriggering`),
+but nothing calls it when the sheet closes.
+
+**Approach.** One wiring line — the state change already exists and is tested.
+
+1. `Sources/DrumPadApp/RootView.swift` — give the `GrownUpsSheet` sheet modifier its
+   `onDismiss:` parameter: `.sheet(isPresented: $showingGrownUps, onDismiss: { appState.stopLearning() })`.
+   (The plan's first draft said a trailing `.onDismiss` modifier; that API does not exist on
+   `View` — the build rejected it — so the entry names the sheet's own `onDismiss:` parameter,
+   corrected during implementation.) The parameter fires whenever the sheet closes for any
+   reason, so every abandon path is covered. The completed-remap path is unaffected: a
+   successful bind consumes `learningPad = nil` inside `routedOutcome` before any dismissal,
+   so `stopLearning()` on dismiss is a no-op then. Learn mode while the sheet stays open is
+   unchanged (the "Stop learning" row still works).
+2. `docs/invariants.md` — extend the "RootView + GrownUpsSheet + DrumPadApp" section's
+   child-safety bullet (the one already noting "No host-side SwiftUI test exists … the gate
+   itself is verified on a device") with the dismissal guarantee and its read-verification.
+
+No change to `AppState`, `GrownUpsSheet`, or DrumPadCore: the dismiss cancels via the
+existing, pinned `stopLearning()` seam, so no new app-layer state surface — and per the
+repo's established pattern for pure view wiring (the merged grown-ups-sheet plan verified
+its top-bar/sheet criteria "by reading `RootView`"), the wiring is read-verified while the
+state-level guarantee keeps its existing test pins.
+
+**Files touched.** `Sources/DrumPadApp/RootView.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+
+1. **Dismissal cancels learn mode (verifiable by reading `RootView`):** the `GrownUpsSheet`
+   sheet modifier carries an `onDismiss:` closure that calls `appState.stopLearning()`; no other
+   sheet or dismiss path in the app touches `learningPad`.
+2. **The stranded-session outcomes are gone once the sheet closes:** after arming learn mode
+   and dismissing the sheet, `learningPad` reads nil (the state change is the existing,
+   pinned `stopLearning()` — `testStopLearningRestoresNormalTriggering` shows a strike
+   afterwards triggers normally and `testRecordPressWhileLearningIsRefused`'s refusal no
+   longer applies), so a hardware strike plays its mapped sound, an on-screen tap strikes
+   instead of re-arming, and `recordPress` proceeds.
+3. **A completed remap is unchanged:** the successful-bind path (`routedOutcome` clearing
+   `learningPad` and persisting) and every existing remap, record, and strike test pass
+   without modification; `swift build` and `swift test` pass.
+4. `docs/invariants.md`'s RootView/GrownUpsSheet child-safety bullet states the guarantee —
+   dismissing the grown-ups sheet cancels an armed learn mode, so a strike after dismissal
+   triggers normally and no half-configured state survives a sheet close — and names
+   `testStopLearningRestoresNormalTriggering` as the state-level pin.
+
 ### An accidental micro-recording is discarded, never committed as the pad's sound (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** PLAN.md §8's gesture arms recording after a 0.6 s hold, but nothing bounds how

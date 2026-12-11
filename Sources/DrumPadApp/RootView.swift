@@ -152,7 +152,12 @@ struct RootView: View {
             .padding(.horizontal)
         }
         .padding()
-        .sheet(isPresented: $showingGrownUps) {
+        // Dismissing the sheet for any reason cancels an armed remap learn
+        // mode, so an abandoned "Start remap" never strands the session:
+        // after a close, strikes trigger normally and recording is not
+        // blocked. A completed bind already consumed `learningPad` inside
+        // `routedOutcome`, so this is a no-op then.
+        .sheet(isPresented: $showingGrownUps, onDismiss: { appState.stopLearning() }) {
             GrownUpsSheet(appState: appState)
         }
         .alert(Self.micPromptTitle, isPresented: $showingMicPrompt) {

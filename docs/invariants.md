@@ -1229,6 +1229,20 @@ commit when a merge changes a guarantee.
   (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
   volume clamping) —
   the gate itself is verified on a device.
+  Dismissing the grown-ups sheet also cancels an armed learn mode:
+  `RootView`'s sheet carries its `onDismiss:` parameter wired to
+  `appState.stopLearning()`, so closing the sheet by any path — swipe-down or
+  the sheet's own dismiss — leaves `learningPad` nil: a strike after dismissal
+  triggers normally, on-screen taps strike instead of re-arming, and
+  `recordPress` proceeds;
+  no half-configured state survives a sheet close. The completed-remap path
+  is unaffected — a successful bind consumes `learningPad` inside
+  `routedOutcome` before any dismissal, so `stopLearning()` on dismiss is a
+  no-op then. The wiring is pure view wiring, verified by reading `RootView`
+  (no host-side SwiftUI test exists); the state-level guarantee is pinned by
+  `testStopLearningRestoresNormalTriggering`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift): after `stopLearning()`,
+  `learningPad` reads nil and a later strike plays through the audio seam.
 - The main screen's top-bar status read-out is pure static wording: the
   combined status line comes from `RootView.statusText(connection:isMapped:observedCount:)`
   ("Connected"/"Disconnected" joined with " — " and "Ready" once mapped,
