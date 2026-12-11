@@ -1,8 +1,9 @@
 // PadHaptics.swift — the app-layer haptics seam: the only file in the repo
-// referencing CoreHaptics (mirroring `AudioPlayback.swift`'s sole-import
-// pattern). A mapped strike that plays audio fires `trigger()` here; the
-// default `SilentHaptics` makes tests, previews, and haptics-less hosts need
-// nothing, following the `SilentAudio`/`UnavailableMicCapture` precedent.
+// importing CoreHaptics (the seam pattern shared with `ScreenAwake.swift`
+// and `AccessibilityAnnouncer.swift`). A mapped strike that plays audio
+// fires `trigger()` here; the default `SilentHaptics` makes tests, previews,
+// and haptics-less hosts need nothing, following the `SilentAudio`/
+// `UnavailableMicCapture` precedent.
 
 import Foundation
 
