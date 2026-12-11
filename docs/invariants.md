@@ -1199,7 +1199,9 @@ commit when a merge changes a guarantee.
   discovery await until it was caught). Pinned by `MIDILinkTests`
   (a packet length overrunning the allocation drops the list; the repaired
   list still extracts its bytes; a CoreMIDI-built two-packet list whose
-  declared geometry crosses the allocation floor drops whole, valid or not).
+  declared geometry crosses the allocation floor drops whole, valid or not;
+  a declared packet count the allocation cannot hold drops the whole list;
+  an allocation smaller than the header drops before any read).
 - `MIDILink.start()` runs its CoreMIDI lifecycle through the injectable
   `MIDILinkBackend` seam (`makeLive()` wraps the real `MIDIClientCreate` /
   `MIDIInputPortCreate` / `MIDIClientDispose`). A refused **port** creation

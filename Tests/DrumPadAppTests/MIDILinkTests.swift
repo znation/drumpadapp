@@ -255,4 +255,48 @@ final class MIDILinkTests: XCTestCase {
             MIDILink.rawBytes(packetList: list, packetListBytes: MemoryLayout<MIDIPacketList>.stride),
             [], "declared geometry past the guaranteed allocation drops the whole list, valid or not")
     }
+
+    /// The walk's first bound: the list header itself must sit fully inside
+    /// the allocation — every read below derives from it. An allocation one
+    /// byte short of `MemoryLayout<MIDIPacketList>.stride` drops the list
+    /// before any read, even though the very same buffer at full size
+    /// extracts its packet's bytes: the drop is the size bound, not the
+    /// content.
+    func testRawBytesDropsListWhenAllocationIsSmallerThanTheHeader() {
+        let buffer = makePacketList([noteOnBytes([1])])
+        defer { buffer.deallocate() }
+        let list = buffer.assumingMemoryBound(to: MIDIPacketList.self)
+        let stride = MemoryLayout<MIDIPacketList>.stride
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: stride - 1),
+            [], "an allocation that cannot hold the header drops the list")
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: stride),
+            [0x90, 1, 100],
+            "the same buffer at full size extracts its packet bytes")
+    }
+
+    /// The declared-count bound: a `numPackets` the allocation cannot hold
+    /// drops the WHOLE list — including its one valid packet — rather than
+    /// walking a packet header past the allocation or splicing junk bytes
+    /// into the stream. The corrupted count is repaired to the true one and
+    /// the bytes extract, proving the count was the only difference.
+    func testRawBytesDropsWholeListWhenDeclaredPacketCountOverrunsTheAllocation() {
+        let buffer = makePacketList([noteOnBytes([1])])
+        defer { buffer.deallocate() }
+        let list = buffer.assumingMemoryBound(to: MIDIPacketList.self)
+        let stride = MemoryLayout<MIDIPacketList>.stride
+        // 200 declared packets cannot fit the one-header allocation: the
+        // walk's per-packet header bound (offset + data offset within the
+        // allocation) fails before any read leaves the buffer.
+        list.pointee.numPackets = 200
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: stride),
+            [], "a count the allocation cannot hold drops the whole list")
+        list.pointee.numPackets = 1
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: stride),
+            [0x90, 1, 100],
+            "the repaired count must still extract its packet bytes")
+    }
 }
