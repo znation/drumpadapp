@@ -6,7 +6,6 @@ Each plan: goal, approach, files touched, acceptance criteria. Move finished pla
 tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
-_None yet._
 
 ### A record gesture hears the iPad's speakers in its own capture: while a recording is armed every struck pad still sounds — and the recorded pad itself sounded its kit voice at note-on — so strike audio bleeds into the mic recording; no duck or output mute exists anywhere (grep of `Sources/`, `Tests/`, `docs/` for `setOutputMuted`/`duck` finds only unrelated master-volume and hardware-mute-switch mentions) (planned 2026-12-11 by the plan role)
 

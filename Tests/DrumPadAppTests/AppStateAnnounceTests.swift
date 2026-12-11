@@ -70,6 +70,25 @@ final class AppStateAnnounceTests: XCTestCase {
                        "the end announcement fires once however the sweep ends")
     }
 
+    /// The sweep's guard refusal announces nothing: with a record gesture
+    /// pending (`recordingPad` nil, candidate open), `toggleTestSweep()`
+    /// refuses to start — a refused sweep never announces a start (or an
+    /// end), matching the invariant that guard-refused paths announce
+    /// nothing. (A dropped guard would start the sweep and fire the start
+    /// announcement, failing here.)
+    func testToggleTestSweepGuardRefusalAnnouncesNothing() async throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer)
+
+        await state.recordPress(pad: 3)  // pending long-press, not armed
+        XCTAssertNil(state.recordingPad, "the press is pending, not armed")
+
+        state.toggleTestSweep()
+
+        XCTAssertEqual(announcer.announcements, [],
+                       "a guard-refused sweep toggle never announces")
+    }
+
     // MARK: - Remap reset
 
     func testClearRemapAnnouncesReset() throws {
