@@ -1474,6 +1474,21 @@ commit when a merge changes a guarantee.
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift) and, for the
   mirror, `testAppStateMirrorsStaleRemapFlag`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift).
+- The Remap section's corrupt-launch read-out renders above the shortfall
+  row only for the whole session after `appState.remapBindingsRejectedAtLaunch`
+  (the launch-time mirror of `PadSession.remapBindingsRejectedAtLaunch`, a
+  `let` fixed at init), via pure static wording through
+  `GrownUpsSheet.corruptRemapRow(rejectedAtLaunch:)`: "Your saved remap was
+  corrupted and cleared — the pads are back on auto-map. Hold \"Start remap\"
+  to bind pads manually." — naming the loss (manual bindings cleared after
+  the saved bytes failed `RemapPersistence.decodeBindingData` validation) and
+  the recovery; nil on a clean or never-remapped launch. A launch-time
+  read-out of a fact that stays true: a later rebind does not un-corrupt the
+  launch. Plain tap-free text: no gesture, nothing persisted.
+  Pinned by `testCorruptRemapRowOnlyWhenFlagRaised`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift) and, for the flag,
+  `testCorruptSavedBindingsAreRejectedAndClearedAtLaunch`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 - The Connection section's Bluetooth blocker row renders below the
   controller row only while `appState.connectionStatus != .connected` and a
   definitive blocker exists, via pure static wording through

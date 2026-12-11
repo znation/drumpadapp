@@ -95,6 +95,19 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertNil(GrownUpsSheet.staleRemapRow(remapLooksStale: false))
     }
 
+    /// The Remap section's corrupt-launch read-out: nil when the session's
+    /// saved bindings loaded cleanly, and the exact pinned wording — naming
+    /// "Start remap" as the recovery — once the launch flag is raised. A
+    /// flipped branch would either nag a grown-up whose remap loaded or hide
+    /// the only signal that manual bindings were cleared at launch.
+    func testCorruptRemapRowOnlyWhenFlagRaised() {
+        XCTAssertEqual(
+            GrownUpsSheet.corruptRemapRow(rejectedAtLaunch: true),
+            "Your saved remap was corrupted and cleared — the pads are "
+                + "back on auto-map. Hold \"Start remap\" to bind pads manually.")
+        XCTAssertNil(GrownUpsSheet.corruptRemapRow(rejectedAtLaunch: false))
+    }
+
     /// The Recordings section's failed-recording read-out: nil while the
     /// last recording outcome is healthy, and the exact pinned wording once
     /// `lastCaptureFailed` is raised. A flipped branch would either nag a

@@ -90,6 +90,13 @@ struct GrownUpsSheet: View {
         NavigationView {
             List {
                 Section("Remap") {
+                    // Launch-time read-out of corrupt persisted bindings:
+                    // the flag is fixed at launch, so the row shows for the
+                    // whole session after a corrupt load — a read-out of a
+                    // fact that stays true (the bindings were cleared).
+                    ReadoutRow(text: Self.corruptRemapRow(
+                        rejectedAtLaunch: appState.remapBindingsRejectedAtLaunch
+                    ))
                     // Read-out of discovery shortfall: while the session is
                     // unmapped, say how many pads auto-map has seen and point
                     // at manual remap — tap-free, nothing persisted, and gone
@@ -274,6 +281,17 @@ struct GrownUpsSheet: View {
         return "Strikes aren't sounding — the remap may not match the "
             + "controller's current preset or bank. Hold \"Reset remap\" to "
             + "rebuild it, then strike every pad once."
+    }
+
+    /// The Remap section's corrupt-launch read-out: nil when the session's
+    /// saved bindings loaded cleanly, otherwise the exact pinned wording that
+    /// names the loss and the recovery ("Start remap", matching
+    /// `remapRowTitle`'s output). Read-out only: no gesture, nothing
+    /// persisted. Pinned by `GrownUpsSheetWordingTests`.
+    static func corruptRemapRow(rejectedAtLaunch: Bool) -> String? {
+        guard rejectedAtLaunch else { return nil }
+        return "Your saved remap was corrupted and cleared — the pads are "
+            + "back on auto-map. Hold \"Start remap\" to bind pads manually."
     }
 
     /// The Connection section's read-only row: names the connected
