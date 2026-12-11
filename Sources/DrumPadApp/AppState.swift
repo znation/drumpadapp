@@ -39,6 +39,10 @@ final class AppState: ObservableObject {
     nonisolated static let defaultClock: @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     @Published private(set) var isMapped: Bool
+    /// Discovery progress — how many distinct notes auto-map has observed
+    /// so far (0–16). Mirrors `session.autoMapObservedCount` in `sync()`;
+    /// the top-bar status line reads it while unmapped.
+    @Published private(set) var autoMapObservedCount: Int
     @Published private(set) var flashingPads: [Int]
     @Published private(set) var connectionStatus: ConnectionStatus
     /// The name of the connected controller endpoint (nil when disconnected):
@@ -171,6 +175,7 @@ final class AppState: ObservableObject {
         self.appVersion = appVersion
         learningPad = nil
         isMapped = session.isMapped
+        autoMapObservedCount = session.autoMapObservedCount
         flashingPads = session.flashingPads
         connectionStatus = session.connectionStatus
         connectedControllerName = session.connectedControllerName
@@ -526,6 +531,10 @@ final class AppState: ObservableObject {
         let mapped = session.isMapped
         if mapped != isMapped {
             isMapped = mapped
+        }
+        let observed = session.autoMapObservedCount
+        if observed != autoMapObservedCount {
+            autoMapObservedCount = observed
         }
         let flashing = session.flashingPads
         if flashing != flashingPads {

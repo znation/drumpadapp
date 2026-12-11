@@ -241,6 +241,8 @@ final class AppStateRemapTests: XCTestCase {
 
         state.clearRemap()
         XCTAssertFalse(state.isMapped, "an empty note store cannot re-complete auto-map")
+        XCTAssertEqual(state.autoMapObservedCount, 0,
+                       "the clear resets discovery progress: the status line reads … 0/16 again")
 
         // Strikes during discovery return nil; the app is "Listening for
         // pads…" until 16 distinct notes arrive again.

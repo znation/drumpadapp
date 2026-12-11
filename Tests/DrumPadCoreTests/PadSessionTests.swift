@@ -96,6 +96,32 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(session.isFlashing(pad: 4))
     }
 
+    /// Discovery progress through the session's public seam: distinct strikes
+    /// raise `autoMapObservedCount` one by one, a repeat strike leaves it,
+    /// and the count reaches 16 exactly when auto-map completes. The
+    /// clear-remap reset is pinned in `AppStateRemapTests`
+    /// (an empty note store is the only store state the criterion allows).
+    func testAutoMapObservedCountTracksDiscoveryStrikes() throws {
+        let (session, _) = try makeSession()
+        XCTAssertEqual(session.autoMapObservedCount, 0)
+
+        for note in [4, 2, 7] {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 100), from: endpoint))
+        }
+        XCTAssertEqual(session.autoMapObservedCount, 3)
+
+        // A repeat of an observed note adds no slot.
+        XCTAssertNil(session.handle(PadEvent(note: 4, velocity: 100), from: endpoint))
+        XCTAssertEqual(session.autoMapObservedCount, 3)
+
+        // Complete discovery: 13 more distinct notes fill the 16 slots.
+        for note in [1, 3, 5, 6] + Array(8...16) {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        XCTAssertTrue(session.isMapped)
+        XCTAssertEqual(session.autoMapObservedCount, 16)
+    }
+
     // MARK: - Releases and unmapped notes
 
     func testReleaseReturnsNil() throws {

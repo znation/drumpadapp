@@ -43,7 +43,8 @@ struct RootView: View {
                     .fill(connectionDotColor)
                     .frame(width: 12, height: 12)
                     .accessibilityLabel(Self.connectionDotLabel(connection: appState.connectionStatus))
-                Text(Self.statusText(connection: appState.connectionStatus, isMapped: appState.isMapped))
+                Text(Self.statusText(connection: appState.connectionStatus, isMapped: appState.isMapped,
+                                     observedCount: appState.autoMapObservedCount))
                     .font(.headline)
                 Text(appState.kitName)
                     .font(.subheadline)
@@ -216,16 +217,21 @@ struct RootView: View {
         }
     }
 
-    /// "Connected"/"Disconnected" from the connection status, and "Ready"
-    /// once mapped, "Listening for pads…" during discovery. Pure static
-    /// formatter so `RootViewStatusTests` can pin the exact wording.
-    static func statusText(connection: ConnectionStatus, isMapped: Bool) -> String {
+    /// "Connected"/"Disconnected" from the connection status, "Ready"
+    /// once mapped, and "Listening for pads… N/16" during discovery — the
+    /// count of distinct notes auto-map has observed so far, over
+    /// `PadLayout.padRange.count` (the single 16-pad definition;
+    /// `PadMapper.padCount` derives from it but is internal to
+    /// DrumPadCore). Pure static formatter so `RootViewStatusTests` can
+    /// pin the exact wording. The count is unused once mapped.
+    static func statusText(connection: ConnectionStatus, isMapped: Bool, observedCount: Int) -> String {
         let connectionWord: String
         switch connection {
         case .connected: connectionWord = "Connected"
         case .disconnected: connectionWord = "Disconnected"
         }
-        let mapping = isMapped ? "Ready" : "Listening for pads…"
+        let mapping = isMapped ? "Ready"
+            : "Listening for pads… \(observedCount)/\(PadLayout.padRange.count)"
         return "\(connectionWord) — \(mapping)"
     }
 

@@ -37,6 +37,12 @@ final class PadMapper {
     /// Distinct note numbers seen so far, in arrival order.
     private var observedNotes: [Int] = []
 
+    /// How many distinct notes discovery has collected so far — the
+    /// "N/16" progress the top bar's status line shows. Bounded by
+    /// `padCount`: `observe` ignores events once auto-map has completed,
+    /// so the count can never exceed 16.
+    var observedNoteCount: Int { observedNotes.count }
+
     /// Pad index → note number bound to it (includes manual overrides).
     private(set) var noteForPad: [Int: Int] = [:]
 

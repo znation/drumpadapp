@@ -154,6 +154,31 @@ final class AppStateTests: XCTestCase {
         XCTAssertTrue(state.flashingPads.isEmpty)
     }
 
+    /// The discovery-progress mirror: 0 before any strike, one per distinct
+    /// discovery feed, and unchanged by a repeat strike or a release — whose
+    /// only published change is the activity log (the count mirror's
+    /// changed-value guard re-publishes nothing).
+    func testAutoMapObservedCountMirrorsDiscoveryProgress() throws {
+        let state = try makeState(clock: Clock())
+        XCTAssertEqual(state.autoMapObservedCount, 0, "0 before any strike")
+
+        for note in [3, 1, 9] {
+            XCTAssertNil(state.feed(note: note, velocity: 100))
+        }
+        XCTAssertEqual(state.autoMapObservedCount, 3, "3 after three distinct strikes")
+
+        var publishes = 0
+        let cancellable = state.objectWillChange.sink { _ in publishes += 1 }
+        defer { cancellable.cancel() }
+
+        XCTAssertNil(state.feed(note: 3, velocity: 100))
+        XCTAssertEqual(state.autoMapObservedCount, 3, "a repeat adds no slot")
+        XCTAssertNil(state.feed(note: 3, velocity: 0))
+        XCTAssertEqual(state.autoMapObservedCount, 3, "a release is not a strike")
+        XCTAssertEqual(publishes, 2,
+                       "each feed touches only the activity log; no count churn")
+    }
+
     func testInitThrowsOnOutOfRangeSampleRate() {
         // 0 is below VoicePool.minSampleRate: the throwing initializer
         // surfaces the error instead of trapping.

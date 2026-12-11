@@ -48,6 +48,12 @@ public final class PadSession {
     /// Whether the mapper has completed auto-map (all 16 pads assigned).
     public var isMapped: Bool { mapper.isMapped }
 
+    /// The mapper's discovery progress: how many distinct notes auto-map
+    /// has observed so far (0–16). DrumPadCore hides the mapper itself,
+    /// so `AppState` mirrors this public re-export. `clearRemap()` resets
+    /// it along with the rest of the mapper's state.
+    public var autoMapObservedCount: Int { mapper.observedNoteCount }
+
     /// True when the session was built with `savedBindings` whose persisted
     /// bindings were rejected (malformed or out-of-range), so the caller
     /// learns the relaunch came up on pure auto-map because its stored

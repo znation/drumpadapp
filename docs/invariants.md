@@ -412,6 +412,17 @@ commit when a merge changes a guarantee.
   `testRestoreSkipsNegativeNoteAndPadPairsWithoutThrowing`, `testRestoredBindingsSurviveLaterAutoMap`
   (Tests/DrumPadCoreTests/PadMapperTests.swift).
 
+- `observedNoteCount` reports how many distinct notes discovery has collected (0–16): 0 on a fresh
+  mapper, one per distinct in-range strike, unchanged by repeats, out-of-range notes, and releases,
+  capped at `padCount` (events after mapping are ignored) and reset with the rest of the mapper state
+  by `clearManualBindings()`. `PadSession.autoMapObservedCount` re-exports it publicly (the mapper
+  itself stays hidden), and `AppState` mirrors it through `sync()`'s changed-value guard.
+  Pinned by: `testObservedNoteCountTracksDistinctNotesAndCapsAtPadCount`
+  (Tests/DrumPadCoreTests/PadMapperTests.swift), `testAutoMapObservedCountTracksDiscoveryStrikes`
+  (Tests/DrumPadCoreTests/PadSessionTests.swift), `testAutoMapObservedCountMirrorsDiscoveryProgress`
+  and `testClearRemapWithEmptyNoteStoreStaysUnmapped`
+  (Tests/DrumPadAppTests/).
+
 ## AppState (app-target state bridge)
 
 - `AppState(sampleRate:kitAssignment:now:)` is a throwing MainActor bridge over
@@ -1098,9 +1109,11 @@ commit when a merge changes a guarantee.
   volume clamping) —
   the gate itself is verified on a device.
 - The main screen's top-bar status read-out is pure static wording: the
-  combined status line comes from `RootView.statusText(connection:isMapped:)`
-  ("Connected"/"Disconnected" joined with " — " and "Ready"/
-  "Listening for pads…") and the status dot's accessibility label from
+  combined status line comes from `RootView.statusText(connection:isMapped:observedCount:)`
+  ("Connected"/"Disconnected" joined with " — " and "Ready" once mapped,
+  "Listening for pads… N/16" during discovery where N is
+  `AppState.autoMapObservedCount` and 16 is `PadLayout.padRange.count`) and
+  the status dot's accessibility label from
   `RootView.connectionDotLabel(connection:)` ("Controller connected" /
   "Controller disconnected"). Wording pinned across all combinations by
   `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).

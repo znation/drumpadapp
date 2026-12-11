@@ -476,4 +476,51 @@ final class PadMapperTests: XCTestCase {
         XCTAssertEqual(mapper.note(PadEvent(note: 5, velocity: 100)), 3,
                        "a restored binding is manual: auto-map must not steal note 5")
     }
+
+    // MARK: - observedNoteCount (discovery progress)
+
+    /// The progress count discovery exposes: 0 fresh, one per distinct
+    /// in-range strike, unchanged by repeats/out-of-range notes/releases,
+    /// capped at 16 and held there once mapped, and reset by
+    /// `clearManualBindings()`.
+    func testObservedNoteCountTracksDistinctNotesAndCapsAtPadCount() {
+        let mapper = PadMapper()
+        XCTAssertEqual(mapper.observedNoteCount, 0, "a fresh mapper has observed nothing")
+
+        mapper.observe(PadEvent(note: 3, velocity: 100))
+        mapper.observe(PadEvent(note: 1, velocity: 100))
+        mapper.observe(PadEvent(note: 9, velocity: 1))
+        XCTAssertEqual(mapper.observedNoteCount, 3, "three distinct strikes, three slots")
+
+        // A repeat of an already-observed note adds nothing.
+        mapper.observe(PadEvent(note: 3, velocity: 100))
+        XCTAssertEqual(mapper.observedNoteCount, 3)
+
+        // An out-of-MIDI-range note is not a pad strike: skipped, not
+        // counted (the 0–127 contract `observe` enforces).
+        mapper.observe(PadEvent(note: 128, velocity: 100))
+        mapper.observe(PadEvent(note: 200, velocity: 100))
+        XCTAssertEqual(mapper.observedNoteCount, 3)
+
+        // A release is not a strike: skipped, not counted.
+        mapper.observe(PadEvent(note: 40, velocity: 0))
+        XCTAssertEqual(mapper.observedNoteCount, 3)
+
+        // Complete discovery: 13 more distinct notes fill the 16 slots.
+        for note in [2] + Array(4...16) {
+            mapper.observe(PadEvent(note: note, velocity: 100))
+        }
+        XCTAssertEqual(mapper.observedNoteCount, PadMapper.padCount)
+        XCTAssertTrue(mapper.isMapped)
+
+        // Events after mapping are ignored for mapping: the count holds.
+        mapper.observe(PadEvent(note: 60, velocity: 100))
+        mapper.observe(PadEvent(note: 61, velocity: 100))
+        XCTAssertEqual(mapper.observedNoteCount, PadMapper.padCount,
+                       "post-map events must not push the count past 16")
+
+        // Clear returns the mapper to its fresh state, count included.
+        mapper.clearManualBindings()
+        XCTAssertEqual(mapper.observedNoteCount, 0)
+    }
 }

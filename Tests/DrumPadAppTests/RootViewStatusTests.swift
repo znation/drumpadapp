@@ -1,30 +1,38 @@
 // RootViewStatusTests.swift — pins the top-bar status wording exposed by
 // RootView's pure static formatters: the combined status line and the
 // connection dot's accessibility label. A drift (a swapped
-// "Ready"/"Listening for pads…" arm, a dropped dot label) would ship
-// silently; these tests are the pin.
+// "Ready"/"Listening for pads…" arm, a dropped dot label, a lost progress
+// count) would ship silently; these tests are the pin.
 import XCTest
 @testable import DrumPadApp
 
 final class RootViewStatusTests: XCTestCase {
     func testStatusTextConnectedMapped() {
-        XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: true),
+        // Mapped: "Ready", count unused — even a non-zero count changes nothing.
+        XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: true, observedCount: 16),
+                       "Connected — Ready")
+        XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: true, observedCount: 0),
                        "Connected — Ready")
     }
 
     func testStatusTextConnectedUnmapped() {
-        XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: false),
-                       "Connected — Listening for pads…")
+        XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: false, observedCount: 3),
+                       "Connected — Listening for pads… 3/16")
+        XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: false, observedCount: 0),
+                       "Connected — Listening for pads… 0/16")
     }
 
     func testStatusTextDisconnectedMapped() {
-        XCTAssertEqual(RootView.statusText(connection: .disconnected, isMapped: true),
+        XCTAssertEqual(RootView.statusText(connection: .disconnected, isMapped: true, observedCount: 5),
                        "Disconnected — Ready")
     }
 
     func testStatusTextDisconnectedUnmapped() {
-        XCTAssertEqual(RootView.statusText(connection: .disconnected, isMapped: false),
-                       "Disconnected — Listening for pads…")
+        // The disconnected-unmapped arm shows the count too.
+        XCTAssertEqual(RootView.statusText(connection: .disconnected, isMapped: false, observedCount: 7),
+                       "Disconnected — Listening for pads… 7/16")
+        XCTAssertEqual(RootView.statusText(connection: .disconnected, isMapped: false, observedCount: 0),
+                       "Disconnected — Listening for pads… 0/16")
     }
 
     func testDotLabelConnected() {
