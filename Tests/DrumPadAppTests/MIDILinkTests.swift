@@ -45,32 +45,33 @@ final class MIDILinkTests: XCTestCase {
         try AppState(sampleRate: 48_000)
     }
 
-    /// Awaits the first `connectionStatus` change away from `.disconnected`.
-    private func awaitStatus(_ state: AppState) async {
+    /// Awaits the first value from `publisher` that satisfies `matches`,
+    /// then cancels the subscription. Both await helpers below share this
+    /// continuation-and-cancel scaffolding.
+    private func awaitFirst<P: Publisher>(
+        _ publisher: P,
+        _ matches: @escaping (P.Output) -> Bool
+    ) async where P.Failure == Never {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             var cancellable: AnyCancellable?
-            cancellable = state.$connectionStatus
+            cancellable = publisher
                 .dropFirst()
                 .sink { value in
-                    guard value != .disconnected else { return }
+                    guard matches(value) else { return }
                     cancellable?.cancel()
                     continuation.resume()
                 }
         }
     }
 
+    /// Awaits the first `connectionStatus` change away from `.disconnected`.
+    private func awaitStatus(_ state: AppState) async {
+        await awaitFirst(state.$connectionStatus) { $0 != .disconnected }
+    }
+
     /// Awaits the first `flashingPads` value that is non-empty.
     private func awaitFlash(_ state: AppState) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            var cancellable: AnyCancellable?
-            cancellable = state.$flashingPads
-                .dropFirst()
-                .sink { value in
-                    guard !value.isEmpty else { return }
-                    cancellable?.cancel()
-                    continuation.resume()
-                }
-        }
+        await awaitFirst(state.$flashingPads) { !$0.isEmpty }
     }
 
     func testDeliverExtractsSinglePacketBytesIntoMidiData() async throws {
