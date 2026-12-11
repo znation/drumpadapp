@@ -62,6 +62,14 @@ private final class FakeRestartablePlayback: PadAudio, AudioPlaybackRestarting {
 @MainActor
 final class AppStateLaunchTests: XCTestCase {
 
+    /// Runs the main run loop for one brief slice. Wrapped in a synchronous
+    /// helper because `RunLoop.main.run(until:)` is unavailable from directly
+    /// in an `async` context under strict concurrency; the behavior is
+    /// identical — the flash ticker's home run loop still spins.
+    private func spinMainRunLoop(for interval: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(interval))
+    }
+
     func testLaunchCapturesOutOfRangeSampleRateAsFailure() async {
         // 0 is below VoicePool.minSampleRate. The default kit validates
         // first, so the surfaced error is the pool's — documented as
@@ -69,7 +77,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(sampleRate: 0)
         await launch.settled()
         guard case .failure(let error) = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
         }
         XCTAssertEqual(error as? VoicePoolError, .sampleRateOutOfRange(0))
     }
@@ -82,7 +90,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(kitAssignment: badKit)
         await launch.settled()
         guard case .failure(let error) = launch.result else {
-            return XCTFail("expected .failure for a kit with pad key 16, got \(launch.result)")
+            return XCTFail("expected .failure for a kit with pad key 16, got \(String(describing: launch.result))")
         }
         guard case KitAssignmentError.padOutOfRange(16) = error else {
             return XCTFail("expected padOutOfRange(16), got \(error)")
@@ -103,7 +111,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch()
         await launch.settled()
         guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
         for note in 1...16 {
             state.feed(note: note, velocity: 100) // discovery
@@ -116,7 +124,7 @@ final class AppStateLaunchTests: XCTestCase {
         // flashed forever and this fails.
         let deadline = Date().addingTimeInterval(1.5)
         while Date() < deadline && !state.flashingPads.isEmpty {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            spinMainRunLoop(for: 0.02)
         }
         XCTAssertTrue(state.flashingPads.isEmpty,
                       "struck pad stayed flashed: the app never drives flash expiry")
@@ -130,7 +138,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(screenAwake: fake)
         await launch.settled()
         guard case .success = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
         XCTAssertEqual(fake.keptAwakeCalls, [true])
     }
@@ -144,7 +152,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(screenAwake: fake)
         await launch.settled()
         guard case .success = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
         XCTAssertEqual(fake.keptAwakeCalls, [true])
         launch.sceneBecameActive()
@@ -159,7 +167,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
         await launch.settled()
         guard case .failure = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
         }
         launch.sceneBecameActive()
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
@@ -175,7 +183,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch()
         await launch.settled()
         guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
 
         // (a) Flag set + retry succeeds: the transition clears the flag.
@@ -295,7 +303,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(screenAwake: screenAwake)
         await launch.settled()
         guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
         let fake = FakeRestartablePlayback()
         state.audio = fake
@@ -314,7 +322,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: screenAwake)
         await launch.settled()
         guard case .failure = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
         }
         let fake = FakeRestartablePlayback()
         launch.sceneBecameActive()
@@ -329,7 +337,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(sampleRate: 0, screenAwake: fake)
         await launch.settled()
         guard case .failure = launch.result else {
-            return XCTFail("expected .failure for sample rate 0, got \(launch.result)")
+            return XCTFail("expected .failure for sample rate 0, got \(String(describing: launch.result))")
         }
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
     }
@@ -410,7 +418,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch(audioSession: fake)
         await launch.settled()
         guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
         XCTAssertTrue(state.audioDegraded)
         launch.sceneBecameActive()

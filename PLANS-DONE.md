@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The test targets carry 55 Swift-6 concurrency warnings a plain build hides: both test targets build warning-free under `-strict-concurrency=complete` and the flag is pinned in Package.swift (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** Measured 2026-12-11 on main's tip: `swift build --build-tests -Xswiftc -strict-concurrency=complete` exits 0 and emits warnings originating in `Tests/` that a plain build hides; every one is an error under Swift 6 language mode. Amended at implementation: the count had drifted from 55 to 72 — 58 in `Tests/DrumPadAppTests` (GrownUpsSheetWordingTests 25, RootViewStatusTests 13, PrivacyPromiseWordingTests 8, AppStateLaunchTests 12) plus 14 new ones in `Tests/DrumPadCoreTests` (global `let` fixtures holding DrumPadCore's non-Sendable `MIDIEndpointInfo`, introduced by merges after planning), and AppStateLaunchTests carried one extra class: `RunLoop.main.run(until:)` unavailable from an async context. The prod-side warnings belong to the pending sibling plan "…DrumPadCore and DrumPadApp build warning-free…" and are out of scope here.
+
+**Approach.** Test-only isolation/message fixes plus a manifest pin; no product code changes.
+
+1. Annotate the `GrownUpsSheetWordingTests` and `RootViewStatusTests` classes with `@MainActor` (the shape `AppStateLaunchTests` already uses). Test bodies, assertions and expected strings stay untouched.
+2. `PrivacyPromiseWordingTests`: `@MainActor` on the class, and bind each pinned static to a local `let` before the `XCTAssertEqual` (the autoclosure stays nonisolated across the XCTest module boundary, so the local binding — not the annotation alone — is what clears those 8).
+3. `AppStateLaunchTests`: make the optional interpolations explicit by wrapping each in `String(describing:)` (verified to reproduce the `Optional(…)` rendering exactly), and wrap the `RunLoop.main.run(until:)` spin in a synchronous private helper (identical behavior; the call is unavailable directly in an `async` context).
+4. `Tests/DrumPadCoreTests/ConnectionTrackerTests.swift` and `EndpointNoteStoreTests.swift`: `@preconcurrency @testable import DrumPadCore` — the compiler-suggested suppression for the global-fixture Sendable warnings (drift that appeared after planning; test-only).
+5. `Package.swift`: add `swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])]` to both `.testTarget`s. The pending prod sibling plan pins the same flag on the two prod targets through the same mechanism.
+6. Pin test: new `StrictConcurrencyManifestTests` in `Tests/DrumPadAppTests`, following `ShippingManifestTests`' `#filePath` → `URL(fileURLWithPath:)` repo-file pattern: read `Package.swift` and assert both test targets' declarations carry `-strict-concurrency=complete`.
+7. docs/invariants.md: beside the `ShippingManifestTests` / `SourceImportManifestTests` pins, a bullet pinning the test-target flag to `StrictConcurrencyManifestTests`.
+
+**Files touched.** Package.swift, Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift, Tests/DrumPadAppTests/RootViewStatusTests.swift, Tests/DrumPadAppTests/PrivacyPromiseWordingTests.swift, Tests/DrumPadAppTests/AppStateLaunchTests.swift, Tests/DrumPadAppTests/StrictConcurrencyManifestTests.swift (new), Tests/DrumPadCoreTests/ConnectionTrackerTests.swift, Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift, docs/invariants.md.
+
+**Acceptance criteria** (all met 2026-12-11).
+
+1. `swift build --build-tests` emits no warning whose location names a file under `Tests/`.
+2. `swift test` passes; every wording assertion and expected string in the wording test files is byte-identical to before — only class annotations, local bindings and message construction change.
+3. Given a `Package.swift` in which either test target's declaration lacks `-strict-concurrency=complete`, `StrictConcurrencyManifestTests` fails (demonstrated: flag removed from the DrumPadAppTests target, the test failed quoting the declaration, flag restored).
+4. The `XCTFail` message texts in `AppStateLaunchTests` are unchanged (`String(describing:)` reproduces the `Optional(…)` rendering — verified equal on `.success`/`.failure`/`nil` optionals).
+5. docs/invariants.md names the new pin and its test.
+
+**Plausible-bug guard.** The realistic failure here is the declaration slicer in `StrictConcurrencyManifestTests` grabbing the wrong span — e.g. a search starting at the match itself would find the current occurrence instead of the next target — which criterion 3's remove-the-flag demonstration catches (a wrong span would still report the flag present). A `String(describing:)` that changed the emitted failure text would fail criterion 4; the rendering was verified equal before the edit.
+
 ### The production build carries its two Swift-6 concurrency errors invisibly: DrumPadCore and DrumPadApp build warning-free under `-strict-concurrency=complete`, and the flag is pinned in Package.swift (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** Make the project's declared check (`swift build`) enforce strict-concurrency

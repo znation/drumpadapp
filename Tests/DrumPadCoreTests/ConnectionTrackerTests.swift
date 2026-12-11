@@ -1,7 +1,11 @@
 // ConnectionTrackerTests.swift — Tests for ConnectionTracker MIDI connection state tracking.
 
 import Testing
-@testable import DrumPadCore
+// @preconcurrency: the file's global `let` fixtures hold DrumPadCore's
+// non-Sendable `MIDIEndpointInfo`; the flag pins strict concurrency on this
+// target, and the attribute keeps that cross-module Sendable drift from
+// warning (see StrictConcurrencyManifestTests).
+@preconcurrency @testable import DrumPadCore
 
 private let infoA = MIDIEndpointInfo(id: "A", name: "Pad Controller", isSource: true)
 private let infoB = MIDIEndpointInfo(id: "B", name: "Secondary Port", isSource: true)

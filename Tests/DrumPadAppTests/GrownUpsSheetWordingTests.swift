@@ -9,6 +9,7 @@ import XCTest
 @testable import DrumPadApp
 @testable import DrumPadCore
 
+@MainActor
 final class GrownUpsSheetWordingTests: XCTestCase {
     /// The Remap row offers "Start remap" while no pad is armed and
     /// "Stop learning" while one waits for its binding note — a swapped

@@ -1675,10 +1675,15 @@ commit when a merge changes a guarantee.
   `Sendable` (clearing the `defaultKit` static-let warning), and
   `MIDILinkBackend.makeLive()` replaces the `live` static constant with a
   per-call factory (the closure members are not `Sendable`, and a factory has
-  no shared state to protect). Test targets stay unflagged so `swift test`
-  output is unchanged. Pinned by `PackageSettingsTests`
+  no shared state to protect). Pinned by `PackageSettingsTests`
   (Tests/DrumPadAppTests), the compile-time `KitAssignment` Sendable pin in
   `KitAssignmentTests` (Tests/DrumPadCoreTests), and the build itself.
+- Both test targets build with Swift-6 strict concurrency
+  (`-strict-concurrency=complete`, pinned in `Package.swift`'s per-target
+  `swiftSettings`), so test-side concurrency drift — nonisolated calls into
+  `@MainActor` code, optional interpolation, global mutable state — fails the
+  build instead of hiding behind a plain build. Pinned by
+  `StrictConcurrencyManifestTests` (Tests/DrumPadAppTests).
 
 ## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
 

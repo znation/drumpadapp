@@ -1,18 +1,18 @@
 // PackageSettingsTests.swift — Reads the checked-in `Package.swift` at test
-// time and pins the strict-concurrency lint: both production targets build
+// time and pins the strict-concurrency lint: the production targets build
 // with `-strict-concurrency=complete` (the declared `swift build` check
 // fails on any new concurrency warning today, and would on an error in the
-// Swift 6 language mode), and no test target carries the flag, so `swift
-// test` output stays unchanged (see docs/invariants.md).
+// Swift 6 language mode), and the test targets carry the flag too, pinned
+// here and by `StrictConcurrencyManifestTests` (see docs/invariants.md).
 
 import Foundation
 import XCTest
 
 /// Pins the `-strict-concurrency=complete` flag placement in `Package.swift`:
-/// present on the `DrumPadCore` and `DrumPadApp` targets, absent from both
-/// test targets. Pure text check over the manifest — the target declarations
-/// each fit on one line in the manifest's current formatting, so a line that
-/// names a target is the whole declaration to inspect.
+/// present on both production targets. Pure text check over the manifest — the
+/// target declarations each fit on one line in the manifest's current
+/// formatting, so a line that names a target is the whole declaration to
+/// inspect. (The test targets' flag is pinned by `StrictConcurrencyManifestTests`.)
 final class PackageSettingsTests: XCTestCase {
     /// Repo root, found by walking up from this test file:
     /// `<root>/Tests/DrumPadAppTests/PackageSettingsTests.swift` — the same
@@ -51,24 +51,12 @@ final class PackageSettingsTests: XCTestCase {
         }
     }
 
-    func testTestTargetsStayUnflagged() throws {
-        let lines = targetLines(try loadManifest())
-        let testLines = lines.filter { $0.hasPrefix(".testTarget(") }
-        XCTAssertEqual(testLines.count, 2, "both test targets must be declared in Package.swift")
-        for line in testLines {
-            XCTAssertFalse(
-                line.contains("-strict-concurrency"),
-                "test targets must not carry -strict-concurrency=complete: \(line)"
-            )
-        }
-    }
-
-    func testFlagCountMatchesProductionTargetCount() throws {
+    func testFlagCountMatchesPinnedTargetCount() throws {
         let manifest = try loadManifest()
-        // Exactly two occurrences: one per production target. A flag leaked
-        // onto a test target (or duplicated on a production target) fails
-        // here even if the per-line checks above were restructured.
+        // Exactly four occurrences: one per target (both production targets
+        // and both test targets). A missing pin — or a duplicate — fails here
+        // even if the per-line checks above were restructured.
         let occurrences = manifest.components(separatedBy: "-strict-concurrency=complete").count - 1
-        XCTAssertEqual(occurrences, 2, "Package.swift must pin the flag exactly twice (DrumPadCore + DrumPadApp)")
+        XCTAssertEqual(occurrences, 4, "Package.swift must pin the flag exactly four times (DrumPadCore + DrumPadApp + both test targets)")
     }
 }

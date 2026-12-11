@@ -15,13 +15,16 @@ let package = Package(
         .executable(name: "DrumPadApp", targets: ["DrumPadApp"])
     ],
     targets: [
-        // The strict-concurrency lint is pinned for both production targets
-        // only (see PackageSettingsTests in DrumPadAppTests); test targets
-        // stay unflagged so `swift test` output is unchanged. One target per
-        // line: PackageSettingsTests inspects whole declarations line-wise.
+        // The strict-concurrency lint is pinned on all four targets:
+        // production targets via PackageSettingsTests, test targets via
+        // StrictConcurrencyManifestTests (both in DrumPadAppTests), so
+        // test-side drift (nonisolated calls into @MainActor code, optional
+        // interpolation, global mutable state) fails loudly instead of
+        // hiding behind a plain build. One target per line:
+        // PackageSettingsTests inspects whole declarations line-wise.
         .target(name: "DrumPadCore", swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])]),
         .executableTarget(name: "DrumPadApp", dependencies: ["DrumPadCore"], swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])]),
-        .testTarget(name: "DrumPadCoreTests", dependencies: ["DrumPadCore"]),
-        .testTarget(name: "DrumPadAppTests", dependencies: ["DrumPadApp"])
+        .testTarget(name: "DrumPadCoreTests", dependencies: ["DrumPadCore"], swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])]),
+        .testTarget(name: "DrumPadAppTests", dependencies: ["DrumPadApp"], swiftSettings: [.unsafeFlags(["-strict-concurrency=complete"])])
     ]
 )

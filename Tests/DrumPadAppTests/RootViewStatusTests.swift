@@ -6,6 +6,7 @@
 import XCTest
 @testable import DrumPadApp
 
+@MainActor
 final class RootViewStatusTests: XCTestCase {
     func testDegradedAudioNoteOnlyWhenDegraded() {
         // The degraded-launch note (BUGS.md, found 2026-12-11): the exact
