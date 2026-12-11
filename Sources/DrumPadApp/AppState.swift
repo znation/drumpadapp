@@ -413,6 +413,22 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Aborts the in-flight record gesture without committing — the app is
+    /// going to the background, so a recording the child never chose to
+    /// finish must not keep running unattended (see
+    /// `RecordingGesture.abort()`). Async for the same reason as
+    /// `recordPress`.
+    func abortRecordGesture() async {
+        await recording.abort()
+        // Refresh the countdown read-out the same way `tickRecordGesture()`
+        // does: after an abort the session is no longer recording, so it
+        // reports nil and the countdown clears here.
+        let remaining = session.recordingRemainingSeconds(now: now())
+        if remaining != recordingSecondsRemaining {
+            recordingSecondsRemaining = remaining
+        }
+    }
+
     /// Requests microphone access through the permission seam and reports
     /// whether it was granted; see `RecordingGesture.requestPermission`.
     func requestMicPermission(completion: @escaping (Bool) -> Void) {

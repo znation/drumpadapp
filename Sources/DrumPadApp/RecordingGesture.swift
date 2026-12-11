@@ -101,6 +101,35 @@ final class RecordingGesture {
         await handle(session.recordTick(now: now()))
     }
 
+    /// Aborts the in-flight record gesture without committing — the app is
+    /// going to the background, so the child never chose to finish the
+    /// recording (the privacy promise: nothing the child did not mean to
+    /// record keeps running unattended). An armed capture is disarmed and
+    /// stopped with its buffer discarded (the backend's `stop()` finalizes
+    /// the recorder and its defer deletes the capture file); a pending
+    /// long-press below the threshold is simply cancelled. The mic-stop
+    /// await suspends instead of blocking the ticker, like `.stopped`'s.
+    func abort() async {
+        guard captureArmed else {
+            // No capture is running (idle, or a pending candidate): the
+            // session's release clears the candidate, and the `.cancelled`
+            // branch of `handle` commits nothing.
+            await handle(session.release())
+            return
+        }
+        // Disarm FIRST: `handle`'s `.stopped` branch guards on `captureArmed`
+        // and returns before its `mic.stop()`/`applyRecordingOverride`
+        // commit path, so routing the session's release now ends the gesture
+        // and clears the mirror without committing the half-captured buffer.
+        captureArmed = false
+        await handle(session.release())
+        // The await suspends while the backend finalizes the discarded
+        // capture; a NEW gesture may arm during it, so republish the pad
+        // actually recording when it returns.
+        _ = try? await mic.stop()
+        onRecordingPadChange(session.recordingPad)
+    }
+
     /// Routes one `RecordAction` from the session: reports the armed pad
     /// through `onRecordingPadChange` and drives the injected `MicCapture`
     /// seam.

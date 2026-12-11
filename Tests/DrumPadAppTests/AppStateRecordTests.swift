@@ -139,6 +139,66 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(outcome?.voiceIsOverride, false, "the pad keeps its kit sound")
     }
 
+    // MARK: - Background abort
+
+    func testAbortDiscardsArmedCaptureWithoutCommitting() async throws {
+        let kit = try makeKit()
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        await kit.state.abortRecordGesture()
+
+        XCTAssertNil(kit.state.recordingPad, "the mirror clears on abort")
+        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears on abort")
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the armed capture is stopped exactly once")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
+                      "the half-captured buffer is discarded, never committed as an override")
+        // The session is not left recording: a later tick must not resurrect
+        // the countdown, and the pad keeps its kit sound.
+        await kit.state.tickRecordGesture()
+        XCTAssertNil(kit.state.recordingSecondsRemaining)
+        let outcome = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertEqual(outcome?.voiceIsOverride, false)
+    }
+
+    func testAbortClearsPendingCandidateWithoutPoisoningTheSession() async throws {
+        let kit = try makeKit()
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.3
+        await kit.state.tickRecordGesture()
+        XCTAssertNil(kit.state.recordingPad, "0.3 s is below the 0.6 s threshold")
+
+        await kit.state.abortRecordGesture()
+
+        XCTAssertNil(kit.state.recordingPad)
+        XCTAssertEqual(kit.mic.stopCalls, 0, "an unarmed gesture never stops a capture")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+
+        // A fresh long-press arms normally afterwards: the abort cleared the
+        // candidate without leaving the session poisoned.
+        kit.clock.time = 1.0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 1.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+    }
+
+    func testAbortOnIdleSessionIsANoOp() async throws {
+        let kit = try makeKit()
+
+        await kit.state.abortRecordGesture()
+
+        XCTAssertNil(kit.state.recordingPad)
+        XCTAssertNil(kit.state.recordingSecondsRemaining)
+        XCTAssertEqual(kit.mic.stopCalls, 0)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
+        XCTAssertTrue(kit.audio.calls.isEmpty)
+    }
+
     // MARK: - Auto-cap
 
     func testAutoCapStopsAndCommitsWithoutRelease() async throws {

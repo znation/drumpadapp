@@ -1135,6 +1135,22 @@ commit when a merge changes a guarantee.
   `testLaunchCapturesOutOfRangeSampleRateAsFailure` and
   `testLaunchCapturesInvalidKitAsFailure` (Tests/DrumPadAppTests/AppStateLaunchTests.swift);
   the ticker by `testLaunchDrivesFlashExpiryWithoutManualTick`.
+- A record gesture never outlives the foreground: when the scene goes to
+  `.background`, `DrumPadApp`'s `BackgroundRecordAbort` modifier calls
+  `AppState.abortRecordGesture()`, which forwards to `RecordingGesture.abort()`
+  — an armed capture is disarmed and stopped with its buffer discarded (never
+  committed as an override, and the backend's capture-file defer deletes it),
+  a pending long-press candidate is cleared, the `recordingPad` mirror and
+  `recordingSecondsRemaining` clear, and the session is left idle (a later
+  tick does not resurrect the countdown, and a fresh long-press arms
+  normally). Only `.background` aborts; `.active`/`.inactive` change nothing,
+  so a control-center pull must not kill a recording. The scenePhase glue
+  itself stays untested host-side, like the other SwiftUI chrome; its
+  guarantee is pinned at the `abortRecordGesture()` level by
+  `testAbortDiscardsArmedCaptureWithoutCommitting`,
+  `testAbortClearsPendingCandidateWithoutPoisoningTheSession`, and
+  `testAbortOnIdleSessionIsANoOp`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
 - The user-facing privacy and hardware promises are pure statics on the
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
   and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep

@@ -5,6 +5,95 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Abort an in-flight record gesture when the app backgrounds (planned 2026-12-10 by the plan role) — done 2026-12-10 by the feature role
+
+**Goal.** A record gesture can outlive the foreground: if a pad's long-press
+arms its recording (or the pending long-press is still held) and the iOS app
+then goes to the background — the child swipes home, the parent switches
+apps — nothing aborts the gesture. `AVMicCapture`'s recorder is left running
+against a live capture file, and the pad stays stuck in its red recording
+state with the `recordingPad` mirror set, so when the app returns the pad is
+still recording an unattended capture. The brief's privacy promise (the mic
+pre-prompt's "Nothing is saved or shared.") is about the child's intent, not
+the app's bookkeeping — a recording that starts and then keeps running while
+the app is backgrounded contradicts that promise even though nothing is
+persisted.
+
+**Approach.** Add an end-to-end abort path through the existing seams and
+wire it to `scenePhase` at the app root. No new files.
+
+1. `Sources/DrumPadApp/RecordingGesture.swift` — add
+   `func abort() async` for the interrupt case: when a capture is armed
+   (`captureArmed`), clear `captureArmed` FIRST and then route
+   `session.release()` — `handle`'s `.stopped` branch guards on
+   `captureArmed` and returns before its `mic.stop()`/`applyRecordingOverride`
+   commit path, so nothing commits, the mirror clears, and the session is
+   left idle (a later tick cannot resurrect the countdown). Then discard the
+   half-captured buffer with a direct `await mic.stop()` (the backend's
+   `stop()` finalizes the recorder and its `samples(from:)` defer deletes the
+   capture file — the capture never lands on disk) and republish
+   `session.recordingPad`, since a new gesture may arm during the await.
+   When no capture is armed (idle or a pending long-press below the
+   threshold), route `session.release()` alone: its `.cancelled` clears the
+   candidate and the `.cancelled` branch of `handle` is a no-op. Keep the
+   mic-stop await on the main-actor-suspended pattern the `.stopped` branch
+   already uses — the abort Task must not block the ticker. (Implementation
+   note: the plan's original "do NOT route through `session.release()`"
+   assumed the commit fires unconditionally; disarming first makes the
+   `.stopped` branch commit-proof, and routing the release also ends the
+   session's recording state, which the plan's direct-mic-stop version
+   would have left recording.)
+2. `Sources/DrumPadApp/AppState.swift` — add
+   `func abortRecordGesture() async` forwarding to `recording.abort()`, and
+   refresh `recordingSecondsRemaining` to nil the same way
+   `tickRecordGesture()` does.
+3. `Sources/DrumPadApp/DrumPadApp.swift` — add
+   `@Environment(\.scenePhase) private var scenePhase` to `DrumPadApp` and a
+   `.onChange(of: scenePhase)` that, on a transition to `.background`, starts
+   a `Task { await appState.abortRecordGesture() }` when a success result is
+   available. Only `.background` aborts; `.active`/`.inactive` change
+   nothing (a control-center pull must not kill a recording).
+4. `Tests/DrumPadAppTests/AppStateRecordTests.swift` — add the tests for
+   the criteria below, built on the existing `RecordKit`/`FakeMic`
+   harness (`Clock`, `RecordingAudio`, `discover(with:)`); the
+   scenePhase glue itself stays untested host-side, like the other SwiftUI
+   chrome, and its guarantee is pinned at the `abortRecordGesture()`
+   level these tests exercise.
+5. `docs/invariants.md` — under the RootView + GrownUpsSheet + DrumPadApp
+   section, add a bullet pinning the background-abort guarantee and naming
+   the tests below.
+
+**Files touched.** `Sources/DrumPadApp/RecordingGesture.swift`,
+`Sources/DrumPadApp/AppState.swift`, `Sources/DrumPadApp/DrumPadApp.swift`,
+`Tests/DrumPadAppTests/AppStateRecordTests.swift`, `docs/invariants.md`.
+`Package.swift` untouched.
+
+**Acceptance criteria.**
+
+1. Given a discovered session with an armed recording on pad 3
+   (`recordingPad == 3`, `mic.startCalls == 1`), after
+   `await state.abortRecordGesture()`: `recordingPad` is nil,
+   `recordingSecondsRemaining` is nil, the fake mic's `stopCalls` is 1, and
+   `RecordingAudio.replaceCalls` gained no entry — the half-captured buffer
+   is discarded, never committed as an override.
+2. Given the same session with a pending long-press below the 0.6 s
+   threshold (not yet armed, `mic.startCalls == 0`), after abort: nothing
+   commits, `stopCalls` stays 0, `recordingPad` stays nil, and a fresh
+   long-press at/after the threshold arms normally on the next tick — the
+   candidate is cleared, the session is not left poisoned.
+3. Given an idle session, `abortRecordGesture()` is a no-op: no mic stop,
+   no mirror change, and `RecordingAudio` records nothing.
+4. Given an armed recording where the user releases normally, behavior is
+   unchanged — the manual-release commit still happens (the existing
+   `AppStateRecordTests` arm-commit tests keep passing).
+5. `docs/invariants.md`'s new bullet names the tests that pin it, and
+   `swift build` passes.
+
+**Out of scope.** Audio-engine pause/resume on backgrounding (the
+`SystemAudioInterruptionRecovery` interruption path already exists for the
+engine; iOS suspends it itself), MIDILink teardown (CoreMIDI tolerates
+backgrounding), and mic-permission re-prompting.
+
 ### Privacy-promise wording: pin the mic prompt, connection help, and memory-only read-out as testable statics (planned 2026-12-09 by the plan role) — done 2026-12-10 by the feature role
 
 **Goal.** The brief's privacy and hardware promises are stated in user-facing

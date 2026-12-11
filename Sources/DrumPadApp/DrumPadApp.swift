@@ -9,20 +9,55 @@ import DrumPadCore
 @main
 struct DrumPadApp: App {
     @StateObject private var launch: AppStateLaunch = AppStateLaunch()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            switch launch.result {
-            case .none:
-                // The async launch is in flight (the audio-session activation
-                // awaits the system); brief by design.
-                ProgressView()
-            case .success(let appState):
-                RootView(appState: appState)
-            case .failure(let error):
-                Text("DrumPad could not start: \(error.localizedDescription)")
-                    .padding()
+            Group {
+                switch launch.result {
+                case .none:
+                    // The async launch is in flight (the audio-session
+                    // activation awaits the system); brief by design.
+                    ProgressView()
+                case .success(let appState):
+                    RootView(appState: appState)
+                case .failure(let error):
+                    Text("DrumPad could not start: \(error.localizedDescription)")
+                        .padding()
+                }
             }
+            .modifier(BackgroundRecordAbort(launch: launch, scenePhase: scenePhase))
+        }
+    }
+}
+
+/// Aborts an in-flight record gesture when the app goes to the background:
+/// a recording that started and then keeps running unattended contradicts
+/// the pre-prompt's "Nothing is saved or shared." promise even though
+/// nothing is persisted. Only `.background` aborts — `.active`/`.inactive`
+/// change nothing, so a control-center pull must not kill a recording.
+/// Below the macOS 14 / iOS 17 floor (the shipping app is iOS 17+; the
+/// macOS floor is a dev-only convenience) no observer attaches, matching
+/// the ticker's availability fallback pattern.
+private struct BackgroundRecordAbort: ViewModifier {
+    let launch: AppStateLaunch
+    let scenePhase: ScenePhase
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14, iOS 17, *) {
+            content.onChange(of: scenePhase) { _, phase in
+                abortIfBackground(phase)
+            }
+        } else {
+            content
+        }
+    }
+
+    private func abortIfBackground(_ phase: ScenePhase) {
+        guard phase == .background else { return }
+        guard case .success(let appState) = launch.result else { return }
+        Task { @MainActor in
+            await appState.abortRecordGesture()
         }
     }
 }
