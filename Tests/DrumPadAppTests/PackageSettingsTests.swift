@@ -14,16 +14,6 @@ import XCTest
 /// formatting, so a line that names a target is the whole declaration to
 /// inspect. (The test targets' flag is pinned by `StrictConcurrencyManifestTests`.)
 final class PackageSettingsTests: XCTestCase {
-    /// Repo root, found by walking up from this test file:
-    /// `<root>/Tests/DrumPadAppTests/PackageSettingsTests.swift` — the same
-    /// pattern as `ShippingManifestTests`.
-    private var repoRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/DrumPadAppTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repo root
-    }
-
     /// Reads `Package.swift`; an unreadable manifest is drift too, and the
     /// thrown error from `try` names the file.
     private func loadManifest() throws -> String {

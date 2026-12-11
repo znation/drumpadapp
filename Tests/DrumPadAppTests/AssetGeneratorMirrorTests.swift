@@ -13,15 +13,6 @@ import XCTest
 /// so drift fails `swift test` instead of shipping stale app icon / launch
 /// screen colors. See docs/invariants.md, KitAssignment + KitPalette section.
 final class AssetGeneratorMirrorTests: XCTestCase {
-    /// Repo root, found by walking up from this test file:
-    /// `<root>/Tests/DrumPadAppTests/AssetGeneratorMirrorTests.swift`.
-    private var repoRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/DrumPadAppTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repo root
-    }
-
     private func readScript(_ name: String) throws -> String {
         let url = repoRoot.appendingPathComponent("Tools/" + name)
         return try String(contentsOf: url, encoding: .utf8)

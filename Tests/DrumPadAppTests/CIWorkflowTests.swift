@@ -16,15 +16,6 @@ import XCTest
 /// and trigger keys specifically (comment lines are excluded), so a step
 /// mentioned only in a comment does not satisfy the pin.
 final class CIWorkflowTests: XCTestCase {
-    /// Repo root, found by walking up from this test file:
-    /// `<root>/Tests/DrumPadAppTests/CIWorkflowTests.swift`.
-    private var repoRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/DrumPadAppTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repo root
-    }
-
     /// The workflow file's text; a missing or unreadable file is drift too,
     /// so each test fails with a message naming the path rather than
     /// surfacing a raw read error.

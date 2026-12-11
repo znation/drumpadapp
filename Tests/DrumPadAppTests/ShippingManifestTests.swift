@@ -12,15 +12,6 @@ import XCTest
 /// Pure Foundation plist parsing — no UIKit or iOS-only API, so it runs on
 /// the macOS test host.
 final class ShippingManifestTests: XCTestCase {
-    /// Repo root, found by walking up from this test file:
-    /// `<root>/Tests/DrumPadAppTests/ShippingManifestTests.swift`.
-    private var repoRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/DrumPadAppTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repo root
-    }
-
     /// Parses a checked-in plist at `relativePath` into a top-level dictionary.
     /// A file that fails to parse is drift too, so the failure message names
     /// the manifest rather than surfacing a raw parse error.

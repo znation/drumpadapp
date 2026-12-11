@@ -2,8 +2,8 @@
 // build flag on both test targets in `Package.swift`, so test-side
 // concurrency drift (nonisolated calls into @MainActor code, optional
 // interpolation, global mutable state) keeps failing the build instead of
-// hiding behind a plain build. Same `#filePath` repo-file pattern as
-// `ShippingManifestTests`.
+// hiding behind a plain build. Reads the manifest through the shared
+// `repoRoot` locator (`RepoRootTestSupport.swift`).
 
 import Foundation
 import XCTest
@@ -12,15 +12,6 @@ import XCTest
 /// declaration carries `-strict-concurrency=complete`. A target whose
 /// declaration loses the flag fails here with its declaration quoted.
 final class StrictConcurrencyManifestTests: XCTestCase {
-    /// Repo root, found by walking up from this test file:
-    /// `<root>/Tests/DrumPadAppTests/StrictConcurrencyManifestTests.swift`.
-    private var repoRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/DrumPadAppTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repo root
-    }
-
     private func packageSource() throws -> String {
         let url = repoRoot.appendingPathComponent("Package.swift")
         return try String(contentsOf: url, encoding: .utf8)

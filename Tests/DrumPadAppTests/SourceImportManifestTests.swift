@@ -11,18 +11,10 @@ import XCTest
 
 /// Pins the set of modules imported anywhere under `Sources/` to the
 /// allowlist quoted in docs/licenses.md §3 — Apple system frameworks plus
-/// the in-repo `DrumPadCore` target. Pure Foundation: walks the repo from
-/// `#filePath` like `ShippingManifestTests`, so it runs on the macOS host.
+/// the in-repo `DrumPadCore` target. Pure Foundation: reads the repo through
+/// the shared `repoRoot` locator (`RepoRootTestSupport.swift`), so it runs
+/// on the macOS host.
 final class SourceImportManifestTests: XCTestCase {
-    /// Repo root, found by walking up from this test file:
-    /// `<root>/Tests/DrumPadAppTests/SourceImportManifestTests.swift`.
-    private var repoRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/DrumPadAppTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repo root
-    }
-
     /// The complete module allowlist: exactly the set docs/licenses.md §3
     /// quotes, including `os` (Apple's unified-logging framework, used by
     /// AppState/AudioBringUp/MIDIDiagnostics) and the in-repo `DrumPadCore`.
