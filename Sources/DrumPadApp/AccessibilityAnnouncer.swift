@@ -2,8 +2,9 @@
 // only file in the repo referencing `UIAccessibility` (mirroring the
 // `PadHaptics.swift`/`ScreenAwake.swift` sole-import pattern). Grown-up state
 // transitions (remap learn, record gestures, remap reset, the "Test all pads"
-// sweep) are visual-only on screen; this seam announces them so a VoiceOver
-// user knows the gated action took effect.
+// sweep, the restore-pad-sounds reset, and the MIDI connection flip) are
+// visual-only on screen; this seam announces them so a VoiceOver user knows
+// the gated action took effect.
 
 import Foundation
 

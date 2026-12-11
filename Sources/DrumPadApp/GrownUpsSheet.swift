@@ -1,13 +1,14 @@
 // GrownUpsSheet.swift — The grown-ups ⚙️ sheet: remap (long-press gated),
-// master volume, recorded-pads row, restore pad sounds (long-press gated),
-// connection help, controller activity, and about — all the app's chrome
-// behind one gate (PLAN.md §10's "minimal chrome").
+// master volume, the Sounds section (test-all-pads sweep, haptics toggle),
+// recorded-pads row, restore pad sounds (long-press gated), connection help,
+// controller activity, and about — all the app's chrome behind one gate
+// (PLAN.md §10's "minimal chrome").
 
 import SwiftUI
 import DrumPadCore
 
-/// The grown-ups sheet: Remap, Master volume, Recordings, Connection,
-/// Controller activity, and About.
+/// The grown-ups sheet: Remap, Master volume, Sounds, Recordings,
+/// Connection, Controller activity, and About.
 ///
 /// The Connection section's read-only row names the connected controller
 /// endpoint (`appState.connectedControllerName`, "No controller connected"
