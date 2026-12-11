@@ -81,6 +81,22 @@ final class MIDIDiagnosticsTests: XCTestCase {
         XCTAssertEqual(diagnostics.events.first?.note, 1)
     }
 
+    /// Acceptance 3 (cont.): the production `OSLogMIDIDiagnostics` backend —
+    /// the one `AppState.launch` wires, never reached by the fake-injecting
+    /// tests above — completes every seam call on this host for both a mapped
+    /// pad and a nil outcome pad. The doc comment promises the seam is
+    /// "non-throwing and never touches routing, playback, or the activity
+    /// log": each method must run to completion (no trap in the availability-
+    /// guarded `os.Logger` call or the pad formatting) on a host at or above
+    /// the macOS 14 / iOS 17 floor the backend documents.
+    func testOSLogBackendCompletesEverySeamCall() {
+        let log = OSLogMIDIDiagnostics()
+        log.logEvent(endpointName: "SMC-PAD", note: 5, velocity: 100, pad: 4)
+        log.logEvent(endpointName: "SMC-PAD", note: 6, velocity: 0, pad: nil)
+        log.logEndpointAppeared(id: "smc", name: "SMC-PAD")
+        log.logEndpointDisappeared(id: "smc")
+    }
+
     /// Acceptance 3: the default construction (no `midiDiagnostics`
     /// argument) routes strikes with `SilentMIDIDiagnostics` — a mapped
     /// strike still plays, flashes, and records, exactly as before the seam

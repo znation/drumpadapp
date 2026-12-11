@@ -1877,7 +1877,10 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   while the sheet's Controller activity monitor stays capped, newest-first,
   and in-memory. Pinned by
   Tests/DrumPadAppTests/MIDIDiagnosticsTests.swift (event mirror fields,
-  endpoint lifecycle calls, event-after-disappearance, default silence).
+  endpoint lifecycle calls, event-after-disappearance, default silence, and
+  the `OSLogMIDIDiagnostics` backend completing every seam call). The
+  backend's log output itself is not observable to unit tests; the pin is
+  that its availability-guarded bodies run without trapping.
 - `DrumPadApp.swift` + `AppStateLaunch.swift` are launch wiring: `AppStateLaunch` builds the state once
   through the async `AppState.launch` (the audio-session activation awaits the
   system), captures a construction failure as a renderable error value (never
