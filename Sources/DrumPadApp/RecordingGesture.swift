@@ -46,11 +46,12 @@ final class RecordingGesture {
     /// Swaps a committed override through the audio seam — `AppState` sets
     /// this in `init` to call `PadAudio.replace`. Default no-op.
     var onOverrideCommit: (Int, [Float]) -> Void = { _, _ in }
-    /// Reports a capture whose finalization threw (`mic.stop()` failed):
-    /// the recording is lost, and the app layer surfaces that instead of
-    /// letting the child's recording vanish silently. `AppState` wires this
-    /// in `init`; the default no-op keeps non-wired hosts (tests, previews)
-    /// unchanged.
+    /// Reports a recording that was lost: either its finalization threw
+    /// (`mic.stop()` failed) or the pool rejected the captured buffer (a
+    /// corrupt, non-finite, or over-length capture from a glitchy mic
+    /// backend). The app layer surfaces that instead of letting the child's
+    /// recording vanish silently. `AppState` wires this in `init`; the
+    /// default no-op keeps non-wired hosts (tests, previews) unchanged.
     var onCaptureFailure: () -> Void = {}
 
     init(session: PadSession,
@@ -203,9 +204,18 @@ final class RecordingGesture {
             // the gesture this buffer belongs to already ended when `.stopped`
             // was reported, and `commitRecording` would end whatever recording
             // is in progress now — possibly a newer one armed during the await.
-            if (try? session.applyRecordingOverride(buffer, forPad: pad)) != nil,
-               let override = session.voiceBuffer(forPad: pad) {
-                onOverrideCommit(pad, override)
+            do {
+                try session.applyRecordingOverride(buffer, forPad: pad)
+                if let override = session.voiceBuffer(forPad: pad) {
+                    onOverrideCommit(pad, override)
+                }
+            } catch {
+                // The pool rejected the capture (corrupt, non-finite, or
+                // over-length samples — what a glitchy mic backend can hand
+                // back): the child's recording is lost, so report it the
+                // same way a thrown `mic.stop()` is, not swallow it into a
+                // silent no-commit.
+                onCaptureFailure()
             }
             // The gesture state may have moved on during the await (a newer
             // recording armed on another pad); republish the pad actually

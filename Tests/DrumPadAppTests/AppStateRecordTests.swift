@@ -933,9 +933,13 @@ final class AppStateRecordTests: XCTestCase {
     /// A mic capture whose samples fail the pool's validation (here: more
     /// than 8 s at the pool's rate) must end the gesture cleanly with NO
     /// commit: the mirror clears, the pad keeps its kit sound, and the audio
-    /// seam is never asked to swap. `RecordingGesture.handle` swallows the
-    /// `commitRecording` throw with `try?`, so this silently-skips branch is
-    /// the guard against a corrupt capture reaching playback.
+    /// seam is never asked to swap — and the loss is REPORTED, not swallowed:
+    /// the pool's rejection means the child's recording is gone, so
+    /// `lastCaptureFailed` must be raised (the grown-ups sheet's
+    /// failed-recording row then says so). `RecordingGesture.handle` routes
+    /// the `applyRecordingOverride` throw to `onCaptureFailure`, which is the
+    /// guard against a corrupt capture reaching playback AND against the
+    /// loss going unreported.
     func testOversizedCaptureBufferEndsGestureWithoutCommit() async throws {
         let kit = try makeKit()
         // Pool cap: Int(8.0 * 48_000) = 384_000 samples; one more is too long.
@@ -950,6 +954,8 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "an over-length capture must not reach the audio seam")
         XCTAssertTrue(kit.audio.calls.isEmpty)
+        XCTAssertTrue(kit.state.lastCaptureFailed,
+                      "a rejected capture is a lost recording: the flag must be raised, not swallowed")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
         XCTAssertEqual(outcome?.voiceIsOverride, false,
@@ -958,7 +964,8 @@ final class AppStateRecordTests: XCTestCase {
 
     /// Same contract for the other rejection path: a corrupt capture with a
     /// non-finite sample (what a glitchy mic backend could hand back) is
-    /// refused by the pool's finiteness guard, so nothing commits.
+    /// refused by the pool's finiteness guard, so nothing commits — and the
+    /// loss is reported via `lastCaptureFailed`, never silently discarded.
     func testNonFiniteCaptureBufferEndsGestureWithoutCommit() async throws {
         let kit = try makeKit()
         kit.mic.stopResult = [0.5, Float.nan]
@@ -971,6 +978,8 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "a non-finite capture must not reach the audio seam")
         XCTAssertTrue(kit.audio.calls.isEmpty)
+        XCTAssertTrue(kit.state.lastCaptureFailed,
+                      "a corrupt capture is a lost recording: the flag must be raised, not swallowed")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
     }

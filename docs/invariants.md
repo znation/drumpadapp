@@ -1270,7 +1270,11 @@ commit when a merge changes a guarantee.
   `onCaptureFailure` callback, cleared when a new gesture arms or a later
   recording commits, and surfaces as the GrownUpsSheet Recordings-section
   failed-recording row (`GrownUpsSheet.captureFailedRow(captureFailed:)`,
-  pinned below). A throw landing while a newer gesture is armed
+  pinned below). A capture buffer the pool REJECTS (corrupt, non-finite, or
+  over-length samples — a glitchy mic backend's output) is reported the same
+  way: the gesture routes the `applyRecordingOverride` throw to
+  `onCaptureFailure` instead of swallowing it, so the loss is never silent.
+  A throw landing while a newer gesture is armed
   republishes that newer pad and keeps the flag until the newer outcome;
   a background abort's discarded capture never flags (nothing was lost).
   Pinned by
@@ -1278,6 +1282,8 @@ commit when a merge changes a guarantee.
   `testReleaseBeforeThresholdCancelsWithoutCapture`,
   `testAutoCapStopsAndCommitsWithoutRelease`,
   `testCaptureStartFailureEndsGestureWithoutCommit`,
+  `testOversizedCaptureBufferEndsGestureWithoutCommit`,
+  `testNonFiniteCaptureBufferEndsGestureWithoutCommit`,
   `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
   `testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`,
   `testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure`
