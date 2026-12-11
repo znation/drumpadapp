@@ -1530,6 +1530,30 @@ final class PadSessionTests: XCTestCase {
         XCTAssertNil(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint))
     }
 
+    func testSuccessfulTriggerClearsBankSwitchEvidence() throws {
+        let (session, _) = try makeMappedSession()
+
+        // 15 distinct unmapped strikes accumulate as evidence — below the
+        // 16-distinct threshold the working map is untouched.
+        for note in 102...116 {
+            XCTAssertNil(session.handle(PadEvent(note: note, velocity: 127), from: endpoint))
+        }
+
+        // A successful trigger of an old-bank note is evidence against a
+        // switch: it clears the endpoint's evidence set.
+        XCTAssertEqual(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)?.pad, 4)
+
+        // One more unmapped strike would reach 16 only if the evidence set
+        // survived the successful trigger; with the clear it is 1, so the
+        // working map must not re-map.
+        XCTAssertNil(session.handle(PadEvent(note: 101, velocity: 127), from: endpoint))
+        XCTAssertTrue(session.isMapped)
+        XCTAssertEqual(session.handle(PadEvent(note: 5, velocity: 100), from: endpoint)?.pad, 4)
+        // The new-bank note stays unbound: it failed the trigger and now
+        // holds a single evidence note of its own.
+        XCTAssertNil(session.handle(PadEvent(note: 101, velocity: 100), from: endpoint))
+    }
+
     func testStrayUnmappedStrikesFromTwoEndpointsNeverRemap() throws {
         // Merged fallback: A supplies notes 1…9, B supplies 100…106; neither
         // qualifies alone.
