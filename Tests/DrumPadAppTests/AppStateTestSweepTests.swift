@@ -3,7 +3,8 @@
 // only); the sweep is ignored while a recording gesture is armed, ends
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
-// makes — and a record press ends an in-flight sweep.
+// makes — a second `toggleTestSweep()` ends the sweep it started, and a
+// record press ends an in-flight sweep.
 
 import XCTest
 @testable import DrumPadApp
@@ -65,6 +66,34 @@ final class AppStateTestSweepTests: XCTestCase {
 
         XCTAssertTrue(audio.calls.isEmpty, "an armed recording refuses the sweep")
         XCTAssertFalse(state.isTestSweeping)
+    }
+
+    /// Toggling while a sweep is in flight ends it: this is the grown-ups
+    /// "Stop test" tap — the same method whose first tap starts the sweep.
+    /// With a 1 s interval the sweep parks in its first inter-pad sleep after
+    /// playing pad 0; the second `toggleTestSweep()` cancels the registered
+    /// task, the flag clears, and the call count stays under 16. (A missing
+    /// `isTestSweeping` cancel branch would fall through to the armed-
+    /// recording guard and register a SECOND sweep task over the first: the
+    /// first keeps running to all 16 pads, the flag stays set past the spin
+    /// budget, and this test fails.)
+    func testToggleTestSweepCancelsAnInFlightSweep() async throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, testSweepInterval: 1.0)
+
+        state.toggleTestSweep()
+        // Let the sweep play its first pad, then park in its 1 s sleep.
+        await spinUntil { !audio.calls.isEmpty }
+        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+
+        state.toggleTestSweep()
+
+        // The cancelled sweep finishes on its own; its defer clears the flag.
+        await spinUntil { !state.isTestSweeping }
+        XCTAssertFalse(state.isTestSweeping, "the second toggle stops the in-flight sweep")
+        XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
+                          "the stopped sweep never sounds the remaining pads")
     }
 
     /// Cancellation ends the sweep early: with a 1 s interval the sweep

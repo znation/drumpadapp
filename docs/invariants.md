@@ -1403,7 +1403,10 @@ commit when a merge changes a guarantee.
   reading order, at `masterVolume` (the strike-equivalent gain: velocity 127
   → `PadMapper.gain` is 1.0) — sound only, no flash, no haptics — at
   `AppState.defaultTestSweepInterval` (0.3 s; tests inject a shorter
-  interval through the `testSweepInterval` init parameter). The toggle is
+  interval through the `testSweepInterval` init parameter). A second
+  `toggleTestSweep()` tap (the "Stop test" title) cancels the in-flight
+  sweep instead of starting another, pinned by
+  `testToggleTestSweepCancelsAnInFlightSweep`. The toggle is
   ignored while a recording gesture is armed (`recordingPad != nil`), so a
   sweep never bleeds into a child's recording; the counterpart in the other
   direction: a record press ends an in-flight sweep through `stopTestSweep()`
