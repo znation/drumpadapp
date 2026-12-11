@@ -760,7 +760,12 @@ commit when a merge changes a guarantee.
   announces `testSweepEnded` (pinned in AppStateAnnounceTests) — pinned by
   `testHardwareStrikeEndsAnInFlightSweep`,
   `testCoreMIDIStrikeEndsAnInFlightSweep`, and
-  `testOnScreenTapEndsAnInFlightSweep` (Tests/DrumPadAppTests/). Starting a
+  `testOnScreenTapEndsAnInFlightSweep` (Tests/DrumPadAppTests/). Garbage
+  bytes — a stray status byte or a partial message that decode to no event —
+  never end the sweep (the `stopTestSweep()` call sits inside the decode loop,
+  so only decoded events cancel it), pinned by
+  `testGarbageMIDIBytesNeverEndAnInFlightSweep` (Tests/DrumPadAppTests/).
+  Starting a
   sweep likewise replaces the held Task instead of orphaning it:
   `toggleTestSweep()` cancels any Task it holds before creating the new one,
   so a toggle that lands before the first sweep Task's body runs (two

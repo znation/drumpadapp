@@ -9,7 +9,8 @@
 // orphaning it, a
 // record press ends an in-flight sweep, and a hardware strike (through
 // the simulated `feed` seam or the real CoreMIDI `midiData` seam) or an
-// on-screen tap ends it too.
+// on-screen tap ends it too, and garbage MIDI bytes (no decoded event) never
+// end it.
 
 import XCTest
 @testable import DrumPadApp
@@ -275,6 +276,40 @@ final class AppStateTestSweepTests: XCTestCase {
 
         await assertSweepEnded(state, audio,
                                flagMessage: "the CoreMIDI strike ends the in-flight sweep",
+                               countMessage: "the ended sweep never sounds the remaining pads")
+    }
+
+    /// Garbage MIDI bytes never end an in-flight sweep: `midiData`'s
+    /// `stopTestSweep()` sits inside the decode loop, so only DECODED
+    /// events — real strikes — end the diagnostic. A stray undefined status
+    /// byte (0xF4, which resets running status and emits nothing) and a
+    /// partial note message (status + note, no velocity — the parser buffers
+    /// it, emitting nothing) decode to zero events and must not cancel the
+    /// sweep: a Bluetooth MIDI dropout mid-message is exactly the garbage this
+    /// guards. (Hoisting the call above the parse loop — or calling it once per
+    /// `midiData` — would end the sweep on any garbage, the over-reach the
+    /// per-event placement exists to prevent.)
+    func testGarbageMIDIBytesNeverEndAnInFlightSweep() async throws {
+        let (_, audio, state) = try await startSweepAndPark { $0.toggleTestSweep() }
+
+        // Neither byte run decodes to an event: 0xF4 is a stray status byte
+        // (resets running status, emits nothing), and [0x90, 5] is an
+        // incomplete note message (the parser buffers it, emitting nothing).
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD", bytes: [0xF4])
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD", bytes: [0x90, 5])
+
+        // The sweep survives: give a wrongly-ended sweep the same settle
+        // window the ended-sweep tests spin, then assert its flag is still up
+        // (the parked sweep's 1 s sleep has not elapsed, so a correct sweep
+        // cannot have ended on its own).
+        await spinUntil { !state.isTestSweeping }
+        XCTAssertTrue(state.isTestSweeping,
+                      "garbage bytes are not a strike: the in-flight sweep must survive them")
+
+        // The sweep still ends normally when stopped.
+        state.stopTestSweep()
+        await assertSweepEnded(state, audio,
+                               flagMessage: "the sweep ends normally after surviving garbage bytes",
                                countMessage: "the ended sweep never sounds the remaining pads")
     }
 
