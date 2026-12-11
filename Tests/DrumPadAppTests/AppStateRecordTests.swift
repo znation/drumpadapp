@@ -385,6 +385,110 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
     }
 
+    /// A mic whose FIRST `stop()` suspends on a gate the test opens AFTER it
+    /// starts, then THROWS once the gate opens: models a finalization that
+    /// outlives the release call (the user arms a newer gesture during the
+    /// stall) and still fails. Later stops return immediately.
+    @MainActor
+    private final class GatedThrowingFakeMic: MicCapture {
+        private var suspendFirstStop = true
+        private var gate: CheckedContinuation<Void, Never>?
+        private(set) var stopInFlight = false
+        private(set) var stopCalls = 0
+        func start() throws {}
+        func stop() async throws -> [Float]? {
+            stopCalls += 1
+            if suspendFirstStop {
+                suspendFirstStop = false
+                stopInFlight = true
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    gate = cont
+                }
+                stopInFlight = false
+                throw MicCaptureError.unavailable
+            }
+            return [0.5, -0.25]
+        }
+        /// Opens the first stop's gate so it can finish (and throw).
+        func openFirstStop() {
+            gate?.resume()
+            gate = nil
+        }
+    }
+
+    /// A throwing finalization that lands WHILE a newer gesture is armed:
+    /// the mirror republishes the pad actually recording (the newer pad —
+    /// the gesture that failed already ended), and the failure flag survives
+    /// until the newer recording's own outcome supersedes it (a successful
+    /// commit clears it).
+    func testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag() async throws {
+        let clock = Clock()
+        let mic = GatedThrowingFakeMic()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic)
+        discover(with: state)
+
+        // Record pad 3 (note 4); the release suspends inside the gated stop.
+        clock.time = 0
+        await state.recordPress(pad: 3)
+        clock.time = 0.6
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 3)
+
+        let release = Task { @MainActor in await state.recordRelease() }
+        while !mic.stopInFlight {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        // While the failed finalization is suspended, the user arms a new
+        // recording on pad 5 (note 6). The arm clears nothing yet: the flag
+        // has not been set — the stop has not returned.
+        await state.recordPress(pad: 5)
+        clock.time = 2.0
+        await state.tickRecordGesture()
+        XCTAssertEqual(state.recordingPad, 5)
+        XCTAssertFalse(state.lastCaptureFailed)
+
+        // The old stop now throws. The gesture ends cleanly and the failure
+        // is reported; the mirror must show the pad ACTUALLY recording (5),
+        // not nil — the failed gesture's pad 3 already ended.
+        mic.openFirstStop()
+        await release.value
+        XCTAssertEqual(mic.stopCalls, 1)
+        XCTAssertTrue(state.lastCaptureFailed,
+                      "the late-arriving throw still reports its failure")
+        XCTAssertEqual(state.recordingPad, 5,
+                       "the mirror republishes the newer in-flight gesture's pad")
+        XCTAssertTrue(audio.replaceCalls.isEmpty, "the failed finalization commits nothing")
+
+        // The pad-5 recording is untouched by the late throw: releasing it
+        // commits its buffer and clears the stale failure flag.
+        await state.recordRelease()
+        XCTAssertEqual(audio.replaceCalls.count, 1)
+        XCTAssertEqual(audio.replaceCalls.first?.pad, 5)
+        XCTAssertFalse(state.lastCaptureFailed,
+                       "the newer successful commit supersedes the stale failure")
+        XCTAssertNil(state.recordingPad)
+    }
+
+    /// The background abort discards its capture: the finalization is
+    /// discarded, not the child's finished recording, so a THROWING stop
+    /// during an abort must NOT flag `lastCaptureFailed` — there is no lost
+    /// recording to report.
+    func testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure() async throws {
+        let kit = try makeKit()
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        kit.mic.stopError = MicCaptureError.unavailable
+
+        await kit.state.abortRecordGesture()
+        XCTAssertNil(kit.state.recordingPad, "the gesture ends on abort")
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the armed capture is stopped once")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "the discarded capture never commits")
+        XCTAssertFalse(kit.state.lastCaptureFailed,
+                       "a discarded abort capture is not a lost recording")
+    }
+
     // MARK: - Non-blocking capture finalization
 
     /// A mic whose `stop()` takes a measurable 0.3 s, like `AVAudioRecorder`'s

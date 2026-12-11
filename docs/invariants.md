@@ -1085,12 +1085,17 @@ commit when a merge changes a guarantee.
   failed — not "nothing recorded") also ends the gesture with no commit but
   is reported: `AppState.lastCaptureFailed` is set via the gesture's
   `onCaptureFailure` callback, cleared when a new gesture arms or a later
-  recording commits. Pinned by
+  recording commits. A throw landing while a newer gesture is armed
+  republishes that newer pad and keeps the flag until the newer outcome;
+  a background abort's discarded capture never flags (nothing was lost).
+  Pinned by
   `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
   `testReleaseBeforeThresholdCancelsWithoutCapture`,
   `testAutoCapStopsAndCommitsWithoutRelease`,
   `testCaptureStartFailureEndsGestureWithoutCommit`,
-  `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`
+  `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
+  `testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`,
+  `testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure`
   (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the session by
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
