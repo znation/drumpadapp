@@ -85,6 +85,16 @@ final class AppStateAnnounceTests: XCTestCase {
 
         state.toggleTestSweep()
 
+        // A wrongly-started sweep runs as a MainActor-inherited Task and
+        // cannot fire until this test suspends — spin so a dropped guard
+        // raises `isTestSweeping` and announces its start, failing the
+        // assertion below (the same trick the sweep file's guard test uses).
+        var spins = 0
+        while !state.isTestSweeping && spins < 10 {
+            await Task.yield()
+            spins += 1
+        }
+
         XCTAssertEqual(announcer.announcements, [],
                        "a guard-refused sweep toggle never announces")
     }
