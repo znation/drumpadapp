@@ -42,6 +42,25 @@ final class MicCaptureTests: XCTestCase {
         return url
     }
 
+    /// Pins the shared failed-finalization contract: `samples(from:targetSampleRate:)`
+    /// throws `.finalizationFailed` (never returns nil — the gesture reports a
+    /// throw as a lost recording) and the call still deletes the capture file,
+    /// so nothing wrong-speed or corrupt is ever committed AND the file is
+    /// never persisted. The two tests that pin it differ only in how the bad
+    /// file is made and the target rate they pass.
+    private func assertFinalizationFailedAndDeletesFile(_ url: URL,
+                                                       targetSampleRate: Double,
+                                                       deletes: String) {
+        XCTAssertThrowsError(
+            try AVMicCapture.samples(from: url, targetSampleRate: targetSampleRate)
+        ) { error in
+            guard case MicCaptureError.finalizationFailed = error else {
+                return XCTFail("expected .finalizationFailed, got \(error)")
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), deletes)
+    }
+
     func testSamplesRoundTripMatchesWrittenSequenceAndDeletesFile() throws {
         // Float32 PCM is binary-exact through the round-trip, but pin the
         // tolerance at 1e-6 per the acceptance criterion.
@@ -195,15 +214,8 @@ final class MicCaptureTests: XCTestCase {
         let url = try writeTempFile(Array(repeating: Float(0.5), count: 1_000),
                                     sampleRate: 16_000)
 
-        XCTAssertThrowsError(
-            try AVMicCapture.samples(from: url, targetSampleRate: 0)
-        ) { error in
-            guard case MicCaptureError.finalizationFailed = error else {
-                return XCTFail("expected .finalizationFailed, got \(error)")
-            }
-        }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
-                       "the failed conversion still deletes the temp file")
+        assertFinalizationFailedAndDeletesFile(url, targetSampleRate: 0,
+                                               deletes: "the failed conversion still deletes the temp file")
     }
 
     /// A corrupt capture file (garbage bytes where a CAF should be) throws
@@ -215,15 +227,8 @@ final class MicCaptureTests: XCTestCase {
             .appendingPathComponent("drumpad-test-corrupt-\(UUID().uuidString).caf")
         try Data("not an audio file at all".utf8).write(to: url)
 
-        XCTAssertThrowsError(
-            try AVMicCapture.samples(from: url, targetSampleRate: 48_000)
-        ) { error in
-            guard case MicCaptureError.finalizationFailed = error else {
-                return XCTFail("expected .finalizationFailed, got \(error)")
-            }
-        }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
-                       "the corrupt file is deleted too")
+        assertFinalizationFailedAndDeletesFile(url, targetSampleRate: 48_000,
+                                               deletes: "the corrupt file is deleted too")
     }
 
     func testUnavailableErrorDescriptionNamesCauseAndFix() {
