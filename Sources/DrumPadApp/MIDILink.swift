@@ -241,47 +241,108 @@ final class MIDILink {
     /// AppState on the main actor. Called from CoreMIDI's receive thread,
     /// hence nonisolated. internal (not private) so tests can pin the
     /// MIDIPacketList byte extraction without a device.
+    ///
+    /// Trusts no geometry the list declares: the declared packet count and
+    /// per-packet lengths come from the buffer CoreMIDI handed the read
+    /// callback, and a corrupt or truncated list (a count or length that
+    /// overruns the allocation) is delivered as no bytes at all — dropped
+    /// like an empty stream — rather than walked out of bounds. Reading past
+    /// the allocation is undefined behavior (a crash or heap garbage), and a
+    /// partial walk would splice junk bytes into the stream, so the whole
+    /// list is dropped when any declared packet overruns.
     nonisolated func deliver(_ packetList: UnsafePointer<MIDIPacketList>, identity: SourceIdentity?) {
-        var bytes: [UInt8] = []
-        let packetCount = Int(packetList.pointee.numPackets)
-        if packetCount > 0 {
-            // MIDIPacketList packets are variable-length, NOT a fixed-stride
-            // array: each packet occupies only its header plus `length` data
-            // bytes, and the next packet begins at &data[length] rounded up to
-            // a 4-byte boundary (CoreMIDI's MIDIPacketNext rule, MIDIServices.h:
-            // packets "may not be accessed as an array, since they are
-            // variable-length"). Indexing with `index * MemoryLayout<MIDIPacket>.stride`
-            // reads every packet after the first from the wrong offset, so walk
-            // the list the way CoreMIDI documents.
-            let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
-            var packet = UnsafeRawPointer(packetList)
-                .advanced(by: MemoryLayout<UInt32>.size)
-                .assumingMemoryBound(to: MIDIPacket.self)
-            for index in 0..<packetCount {
-                let length = Int(packet.pointee.length)
-                if length > 0 {
-                    // MIDIPacket = { timeStamp: UInt64, length: UInt16, data: Byte[] };
-                    // data begins at `dataOffset` into the packet.
-                    let dataPtr = UnsafeRawPointer(packet)
-                        .advanced(by: dataOffset)
-                        .assumingMemoryBound(to: UInt8.self)
-                    bytes.append(contentsOf: UnsafeBufferPointer(start: dataPtr, count: length))
-                }
-                // Advance to the next packet: &data[length], 4-byte aligned.
-                // (Skip the advance after the final packet — there is no
-                // next packet to bind.)
-                guard index < packetCount - 1 else { break }
-                let next = (Int(bitPattern: packet) + dataOffset + length + 3) & ~3
-                packet = UnsafeRawPointer(bitPattern: next)!
-                    .assumingMemoryBound(to: MIDIPacket.self)
-            }
-        }
+        // The live callback's buffer always holds exactly one full
+        // `MIDIPacketList` header — every packet beyond the first lives in
+        // the header's trailing data area (MIDIServices.h).
+        let bytes = Self.rawBytes(
+            packetList: packetList,
+            packetListBytes: MemoryLayout<MIDIPacketList>.stride)
         guard !bytes.isEmpty else { return }
         let id = identity?.id ?? "unknown"
         let name = identity?.name ?? "MIDI source"
         Task { @MainActor in
             self.appState.midiData(endpointID: id, endpointName: name, bytes: bytes)
         }
+    }
+
+    /// Extracts the raw bytes of every packet in `packetList`, given the
+    /// size of the `packetListBytes` allocation the list (and its trailing
+    /// packet data area) occupies. Returns `[]` when the list declares no
+    /// packets, and when ANY declared packet — its header or its data —
+    /// would be read outside that allocation: a corrupt `numPackets` or an
+    /// oversized `length` drops the whole list rather than reading out of
+    /// bounds (see `deliver`).
+    nonisolated static func rawBytes(
+        packetList: UnsafePointer<MIDIPacketList>,
+        packetListBytes: Int
+    ) -> [UInt8] {
+        // The list header itself must sit fully inside the allocation:
+        // every read below derives from it.
+        guard packetListBytes >= MemoryLayout<MIDIPacketList>.stride else { return [] }
+        let packetCount = Int(packetList.pointee.numPackets)
+        guard packetCount > 0 else { return [] }
+        // MIDIPacketList packets are variable-length, NOT a fixed-stride
+        // array: each packet occupies only its header plus `length` data
+        // bytes, and the next packet begins at &data[length] rounded up to
+        // a 4-byte boundary (CoreMIDI's MIDIPacketNext rule, MIDIServices.h:
+        // packets "may not be accessed as an array, since they are
+        // variable-length"). Indexing with `index * MemoryLayout<MIDIPacket>.stride`
+        // reads every packet after the first from the wrong offset, so walk
+        // the list the way CoreMIDI documents.
+        let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
+        let base = UnsafeRawPointer(packetList)
+        var bytes: [UInt8] = []
+        // `packetOffset` is the current packet's offset from `base`, bounds-
+        // checked against `packetListBytes` before ANY read. Advancing uses
+        // `addingReportingOverflow` so a corrupt length cannot wrap a huge
+        // offset back into range; every offset stays non-negative by
+        // construction (the alignment mask runs on a checked value).
+        var packetOffset = MemoryLayout<UInt32>.size
+        for index in 0..<packetCount {
+            // The packet's READ header fields — the `length` UInt16 ending at
+            // `dataOffset` — must sit fully inside the allocation before the
+            // packet is read. The bound is `dataOffset`, NOT
+            // `MemoryLayout<MIDIPacket>.stride`: a variable-length packet
+            // occupies its header plus `length` data bytes only, so a
+            // stride-sized check would reject every packet but the first
+            // (the second starts at `dataOffset + length`, far below the
+            // stride) and drop the whole list.
+            guard packetOffset + dataOffset <= packetListBytes,
+                  let header = Self.boundPointer(base, at: packetOffset)
+            else { return [] }
+            // MIDIPacket = { timeStamp: UInt64, length: UInt16, data: Byte[] };
+            // `length` is the last header field, immediately before `data`.
+            let length = Int(header.load(fromByteOffset: dataOffset - MemoryLayout<UInt16>.stride, as: UInt16.self))
+            // The packet's data must sit fully inside the allocation too —
+            // an oversized length is the truncated/corrupt case.
+            guard length >= 0,
+                  packetOffset + dataOffset + length <= packetListBytes,
+                  let data = Self.boundPointer(base, at: packetOffset + dataOffset)
+            else { return [] }
+            if length > 0 {
+                let dataBytes = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: length)
+                bytes.append(contentsOf: dataBytes)
+            }
+            // Advance to the next packet: &data[length], 4-byte aligned.
+            // (No advance after the final packet — there is no next packet.)
+            guard index < packetCount - 1 else { break }
+            let advanced = packetOffset.addingReportingOverflow(dataOffset + length)
+            guard !advanced.overflow else { return [] }
+            packetOffset = advanced.partialValue
+            packetOffset = (packetOffset + 3) & ~3
+        }
+        return bytes
+    }
+
+    /// A raw pointer `offset` bytes into `base`, or nil when `offset` is
+    /// negative or its sum with `base`'s address is not a valid raw-pointer
+    /// value — the guard keeps the walk's arithmetic free of force-unwraps.
+    nonisolated private static func boundPointer(
+        _ base: UnsafeRawPointer,
+        at offset: Int
+    ) -> UnsafeRawPointer? {
+        guard offset >= 0 else { return nil }
+        return UnsafeRawPointer(bitPattern: Int(bitPattern: base) + offset)
     }
 
     // MARK: - C callbacks (non-capturing; state arrives via refCon)

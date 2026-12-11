@@ -1157,6 +1157,23 @@ commit when a merge changes a guarantee.
   removing that id flips the status back to disconnected); a nil identity
   falls back to "unknown"/"MIDI source". Pinned by `MIDILinkTests`
   (identity routing; nil-identity default name).
+- The walk trusts nothing the list declares: `deliver` delegates to
+  `MIDILink.rawBytes(packetList:packetListBytes:)`, which bounds-checks the
+  declared packet count and every packet's length and data span against the
+  allocation size before reading, and returns `[]` — dropping the whole list
+  like an empty stream — when ANY declared packet (header field or data
+  span) would be read outside it. A corrupt `numPackets` or oversized
+  `length` in the buffer the read callback was handed is therefore never
+  walked out of bounds (undefined behavior: a crash or heap garbage) and
+  never splices junk bytes into the stream. The header bound is
+  `MemoryLayout<MIDIPacket>.offset(of: \.data)` — the fields actually read —
+  NOT `MemoryLayout<MIDIPacket>.stride`: a variable-length packet occupies
+  only its header plus `length` data bytes, so a stride-sized check would
+  reject every packet after the first and drop the whole list (this exact
+  off-by-stride bug hung `testDeliverWalksVariableLengthPacketsInOrder`'s
+  discovery await until it was caught). Pinned by `MIDILinkTests`
+  (a packet length overrunning the allocation drops the list; the repaired
+  list still extracts its bytes).
 - `MIDILink.start()` runs its CoreMIDI lifecycle through the injectable
   `MIDILinkBackend` seam (`makeLive()` wraps the real `MIDIClientCreate` /
   `MIDIInputPortCreate` / `MIDIClientDispose`). A refused **port** creation

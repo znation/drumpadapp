@@ -201,4 +201,35 @@ final class MIDILinkTests: XCTestCase {
         XCTAssertEqual(state.connectionStatus, .disconnected)
         XCTAssertFalse(state.isMapped)
     }
+
+    /// A packet whose declared data span runs past the allocation the list
+    /// was handed must drop the whole list rather than read those bytes out
+    /// of bounds: `deliver` bounds-checks every packet's data span (through
+    /// the allocation `MIDIPacketList`'s own size) before copying any of it.
+    /// The old walk trusted the declared length and copied `length` bytes
+    /// from a pointer past the allocation — undefined behavior on a corrupt
+    /// count/length the read callback was handed.
+    func testRawBytesDropsListWhenAPacketLengthOverrunsTheAllocation() {
+        let buffer = makePacketList([noteOnBytes([1, 2, 3])])
+        defer { buffer.deallocate() }
+        let list = buffer.assumingMemoryBound(to: MIDIPacketList.self)
+        // Corrupt the single packet's declared length far beyond the
+        // allocation: the packet holds one 3-byte message (velocity 100).
+        list.pointee.numPackets = 1
+        let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \MIDIPacket.data)!
+        UnsafeMutableRawPointer(mutating: UnsafeRawPointer(list))
+            .advanced(by: MemoryLayout<UInt32>.size + dataOffset - MemoryLayout<UInt16>.size)
+            .assumingMemoryBound(to: UInt16.self).pointee = 65_535
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: MemoryLayout<MIDIPacketList>.stride),
+            [], "an overrunning length must drop the whole list")
+        // The same list with its length repaired delivers the bytes.
+        UnsafeMutableRawPointer(mutating: UnsafeRawPointer(list))
+            .advanced(by: MemoryLayout<UInt32>.size + dataOffset - MemoryLayout<UInt16>.stride)
+            .assumingMemoryBound(to: UInt16.self).pointee = 3
+        XCTAssertEqual(
+            MIDILink.rawBytes(packetList: list, packetListBytes: MemoryLayout<MIDIPacketList>.stride),
+            [0x90, 1, 100],
+            "the repaired list must still extract its packet bytes")
+    }
 }
