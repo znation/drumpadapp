@@ -1800,14 +1800,15 @@ commit when a merge changes a guarantee.
   endpoints at once, so one physical strike arrives over both. A note-on
   (velocity > 0, valid note) whose note number's last accepted note-on came
   from a **different** endpoint id strictly later than that note-on within
-  `dualTransportEchoWindowSeconds` (0.05 s, pinned constant, injected-clock
+  `DualTransportEchoGuard.windowSeconds` (0.05 s, pinned constant, injected-clock
   timing; the strictly-later condition keeps same-instant cross-endpoint
   events — fake-clock fixtures and genuine simultaneous sources — routable)
   is dropped before routing
   or learn-mode handling — no playback, no flash, no bind — but still lands
   in `midiLog` and the diagnostics mirror with `pad: nil`, keeping the
   every-decoded-event-mirrored guarantee. Every accepted note-on records
-  `(endpoint.id, now())` per note in `lastNoteOnByNote` (bounded ≤128
+  `(endpoint.id, now())` per note in the guard's own per-note map
+  (`DualTransportEchoGuard`, bounded ≤128
   entries); velocity-0 releases and the `feed`-based single "simulated"
   endpoint never consult the guard. Single-transport sessions are unchanged:
   the different-endpoint condition never holds. Pinned by
@@ -1976,7 +1977,8 @@ bring-up seam, the AudioInterruptionRecovery.swift interruption-recovery seam,
 the AudioSessionConfig.swift session seam, the MicCapture.swift
 capture seam, the MicPermission.swift permission seam, the BluetoothStatus.swift Bluetooth
 seam, the PadHaptics.swift haptics seam, the
-MIDIDiagnostics.swift diagnostics seam, and the
+DualTransportEchoGuard.swift dual-transport echo-dedup seam,
+the MIDIDiagnostics.swift diagnostics seam, and the
 VolumeStore.swift/RemapStore.swift/HapticsStore.swift persistence seams), MIDIPacketParser
 (MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/

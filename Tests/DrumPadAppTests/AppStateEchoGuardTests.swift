@@ -3,7 +3,7 @@
 // once delivers every strike over both endpoints; the guard in
 // `AppState.routeStrike` drops a note-on whose note number's last accepted
 // note-on came from a DIFFERENT endpoint within
-// `dualTransportEchoWindowSeconds` (0.05 s), so one physical strike sounds
+// `DualTransportEchoGuard.windowSeconds` (0.05 s), so one physical strike sounds
 // and flashes once. The echo still lands in the controller-activity log and
 // the diagnostics mirror with `pad: nil`, and genuine re-hits (same
 // endpoint) plus strikes beyond the window behave exactly as today. Every
