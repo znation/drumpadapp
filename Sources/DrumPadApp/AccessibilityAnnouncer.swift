@@ -1,9 +1,9 @@
 // AccessibilityAnnouncer.swift — the app's VoiceOver announcement seam: the
 // only file in the repo referencing `UIAccessibility` (mirroring the
 // `PadHaptics.swift`/`ScreenAwake.swift` sole-import pattern). Grown-up state
-// transitions (remap learn, record gestures, remap reset, the "Test all pads"
-// sweep, the restore-pad-sounds reset, and the MIDI connection flip) are
-// visual-only on screen; this seam announces them so a VoiceOver user knows
+// transitions (remap learn, record gestures, remap reset, the auto-map
+// completion, the "Test all pads" sweep, the restore-pad-sounds reset, and
+// the MIDI connection flip) are visual-only on screen; this seam announces them so a VoiceOver user knows
 // the gated action took effect.
 
 import Foundation
