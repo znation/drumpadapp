@@ -6,7 +6,6 @@ Each plan: goal, approach, files touched, acceptance criteria. Move finished pla
 tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
-_None yet.
 
 ### A recording that never started says so: a thrown `mic.start()` raises the grown-ups failed-recording row (planned 2026-12-11 by the plan role)
 
