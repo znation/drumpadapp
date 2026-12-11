@@ -87,22 +87,14 @@ final class AppStateTestSweepTests: XCTestCase {
     /// first keeps running to all 16 pads, the flag stays set past the spin
     /// budget, and this test fails.)
     func testToggleTestSweepCancelsAnInFlightSweep() async throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, testSweepInterval: 1.0)
-
-        state.toggleTestSweep()
-        // Let the sweep play its first pad, then park in its 1 s sleep.
-        await spinUntil { !audio.calls.isEmpty }
-        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+        let (_, audio, state) = try await startSweepAndPark { $0.toggleTestSweep() }
 
         state.toggleTestSweep()
 
         // The cancelled sweep finishes on its own; its defer clears the flag.
-        await spinUntil { !state.isTestSweeping }
-        XCTAssertFalse(state.isTestSweeping, "the second toggle stops the in-flight sweep")
-        XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
-                          "the stopped sweep never sounds the remaining pads")
+        await assertSweepEnded(state, audio,
+                               flagMessage: "the second toggle stops the in-flight sweep",
+                               countMessage: "the stopped sweep never sounds the remaining pads")
     }
 
     /// A pending long-press — held below the 0.6 s threshold, `recordingPad`
@@ -141,21 +133,21 @@ final class AppStateTestSweepTests: XCTestCase {
     /// cancelling `Task.sleep` only interrupts the sleep, not the loop —
     /// and this test's post-cancel count would grow toward 16.)
     func testCancelTestSweepEndsItEarly() async throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, testSweepInterval: 1.0)
+        // This test cancels the sweep's own Task, so it starts the sweep
+        // through `runTestSweep()` directly and keeps the handle.
+        var task: Task<Void, Never>?
+        let (_, audio, state) = try await startSweepAndPark { s in
+            task = Task { await s.runTestSweep() }
+        }
 
-        let task = Task { await state.runTestSweep() }
-        // Let the sweep play its first pad, then park in its 1 s sleep.
-        await spinUntil { !audio.calls.isEmpty }
-        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+        if let task {
+            task.cancel()
+            await task.value
+        }
 
-        task.cancel()
-        await task.value
-
-        XCTAssertFalse(state.isTestSweeping, "a cancelled sweep clears the flag")
-        XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
-                          "cancellation ends the sweep between pads, not after all 16")
+        await assertSweepEnded(state, audio,
+                               flagMessage: "a cancelled sweep clears the flag",
+                               countMessage: "cancellation ends the sweep between pads, not after all 16")
     }
 
     /// `stopTestSweep()` on an idle state is a no-op: no audio calls, no
@@ -184,22 +176,14 @@ final class AppStateTestSweepTests: XCTestCase {
     /// would never register `testSweepTask`, so this goes through
     /// `toggleTestSweep()`.)
     func testStopTestSweepEndsAnInFlightSweep() async throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, testSweepInterval: 1.0)
-
-        state.toggleTestSweep()
-        // Let the sweep play its first pad, then park in its 1 s sleep.
-        await spinUntil { !audio.calls.isEmpty }
-        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+        let (_, audio, state) = try await startSweepAndPark { $0.toggleTestSweep() }
 
         state.stopTestSweep()
 
         // The cancelled sweep finishes on its own; its defer clears the flag.
-        await spinUntil { !state.isTestSweeping }
-        XCTAssertFalse(state.isTestSweeping, "a stopped sweep clears the flag")
-        XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
-                          "the stop ends the sweep between pads, not after all 16")
+        await assertSweepEnded(state, audio,
+                               flagMessage: "a stopped sweep clears the flag",
+                               countMessage: "the stop ends the sweep between pads, not after all 16")
     }
 
     /// A record press ends an in-flight sweep: with a 1 s interval the sweep
@@ -211,14 +195,9 @@ final class AppStateTestSweepTests: XCTestCase {
     /// `stopTestSweep()` placed before the `learningPad` guard would also
     /// end the sweep from a press refused in learn mode.)
     func testRecordPressEndsAnInFlightSweep() async throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, mic: ArmedTestMic(),
-                                  testSweepInterval: 1.0)
-
-        state.toggleTestSweep()
-        await spinUntil { !audio.calls.isEmpty }
-        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad")
+        let (clock, audio, state) = try await startSweepAndPark(mic: ArmedTestMic()) {
+            $0.toggleTestSweep()
+        }
 
         clock.time = 0
         await state.recordPress(pad: 3)
@@ -226,10 +205,49 @@ final class AppStateTestSweepTests: XCTestCase {
         await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3, "the record press arms the gesture")
 
+        await assertSweepEnded(state, audio,
+                               flagMessage: "the record press ends the in-flight sweep",
+                               countMessage: "the ended sweep never sounds the remaining pads")
+    }
+
+    /// The in-flight-sweep tests' shared skeleton: builds the 1 s-interval
+    /// fixture, launches the sweep through `start` (a toggle, or a
+    /// `runTestSweep()` Task the test keeps), and waits until the sweep has
+    /// played pad 0 and parked in its inter-pad sleep. The first-pad wait
+    /// doubles as the flake guard: if the sweep never sounds pad 0, this
+    /// fails instead of a later spin budget timing out. Returns the fixture
+    /// so the test can end the sweep its own way and pin its own wording.
+    private func startSweepAndPark(
+        mic: MicCapture = UnavailableMicCapture(),
+        _ start: (AppState) -> Void,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws -> (Clock, RecordingAudio, AppState) {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let state = try makeState(clock: clock, audio: audio, mic: mic,
+                                  testSweepInterval: 1.0)
+        start(state)
+        // Let the sweep play its first pad, then park in its 1 s sleep.
+        await spinUntil { !audio.calls.isEmpty }
+        XCTAssertFalse(audio.calls.isEmpty, "the sweep never played its first pad",
+                       file: file, line: line)
+        return (clock, audio, state)
+    }
+
+    /// The ended-sweep tests' shared tail: the sweep task has finished (its
+    /// defer clears the flag) and the ended sweep never sounded the remaining
+    /// pads. Each caller passes its own contract wording; the spin is a
+    /// no-op when the flag already reads false (a directly-awaited Task).
+    private func assertSweepEnded(
+        _ state: AppState, _ audio: RecordingAudio,
+        flagMessage: String, countMessage: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
         await spinUntil { !state.isTestSweeping }
-        XCTAssertFalse(state.isTestSweeping, "the record press ends the in-flight sweep")
+        XCTAssertFalse(state.isTestSweeping, flagMessage, file: file, line: line)
         XCTAssertLessThan(audio.calls.count, PadLayout.padRange.count,
-                          "the ended sweep never sounds the remaining pads")
+                          countMessage, file: file, line: line)
     }
 
     /// Yield until `done()` holds or the spin budget runs out. Waiting for
