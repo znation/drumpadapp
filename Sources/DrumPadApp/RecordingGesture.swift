@@ -142,7 +142,9 @@ final class RecordingGesture {
     /// seam.
     ///
     /// - `.recordingStarted`: announces the pad and starts capture; a failed
-    ///   start ends the gesture immediately so nothing stays armed.
+    ///   start ends the gesture immediately so nothing stays armed, and is
+    ///   reported through `onCaptureFailure` — the capture never began, but
+    ///   the child's hold and voice were for a recording that cannot exist.
     /// - `.stopped`: clears the mirror and commits only when capture actually
     ///   started (`captureArmed`); a committed override goes to
     ///   `onOverrideCommit`, which swaps the pad's audio buffer. The mic's
@@ -161,8 +163,12 @@ final class RecordingGesture {
             } catch {
                 // Capture cannot run: end the gesture now so no armed state
                 // survives and no buffer can commit from a capture that
-                // never started.
+                // never started. The child held the pad and spoke for a
+                // recording that could not exist — report the loss (the
+                // release above republishes a nil pad, which never clears
+                // the flag; only arming a NEW gesture does).
                 await handle(session.release(at: now()))
+                onCaptureFailure()
             }
         case .stopped(let pad, let reason):
             onRecordingPadChange(nil)

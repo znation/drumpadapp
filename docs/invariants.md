@@ -1305,7 +1305,13 @@ commit when a merge changes a guarantee.
   without release, and a committed buffer swaps in as the pad's audio override
   through the `onOverrideCommit` callback while `onRecordingPadChange`
   republishes the mirror. A failed `mic.start()` ends the gesture with no
-  commit (the pad keeps its kit sound). A THROWN `mic.stop()` (finalization
+  commit (the pad keeps its kit sound) but is REPORTED, not swallowed: the
+  capture never began, yet the child held the pad and spoke for a recording
+  that cannot exist, so the gesture raises `AppState.lastCaptureFailed` via
+  the same `onCaptureFailure` callback the thrown-`stop()` and pool-rejected
+  paths use — cleared when a new gesture arms or a later recording commits,
+  and surfaced as the failed-recording row (pinned by
+  `testCaptureStartFailureEndsGestureWithoutCommit` below). A THROWN `mic.stop()` (finalization
   failed — not "nothing recorded") also ends the gesture with no commit but
   is reported: `AppState.lastCaptureFailed` is set via the gesture's
   `onCaptureFailure` callback, cleared when a new gesture arms or a later

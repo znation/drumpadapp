@@ -517,8 +517,19 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.mic.stopCalls, 0)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
         XCTAssertTrue(kit.audio.calls.isEmpty)
+        XCTAssertTrue(kit.state.lastCaptureFailed,
+                      "a capture that never started is a lost recording: report it")
+        XCTAssertNotNil(GrownUpsSheet.captureFailedRow(captureFailed: kit.state.lastCaptureFailed),
+                        "the flag surfaces the grown-ups failed-recording row")
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.voiceIsOverride, false)
+
+        // Arming a new gesture clears the stale failure flag — the same
+        // arm-time clearing the stop-throw path relies on.
+        kit.mic.startError = nil
+        await longPress(kit)
+        XCTAssertFalse(kit.state.lastCaptureFailed,
+                       "arming a new recording clears the failed-start flag")
     }
 
     // MARK: - Nil capture result
