@@ -113,6 +113,7 @@ DrumPad/
     MicPermission.swift      — mic-permission seam (access state + providers)
     BluetoothStatus.swift    — Bluetooth blocker status seam (grown-ups Connection read-out)
     PadHaptics.swift         — CoreHaptics seam for strike feedback
+    HapticsStore.swift       — haptics on/off preference persistence seam (grown-ups setting)
     RemapStore.swift         — remap-binding persistence seam
     VolumeStore.swift        — master-volume persistence seam
     AppVersion.swift         — bundle version string for the About section
@@ -155,7 +156,7 @@ Optional v1.5: a curated **CC0** one-shot pack behind a kit selector, with a `LI
 ## 10. UI/UX
 
 - Full-bleed landscape 4×4 grid; pad order matches the hardware reading order (top-left pad = first note).
-- Large rounded pads (~120 pt on a 11" iPad), one color per sound, press animation (scale + brightness) + haptic on trigger.
+- Large rounded pads (~120 pt on a 11" iPad), one color per sound, press animation (scale + brightness) + haptic on trigger (grown-ups toggle, persisted; on by default).
 - On-screen pad flashes when the corresponding **physical** pad is struck — the grid doubles as feedback.
 - Minimal chrome: top bar with kit name and a ⚙️ grown-ups sheet (remap, master volume, recorded pads, restore pad sounds, connection help, controller activity, about). Nothing else.
 - A 4-year-old can play with zero instruction; every configurable thing lives behind the grown-ups sheet.
