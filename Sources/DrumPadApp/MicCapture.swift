@@ -138,7 +138,14 @@ final class AVMicCapture: MicCapture {
             // loop at full CPU rate until the deadline instead.
             do { try await Task.sleep(nanoseconds: 50_000_000) } catch { break }
         }
-        guard let samples = AVMicCapture.samples(from: fileURL) else { return nil }
+        // Convert to the session's rate BEFORE the cap: `AVAudioRecorder`'s
+        // `AVSampleRateKey` is a request, not a guarantee — under
+        // `.playAndRecord` a Bluetooth headset can force the input route to
+        // 8/16 kHz — so the file's rate can differ from the session's, and
+        // the cap must count session-rate samples or the committed buffer
+        // plays at the wrong speed.
+        guard let samples = AVMicCapture.samples(from: fileURL,
+                                                 targetSampleRate: sampleRate) else { return nil }
         let cap = Int(VoicePool.maxDurationSeconds * sampleRate)
         return samples.count > cap ? Array(samples.prefix(cap)) : samples
     }
@@ -164,17 +171,101 @@ final class AVMicCapture: MicCapture {
     /// Reads a recorded file back to mono `[Float]` samples through
     /// `AVAudioFile` (any source format converts to float), deletes the file,
     /// and returns nil when the file is missing or holds no frames.
-    /// Reads in chunks of at most `readChunk` frames until end-of-file: a
-    /// single `read(into:)` into a `file.length`-capacity buffer short-reads
-    /// the final partial packet and silently drops the trailing frames.
     /// `nonisolated`: a pure file read that touches no capture state, so
     /// tests (off the main actor) can call it synchronously.
     nonisolated static func samples(from fileURL: URL) -> [Float]? {
-        let readChunk: AVAudioFrameCount = 4096
         defer { try? FileManager.default.removeItem(at: fileURL) }
         guard let file = try? AVAudioFile(forReading: fileURL), file.length > 0 else {
             return nil
         }
+        return readWholeFile(file)
+    }
+
+    /// Reads a recorded file back to mono `[Float]` samples converted to
+    /// `targetSampleRate`, deletes the file, and returns nil when the file
+    /// is missing, holds no frames, or cannot be converted. The read-back is
+    /// converted to the session's rate BEFORE any caller's max-duration cap,
+    /// so a capture file written at a foreign rate (a Bluetooth headset can
+    /// force the input route to 8/16 kHz under `.playAndRecord`) commits
+    /// session-rate samples that play at the right speed. A conversion
+    /// failure returns nil: the gesture's commit path treats nil as "no
+    /// capture" and discards, so nothing wrong-speed is ever committed.
+    /// `nonisolated`: a pure file read that touches no capture state, so
+    /// tests (off the main actor) can call it synchronously.
+    nonisolated static func samples(from fileURL: URL, targetSampleRate: Double) -> [Float]? {
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        guard let file = try? AVAudioFile(forReading: fileURL), file.length > 0 else {
+            return nil
+        }
+        let fileRate = file.fileFormat.sampleRate
+        guard let samples = readWholeFile(file) else { return nil }
+        guard fileRate != targetSampleRate else { return samples }
+        guard targetSampleRate > 0,
+              let sourceFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                               sampleRate: fileRate,
+                                               channels: 1,
+                                               interleaved: false),
+              let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                               sampleRate: targetSampleRate,
+                                               channels: 1,
+                                               interleaved: false),
+              let converter = AVAudioConverter(from: sourceFormat, to: targetFormat),
+              let inputBuffer = AVAudioPCMBuffer(pcmFormat: sourceFormat,
+                                                 frameCapacity: AVAudioFrameCount(samples.count))
+        else { return nil }
+        inputBuffer.frameLength = AVAudioFrameCount(samples.count)
+        let inputChannel = inputBuffer.floatChannelData![0]
+        for (i, sample) in samples.enumerated() { inputChannel[i] = sample }
+        // The streaming API: the single-shot `convert(to:from:)` variant
+        // throws -50 paramErr on this host (measured 2026-12-11); feed the
+        // whole input through one from-block call and collect until the
+        // converter reports done.
+        var inputSupplied = false
+        let capacity = AVAudioFrameCount(Double(samples.count) * targetSampleRate / fileRate) + 4096
+        var converted: [Float] = []
+        while true {
+            guard let outputBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat,
+                                                      frameCapacity: capacity),
+                  let outputChannel = outputBuffer.floatChannelData?[0] else { return nil }
+            var error: NSError?
+            let status = converter.convert(to: outputBuffer, error: &error) { _, outStatus in
+                if inputSupplied {
+                    outStatus.pointee = .endOfStream
+                    return nil // end of input; converter flushes
+                }
+                inputSupplied = true
+                outStatus.pointee = .haveData
+                return inputBuffer
+            }
+            switch status {
+            case .error:
+                return nil
+            case .haveData, .inputRanDry, .endOfStream:
+                if outputBuffer.frameLength > 0 {
+                    converted.append(contentsOf:
+                        UnsafeBufferPointer(start: outputChannel,
+                                            count: Int(outputBuffer.frameLength)))
+                }
+                if status == .endOfStream {
+                    return converted.isEmpty ? nil : converted
+                }
+                // No progress (no output frames) would spin forever.
+                if outputBuffer.frameLength == 0 { return nil }
+                // `.haveData`/`.inputRanDry`: loop recreates the output
+                // buffer and the converter keeps going (the input block
+                // now reports end-of-input, so the next call flushes).
+            @unknown default:
+                return nil
+            }
+        }
+    }
+
+    /// Reads a whole file into mono `[Float]` samples at the file's own rate.
+    /// Reads in chunks of at most `readChunk` frames until end-of-file: a
+    /// single `read(into:)` into a `file.length`-capacity buffer short-reads
+    /// the final partial packet and silently drops the trailing frames.
+    private nonisolated static func readWholeFile(_ file: AVAudioFile) -> [Float]? {
+        let readChunk: AVAudioFrameCount = 4096
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32,
                                          sampleRate: file.fileFormat.sampleRate,
                                          channels: 1,

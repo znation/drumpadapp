@@ -588,7 +588,17 @@ commit when a merge changes a guarantee.
   ticker) and a blocking wait would freeze the grid and the ticker for the
   stall's duration. `MicCapture` is `@MainActor` so conformances are
   main-actor-isolated too (a fake's flags are race-free by isolation); its
-  pure file read `AVMicCapture.samples(from:)` stays `nonisolated`. `AVMicCapture.stop()` polls for the finalized file with
+  pure file read `AVMicCapture.samples(from:)` stays `nonisolated`. The
+  read-back is converted to the session rate before the max-duration cap:
+  `AVAudioRecorder`'s `AVSampleRateKey` is a request, not a guarantee (a
+  Bluetooth headset can force the input route to 8/16 kHz), so
+  `AVMicCapture.samples(from:targetSampleRate:)` resamples through
+  `AVAudioConverter`'s streaming API and the cap counts session-rate
+  samples — a conversion failure returns nil, and the gesture discards, so
+  nothing wrong-speed is ever committed (pinned by
+  `testSamplesConvertFromAForeignRateToTheTargetRate` and
+  `testConversionFailureReturnsNilAndDeletesFile` in
+  Tests/DrumPadAppTests/MicCaptureTests.swift). `AVMicCapture.stop()` polls for the finalized file with
   `Task.sleep` under a monotonic (system-uptime) 2 s bound — never
   `Thread.sleep`, never the wall clock — and generates the capture file URL
   per `start()`, so an overlapping stop can never read a file a newer

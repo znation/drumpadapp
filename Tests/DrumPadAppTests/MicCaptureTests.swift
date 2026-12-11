@@ -24,7 +24,13 @@ final class MicCaptureTests: XCTestCase {
                                    settings: [AVFormatIDKey: kAudioFormatLinearPCM,
                                               AVLinearPCMBitDepthKey: 32,
                                               AVLinearPCMIsFloatKey: true,
-                                              AVLinearPCMIsNonInterleaved: true])
+                                              AVLinearPCMIsNonInterleaved: true,
+                                              // Without the key the file is
+                                              // written at a default 8 kHz
+                                              // whatever `sampleRate` says
+                                              // (measured 2026-12-11), so a
+                                              // "16 kHz" file would not be one.
+                                              AVSampleRateKey: sampleRate])
         let buffer = AVAudioPCMBuffer(pcmFormat: format,
                                           frameCapacity: AVAudioFrameCount(samples.count))!
         buffer.frameLength = AVAudioFrameCount(samples.count)
@@ -133,6 +139,65 @@ final class MicCaptureTests: XCTestCase {
         // (the recorder path is hardware-bound, so the cap is the pin).
         let cap = Int(VoicePool.maxDurationSeconds * 48_000)
         XCTAssertEqual(cap, 384_000)
+    }
+
+    /// A capture file written at a foreign rate (a Bluetooth headset can
+    /// force the input route to 8/16 kHz) converts to the session rate
+    /// through `samples(from:targetSampleRate:)`: a constant signal stays
+    /// constant, the count scales by the rate ratio, and the full count
+    /// proves the chunked read carries every trailing frame through the
+    /// conversion. The 1024-per-end exclusion is measured: `AVAudioConverter`
+    /// edge transients deviate by up to 0.334 across roughly the first and
+    /// last 27 samples of any conversion (probe 2026-12-11), while the
+    /// interior is faithful to 1e-3 or better.
+    func testSamplesConvertFromAForeignRateToTheTargetRate() throws {
+        let input = Array(repeating: Float(0.5), count: 16_000)
+        let url = try writeTempFile(input, sampleRate: 16_000)
+
+        let converted = try XCTUnwrap(AVMicCapture.samples(from: url, targetSampleRate: 48_000))
+
+        XCTAssertEqual(converted.count, 48_000, accuracy: 1,
+                       "the count scales by the rate ratio (a short read would land near 46,080)")
+        let interior = converted[1024..<(converted.count - 1024)]
+        for sample in interior {
+            XCTAssertEqual(sample, 0.5, accuracy: 1e-3)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
+                       "the conversion path deletes the temp file")
+    }
+
+    /// The max-duration cap counts session-rate samples: a 44,100 Hz file
+    /// (≈9.07 s) converts to ≈9.07 s of 48,000 Hz samples, and the same cap
+    /// arithmetic `stop()` applies then truncates to exactly
+    /// `Int(8.0 * 48_000)` = 384,000 samples.
+    func testTruncationAfterConversionCountsSessionRateSamples() throws {
+        let input = Array(repeating: Float(0.1), count: 400_000)
+        let url = try writeTempFile(input, sampleRate: 44_100)
+
+        let converted = AVMicCapture.samples(from: url, targetSampleRate: 48_000)
+
+        guard let converted else { return XCTFail("conversion failed") }
+        // 400,000 frames at 44,100 Hz is 400,000 * 48,000/44,100
+        // ≈ 435,374 session-rate frames — over the 8 s cap, so the cap
+        // must actually truncate after conversion.
+        XCTAssertEqual(converted.count, Int(400_000.0 * 48_000.0 / 44_100.0), accuracy: 1)
+        XCTAssertGreaterThan(converted.count, 384_000)
+        let cap = Int(VoicePool.maxDurationSeconds * 48_000)
+        XCTAssertEqual(cap, 384_000)
+        let capped = converted.count > cap ? Array(converted.prefix(cap)) : converted
+        XCTAssertEqual(capped.count, 384_000)
+    }
+
+    /// A conversion that cannot proceed (target rate 0) returns nil and
+    /// still deletes the temp file — the gesture sees "no capture" and
+    /// discards, so nothing wrong-speed is ever committed.
+    func testConversionFailureReturnsNilAndDeletesFile() throws {
+        let url = try writeTempFile(Array(repeating: Float(0.5), count: 1_000),
+                                    sampleRate: 16_000)
+
+        XCTAssertNil(AVMicCapture.samples(from: url, targetSampleRate: 0))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path),
+                       "the failed conversion still deletes the temp file")
     }
 
     func testUnavailableErrorDescriptionNamesCauseAndFix() {
