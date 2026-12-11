@@ -1,9 +1,10 @@
-// AudioSessionConfig.swift — the app-layer audio-session seam: the only file
-// in the repo referencing AVAudioSession. On iOS the shared session must be
-// put in `.playAndRecord` before the engine starts, so pads sound with the
-// hardware mute switch off and the mic path can record; the default
+// AudioSessionConfig.swift — the app-layer audio-session configuration seam:
+// puts the shared AVAudioSession in `.playAndRecord` on iOS so pads sound
+// with the hardware mute switch off and the mic path can record; the default
 // `NoAudioSessionConfig` makes tests, previews, and macOS hosts need
 // nothing, following the `SilentHaptics`/`NoRemapStore` precedent.
+// (`AudioInterruptionRecovery.swift` also references `AVAudioSession` for
+// interruption notifications.)
 
 import Foundation
 
