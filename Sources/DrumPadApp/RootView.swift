@@ -68,6 +68,16 @@ struct RootView: View {
                     .font(.footnote)
                     .foregroundColor(.orange)
             }
+            // A definitive Bluetooth blocker (permission denied or the radio
+            // off) explains why no pads are found on the main screen itself,
+            // so a grown-up need not open the ⚙️ sheet to learn it; independent
+            // of the degraded-audio note — both can render together.
+            if let note = Self.bluetoothBlockerNote(connection: appState.connectionStatus,
+                                                    blocker: appState.bluetoothBlocker) {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundColor(.orange)
+            }
             // Recording is a grown-up gesture with no visible affordance
             // until it happens; the hint keeps it discoverable without
             // putting any control within a child's reach.
@@ -297,6 +307,25 @@ struct RootView: View {
         audioDegraded
             ? "Audio unavailable — pads are silent; retrying on the next foreground return"
             : nil
+    }
+
+    /// Status-area note shown when Bluetooth definitively blocks pad discovery
+    /// and no controller is connected: the main-screen analogue of the
+    /// grown-ups sheet's blocker row, minus its "close and reopen this sheet"
+    /// clause (wrong outside the sheet). nil while connected — a connected
+    /// session is never second-guessed — and nil when no blocker is reported.
+    /// Pure static formatter so `RootViewStatusTests` can pin the exact wording.
+    static func bluetoothBlockerNote(connection: ConnectionStatus, blocker: BluetoothBlocker?) -> String? {
+        guard connection != .connected else { return nil }
+        switch blocker {
+        case .denied:
+            return "Bluetooth is off for DrumPad. Turn it on in the Settings "
+                + "app (Settings → DrumPad)."
+        case .poweredOff:
+            return "Bluetooth is off on this iPad. Turn Bluetooth on."
+        case nil:
+            return nil
+        }
     }
 
     /// VoiceOver announcement on a grid pad — 1-based, matching the pad's

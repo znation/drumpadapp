@@ -1637,8 +1637,18 @@ commit when a merge changes a guarantee.
   static wording through `RootView.degradedAudioNote(audioDegraded:)`:
   "Audio unavailable — pads are silent; retrying on the next foreground
   return" when `AppState.audioDegraded`, nil otherwise — the user's only
-  signal that a broken audio stack is not a muted one. Wording pinned across
-  all combinations by
+  signal that a broken audio stack is not a muted one. The main-screen
+  Bluetooth-blocker note is likewise pure static wording through
+  `RootView.bluetoothBlockerNote(connection:blocker:)`: for `.denied`, the
+  exact line "Bluetooth is off for DrumPad. Turn it on in the Settings app
+  (Settings → DrumPad)."; for `.poweredOff`, "Bluetooth is off on this iPad.
+  Turn Bluetooth on."; nil while `connectionStatus == .connected` (a
+  connected session is never second-guessed) or when no blocker is reported
+  — the main-screen analogue of the sheet's blocker row, minus its
+  "close and reopen this sheet" clause, so a grown-up learns why discovery
+  is blocked without opening the ⚙️ sheet. Both status notes render
+  independently as orange footnotes. Wording pinned across all combinations
+  by
   `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).
 - Each grid pad carries an accessibility label from
   `RootView.padAccessibilityLabel(pad:recorded:)` ("Pad 1"…"Pad 16", 1-based
@@ -1756,7 +1766,10 @@ commit when a merge changes a guarantee.
   (the tests/previews default) always reports nil; `SystemBluetoothStatusProvider`
   maps `CBManager.authorization` `.denied`/`.restricted` → `.denied` and a
   lazily-created `CBCentralManager`'s `.poweredOff`/`.unsupported` state →
-  `.poweredOff`. Plain tap-free text, same harmlessness class as the
+  `.poweredOff`. The same blocker also drives a main-screen status-area note
+  via `RootView.bluetoothBlockerNote(connection:blocker:)` (pinned in the
+  RootView section above), so the reason discovery is blocked is visible
+  without opening the sheet. Plain tap-free text, same harmlessness class as the
   mic-denied row; CoreBluetooth adds no required-reason API, so no privacy
   manifest change. Pinned by `testBluetoothBlockerRowOnlyForDenialOrPowerOff`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift) and, for the

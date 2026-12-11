@@ -54,6 +54,25 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertNil(RootView.degradedAudioNote(audioDegraded: false))
     }
 
+    func testBluetoothBlockerNoteDeniedAndPoweredOff() {
+        // The main-screen blocker note reuses the sheet row's first sentences
+        // verbatim, minus the "close and reopen this sheet" clause.
+        XCTAssertEqual(RootView.bluetoothBlockerNote(connection: .disconnected, blocker: .denied),
+                       "Bluetooth is off for DrumPad. Turn it on in the Settings "
+                       + "app (Settings → DrumPad).")
+        XCTAssertEqual(RootView.bluetoothBlockerNote(connection: .disconnected, blocker: .poweredOff),
+                       "Bluetooth is off on this iPad. Turn Bluetooth on.")
+    }
+
+    func testBluetoothBlockerNoteAbsentWhileConnectedOrNoBlocker() {
+        // A connected session is never second-guessed, same contract as the
+        // sheet row; no reported blocker renders nothing.
+        XCTAssertNil(RootView.bluetoothBlockerNote(connection: .connected, blocker: .denied))
+        XCTAssertNil(RootView.bluetoothBlockerNote(connection: .connected, blocker: .poweredOff))
+        XCTAssertNil(RootView.bluetoothBlockerNote(connection: .disconnected, blocker: nil))
+        XCTAssertNil(RootView.bluetoothBlockerNote(connection: .connected, blocker: nil))
+    }
+
     func testDotLabelConnected() {
         XCTAssertEqual(RootView.connectionDotLabel(connection: .connected),
                        "Controller connected")
