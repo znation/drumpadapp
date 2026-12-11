@@ -127,23 +127,28 @@ final class AppStateRecordTests: XCTestCase {
     /// The record gesture's arm and commit announce through the
     /// `AccessibilityAnnouncer` seam: arming names the pad being recorded
     /// (1-based), and the commit announces that pad's sound was replaced —
-    /// exactly once each.
+    /// exactly once each. The harness's `discover()` feeds register the
+    /// simulated endpoint, so the connection-flip announcement fires first —
+    /// exactly once, because later feeds leave the status unchanged.
     func testRecordArmAndCommitAnnouncePads() async throws {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
+        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
-        XCTAssertEqual(announcer.announcements, [],
-                       "a fresh press is pending, not armed — nothing announced")
+        XCTAssertEqual(announcer.announcements, [connected],
+                       "discovery's feeds flipped the connection once; a fresh press "
+                       + "is pending, not armed — nothing more announced")
 
         await longPress(kit)
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.recordingArmed(pad: 3)])
+                       [connected, AccessibilityAnnouncement.recordingArmed(pad: 3)])
 
         await releasePastMinimumDuration(kit)
         XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.recordingArmed(pad: 3),
+                       [connected,
+                        AccessibilityAnnouncement.recordingArmed(pad: 3),
                         AccessibilityAnnouncement.recordingCommitted(pad: 3)])
     }
 

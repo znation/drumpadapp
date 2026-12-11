@@ -1,10 +1,11 @@
 // AppStateAnnounceTests.swift — Pins the VoiceOver announcements grown-up
 // state transitions fire through the `AccessibilityAnnouncer` seam: remap
 // learn arming/disarming, the "Test all pads" sweep's start/end, the remap
-// reset, the exact wording of every announcement, and the no-op paths that
-// must announce nothing. The record-gesture announcements (arm/commit) live
-// in AppStateRecordTests.swift, whose private harness (FakeMic/RecordKit/
-// longPress) drives the recording session.
+// reset, the MIDI connection connect/disconnect flips, the exact wording of
+// every announcement, and the no-op paths that must announce nothing. The
+// record-gesture announcements (arm/commit) live in AppStateRecordTests.swift,
+// whose private harness (FakeMic/RecordKit/longPress) drives the recording
+// session.
 
 import XCTest
 @testable import DrumPadApp
@@ -109,6 +110,51 @@ final class AppStateAnnounceTests: XCTestCase {
         XCTAssertEqual(announcer.announcements, [AccessibilityAnnouncement.remapReset])
     }
 
+    // MARK: - Connection flips
+
+    /// A connection flip announces exactly once per real flip: the first
+    /// endpoint names the connected controller, later feeds and a
+    /// re-appeared already-registered endpoint stay silent, and the last
+    /// endpoint's disappearance announces the disconnect once — a repeat
+    /// disappearance (unknown id) is silent.
+    func testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent() throws {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer)
+
+        state.midiEndpointAppeared(id: "e1", name: "SMC-PAD")
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "SMC-PAD")])
+        XCTAssertEqual(state.connectionStatus, .connected)
+
+        state.midiData(endpointID: "e1", endpointName: "SMC-PAD", bytes: [0x90, 0x3C, 0x64])
+        state.midiEndpointAppeared(id: "e1", name: "SMC-PAD")
+        XCTAssertEqual(announcer.announcements.count, 1,
+                       "feeds and a re-appeared registered endpoint announce nothing")
+
+        state.midiEndpointDisappeared(id: "e1")
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: "SMC-PAD"),
+                        AccessibilityAnnouncement.controllerDisconnected])
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+
+        state.midiEndpointDisappeared(id: "e1")  // unknown id: no-op, silent
+        XCTAssertEqual(announcer.announcements.count, 2)
+    }
+
+    /// The default announcer path never speaks: an `AppState` built with
+    /// `makeState`'s default `announcer:` (`SilentAnnouncer`) runs the same
+    /// connect/disconnect sequence — the status mirrors flip, and the
+    /// announcements the guard fires are discarded by `SilentAnnouncer`
+    /// (pinned by `testSilentAnnouncerDiscards`).
+    func testDefaultAnnouncerConnectionSequenceIsSilent() throws {
+        let state = try makeState(clock: Clock())  // default SilentAnnouncer
+
+        state.midiEndpointAppeared(id: "e1", name: "SMC-PAD")
+        XCTAssertEqual(state.connectionStatus, .connected)
+        state.midiEndpointDisappeared(id: "e1")
+        XCTAssertEqual(state.connectionStatus, .disconnected)
+    }
+
     // MARK: - Wording and the silent default
 
     /// Pins every announcement's exact wording — 1-based pad names matching
@@ -124,6 +170,12 @@ final class AppStateAnnounceTests: XCTestCase {
         XCTAssertEqual(AccessibilityAnnouncement.testSweepStarted, "Testing all pads")
         XCTAssertEqual(AccessibilityAnnouncement.testSweepEnded, "Pad test ended")
         XCTAssertEqual(AccessibilityAnnouncement.remapReset, "Remap reset to auto-map")
+        XCTAssertEqual(AccessibilityAnnouncement.controllerConnected(name: "SMC-PAD"),
+                       "Controller connected: SMC-PAD")
+        XCTAssertEqual(AccessibilityAnnouncement.controllerConnected(name: nil),
+                       "Controller connected")
+        XCTAssertEqual(AccessibilityAnnouncement.controllerDisconnected,
+                       "Controller disconnected")
     }
 
     /// The default announcer discards everything: a default-constructed

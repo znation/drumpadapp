@@ -631,20 +631,27 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
   `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
   `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
-- VoiceOver announcement seam: the five grown-up state transitions announce
+- VoiceOver announcement seam: the six grown-up state transitions announce
   through the injected `AccessibilityAnnouncer` exactly once on a real change
   — `startLearning` (valid pad only), `stopLearning` (only when armed), the
   record gesture's arm and commit (via `RecordingGesture`'s
   `onRecordingPadChange`/`onOverrideCommit`), `runTestSweep` (start at entry,
   end in the existing `defer`, so completion, cancellation, and backgrounding
-  each announce the end exactly once), and `clearRemap`. Guard-refused and
+  each announce the end exactly once), `clearRemap`, and the MIDI connection
+  flip: `sync()`'s status-mirror guard announces `controllerConnected` (named
+  with `session.connectedControllerName`) or `controllerDisconnected` exactly
+  once per real connected ↔ disconnected flip, so launch (`init` assigns the
+  mirrors directly, bypassing `sync()`) and no-op syncs — feeds and
+  re-appeared already-registered endpoints — stay silent. Guard-refused and
   no-op paths announce nothing, and `init`'s `announcer:` parameter defaults
   to `SilentAnnouncer` so a default-constructed `AppState` never speaks;
   `launch` installs `SystemAnnouncer`, whose `UIAccessibility` post lives
   inside `#if canImport(UIKit)` in `AccessibilityAnnouncer.swift`, the repo's
   only file referencing `UIAccessibility`. Wording is the pure static
   `AccessibilityAnnouncement` constants (1-based pad names matching
-  `RootView.padAccessibilityLabel`). Pinned by `AppStateAnnounceTests` and
+  `RootView.padAccessibilityLabel`). Pinned by `AppStateAnnounceTests`
+  (including `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent` and
+  `testDefaultAnnouncerConnectionSequenceIsSilent`) and
   `testRecordArmAndCommitAnnouncePads` (AppStateRecordTests.swift).
 - `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
   (now `public private(set)`), refreshed by `init` and every `sync()`;

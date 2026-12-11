@@ -895,6 +895,18 @@ final class AppState: ObservableObject {
         let status = session.connectionStatus
         if status != connectionStatus {
             connectionStatus = status
+            // VoiceOver speaks a real connected ↔ disconnected flip exactly
+            // once: the mirror guard above is the only place the status
+            // changes, and `init` assigns the mirrors directly (bypassing
+            // `sync()`), so launch and no-op syncs stay silent. A
+            // re-appeared already-registered endpoint leaves the status
+            // unchanged and announces nothing.
+            if status == .connected {
+                announcer.announce(AccessibilityAnnouncement.controllerConnected(
+                    name: session.connectedControllerName))
+            } else {
+                announcer.announce(AccessibilityAnnouncement.controllerDisconnected)
+            }
         }
         let controllerName = session.connectedControllerName
         if controllerName != connectedControllerName {
