@@ -500,7 +500,11 @@ commit when a merge changes a guarantee.
   controller, including before auto-map completes. Suppressed for the pad
   being recorded, like `handle`. Pinned by
   `testStrikePlaysWithoutMappingAndSuppressesRecordingPad`
-  (PadSessionTests.swift).
+  (PadSessionTests.swift) for the core seam, and by `AppStateStrikeTests`
+  (AppStateStrikeTests.swift) for the app-layer wrapper: a tap plays, flashes,
+  and fires haptics before auto-map completes, leaves the activity log and
+  connection state untouched, and a nil outcome (out-of-range pad, release)
+  plays nothing.
 - Haptics seam: a mapped strike fires the injected `PadHaptics.trigger()`
   exactly when audio plays, on both `feed` and `midiData`; discovery feeds,
   unmapped notes, and note-offs never fire it. `init`'s `haptics:` parameter
