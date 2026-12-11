@@ -266,6 +266,61 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         unhooked.handleConfigurationChange()
     }
 
+    /// A restart that succeeds reports through `onRestartSuccess` — the
+    /// counterpart that lets the app layer clear a degrade flag an earlier
+    /// failed restart set, the moment audio is live again — and every
+    /// stopped-engine restart on either notification path reports it.
+    func testSuccessfulRestartReportsThroughOnRestartSuccessHook() async {
+        struct RestartFailure: Error {}
+        let playback = FakePlayback()
+        playback.simulateInterruption()
+        playback.restartError = RestartFailure()
+        let recovery = SystemAudioInterruptionRecovery()
+        recovery.startObserving(on: playback)
+        let failures = HandlerCounter()
+        let successes = HandlerCounter()
+        recovery.onRestartFailure = { _ in failures.count += 1 }
+        recovery.onRestartSuccess = { successes.count += 1 }
+        // The failed restart reports failure only (the hook fires through a
+        // main-actor Task, so await its report); the engine stays stopped.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recovery.onRestartFailure = { _ in
+                failures.count += 1
+                continuation.resume()
+            }
+            recovery.handleConfigurationChange()
+        }
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertEqual(successes.count, 0)
+        XCTAssertFalse(playback.isRunning)
+        // The same restart path succeeding now reports success: audio is
+        // live again, so the app layer's degrade flag has its clearing
+        // signal without waiting for a foreground return.
+        playback.restartError = nil
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recovery.onRestartSuccess = {
+                successes.count += 1
+                continuation.resume()
+            }
+            recovery.handleConfigurationChange()
+        }
+        XCTAssertEqual(successes.count, 1)
+        XCTAssertTrue(playback.isRunning, "the successful restart brings the engine back")
+        XCTAssertEqual(failures.count, 1, "a successful restart reports no failure")
+        // The ended-interruption path reports success too.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recovery.onRestartSuccess = {
+                successes.count += 1
+                continuation.resume()
+            }
+            recovery.handleInterruption(userInfo: [
+                "AVAudioSessionInterruptionType": 0,  // ended
+                "AVAudioSessionInterruptionOption": 1, // .shouldResume
+            ])
+        }
+        XCTAssertEqual(successes.count, 2)
+    }
+
     // MARK: Criterion 4 — the macOS factory is the no-op
 
     func testLaunchDefaultRecoveryIsNoOpOnNoniOSHosts() {

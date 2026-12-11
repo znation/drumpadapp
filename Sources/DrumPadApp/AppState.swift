@@ -414,6 +414,13 @@ final class AppState: ObservableObject {
             system.onRestartFailure = { [weak self] error in
                 self?.handleAudioRestartFailure(error)
             }
+            // The success counterpart: a notification-path restart that
+            // brings the engine back after an earlier failure cleared this
+            // state's degrade flag — audio is live again, the status note
+            // goes away without waiting for a foreground return.
+            system.onRestartSuccess = { [weak self] in
+                self?.handleAudioRestartSuccess()
+            }
         }
         // Retain the recovery for the life of the state (see the property
         // doc): its observer blocks capture it weakly.
@@ -495,6 +502,17 @@ final class AppState: ObservableObject {
     private func handleAudioRestartFailure(_ error: any Error) {
         logAudioFailure(stage: "engine restart", error: error)
         audioDegraded = true
+    }
+
+    /// Reports a notification-path restart that succeeded (the recovery's
+    /// `onRestartSuccess` hook): the engine is live again, so the degrade
+    /// flag a failed restart set clears here — the same "cleared when audio
+    /// is live again" contract `retryAudio()` and `restartAudioIfStopped()`
+    /// hold, and no stale "Audio unavailable" note survives a recovered
+    /// restart.
+    private func handleAudioRestartSuccess() {
+        guard audioDegraded else { return }
+        audioDegraded = false
     }
 
     /// One line naming the audio stage that failed and the error, so a

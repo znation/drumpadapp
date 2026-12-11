@@ -348,6 +348,36 @@ final class AppStateRecordTests: XCTestCase {
                       "a failed restart reported through the wired hook must flip audioDegraded, not vanish")
     }
 
+    /// The success half of the restart-hook wiring in
+    /// `AppState.startEngine`: the failure hook flips `audioDegraded` like
+    /// any other audio failure, and the success hook clears it when a
+    /// notification-path restart brings the engine back — so a recovered
+    /// restart never leaves a stale "Audio unavailable" note until the next
+    /// foreground return. Firing the wired hooks is what the iOS restart
+    /// recovery does; the hook, not the observer, is what this test
+    /// exercises (same pattern as the BEGAN-hook test above).
+    func testStartEngineWiresRestartHooksToFlagAndClearAudioDegraded() async throws {
+        struct RestartHookFailure: Error {}
+        let kit = try makeKit()
+        let recovery = SystemAudioInterruptionRecovery()
+        try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
+                                        sampleRate: 48_000,
+                                        interruptionRecovery: recovery)
+        let failure = try XCTUnwrap(recovery.onRestartFailure,
+                                    "startEngine must wire the restart-failure hook on a system recovery")
+        let success = try XCTUnwrap(recovery.onRestartSuccess,
+                                    "startEngine must wire the restart-success hook on a system recovery")
+        XCTAssertFalse(kit.state.audioDegraded)
+        // A failed restart flags the state degraded (logged, status-area).
+        failure(RestartHookFailure())
+        XCTAssertTrue(kit.state.audioDegraded)
+        // The successful restart that follows clears the flag: audio is
+        // live again.
+        success()
+        XCTAssertFalse(kit.state.audioDegraded,
+                       "a recovered restart must clear the degrade flag without waiting for a foreground return")
+    }
+
     /// The foreground re-entry abort: a gesture can outlive the transition
     /// that ended it (a missed `.background`), so the `.active` transition
     /// calls `abortRecordGesture()` again. The first abort disarms and stops

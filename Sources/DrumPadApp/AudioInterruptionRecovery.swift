@@ -81,6 +81,15 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     /// previews, and macOS hosts.
     var onRestartFailure: (@MainActor (any Error) -> Void)?
 
+    /// The success counterpart of `onRestartFailure` (set by
+    /// `AppState.startEngine` on the system instance, like its failure
+    /// half): runs on the main actor when a notification-path restart brings
+    /// the engine back, so the app layer clears `audioDegraded` — the flag a
+    /// failed restart set — the moment audio is live again, not only on the
+    /// next foreground return. Default nil — the no-op half for tests,
+    /// previews, and macOS hosts.
+    var onRestartSuccess: (@MainActor () -> Void)?
+
     private weak var playback: AudioPlaybackRestarting?
     private var tokens: [NSObjectProtocol] = []
 
@@ -141,11 +150,16 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     /// The shared restart path: a failed restart reports through
     /// `onRestartFailure` (main-actor hop, like the began handler) instead of
     /// being swallowed — the engine stays stopped, and the app layer logs and
-    /// surfaces the failure so the pads' silence is never signal-free.
+    /// surfaces the failure so the pads' silence is never signal-free. A
+    /// restart that succeeds reports through `onRestartSuccess`, so a
+    /// notification-path restart that undoes an earlier failure clears the
+    /// degraded flag the moment audio is live again.
     private func restartPlayback() {
         guard let playback else { return }
         do {
             try playback.restartIfStopped()
+            guard let handler = onRestartSuccess else { return }
+            Task { @MainActor in handler() }
         } catch {
             guard let handler = onRestartFailure else { return }
             Task { @MainActor in handler(error) }

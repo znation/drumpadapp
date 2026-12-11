@@ -839,11 +839,14 @@ commit when a merge changes a guarantee.
   the injectable `onRestartFailure` handler — set by `AppState.startEngine` on
   the system instance like `onInterruptionBegan` — which logs the failure and
   flips `audioDegraded` instead of letting the pads go silent with no signal.
-  Pinned by
+  The counterpart `onRestartSuccess` hook (wired in the same place) clears
+  `audioDegraded` when a notification-path restart succeeds, so a recovered
+  restart never leaves a stale "Audio unavailable" note behind. Pinned by
   `testInterruptionBeganInvokesHandlerOnceAndRestartsNothing`,
   `testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler`,
   `testMalformedOrMissingPayloadInvokesNothing`, and
-  `testFailedRestartReportsThroughOnRestartFailureHook`. The wiring half —
+  `testFailedRestartReportsThroughOnRestartFailureHook` and
+  `testSuccessfulRestartReportsThroughOnRestartSuccessHook`. The wiring half —
   `startEngine` attaching the hook to a `SystemAudioInterruptionRecovery`
   so a BEGAN interruption aborts the in-flight gesture — is pinned by
   `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`
@@ -912,7 +915,10 @@ commit when a merge changes a guarantee.
   the throw to `handleAudioRestartFailure` (logs stage "engine restart",
   flips `audioDegraded`), and `startEngine` holds the retry closure from
   every successful bring-up, so the next foreground return's `retryAudio()`
-  has the full bring-up available; a successful restart clears the flag.
+  has the full bring-up available; a successful restart clears the flag —
+  both through `restartAudioIfStopped()` and through the recovery's
+  `onRestartSuccess` hook when a notification-path restart brings the engine
+  back.
   Pinned by `testLaunchConfiguresAudioSessionExactlyOnce`,
   `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`,
   `testFailedLaunchMarksAudioDegradedForStatusArea`,
