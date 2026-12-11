@@ -76,6 +76,30 @@ private func beganPayload() -> [String: Any] {
      "AVAudioSessionInterruptionOption": 1]
 }
 
+// MARK: - Shared fixture
+
+/// The shared fixture of the observer's notification-path tests: an engine
+/// stopped by a simulated interruption, with a fresh
+/// `SystemAudioInterruptionRecovery` already observing it. Both come back
+/// because the tests pin the playback's restart outcome and the recovery's
+/// handler behavior.
+///
+/// Deliberately inline: the tests that need the engine RUNNING
+/// (`testRestartAfterSimulatedInterruptionFlipsFlagAndPlaysResume`,
+/// `testRestartIfStoppedWhileRunningIsNoOp`), that stop the engine
+/// mid-test (`testConfigurationChangeRestartsOnlyWhenStopped`), that never
+/// stop it (`testMalformedOrMissingPayloadInvokesNothing`), and
+/// `testStrikeAfterRecoveryRunsTheRecoveredPlayback`, whose state
+/// construction interleaves between the stop and the observation.
+private func makeInterruptedObservedPlayback() -> (playback: FakePlayback,
+                                                   recovery: SystemAudioInterruptionRecovery) {
+    let playback = FakePlayback()
+    playback.simulateInterruption()
+    let recovery = SystemAudioInterruptionRecovery()
+    recovery.startObserving(on: playback)
+    return (playback, recovery)
+}
+
 // MARK: - Tests
 
 @MainActor
@@ -128,20 +152,14 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     // MARK: Criterion 3 — the observer's interruption parsing
 
     func testInterruptionEndWithShouldResumeRestartsExactlyOnce() {
-        let playback = FakePlayback()
-        playback.simulateInterruption()
-        let recovery = SystemAudioInterruptionRecovery()
-        recovery.startObserving(on: playback)
+        let (playback, recovery) = makeInterruptedObservedPlayback()
         recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
         XCTAssertEqual(playback.startCount, 1)
         XCTAssertTrue(playback.isRunning)
     }
 
     func testInterruptionEndWithoutShouldResumeDoesNotRestart() {
-        let playback = FakePlayback()
-        playback.simulateInterruption()
-        let recovery = SystemAudioInterruptionRecovery()
-        recovery.startObserving(on: playback)
+        let (playback, recovery) = makeInterruptedObservedPlayback()
         // Ended, but no resume recommendation: leave the engine stopped.
         recovery.handleInterruption(userInfo: endedPayload(shouldResume: false))
         // A began interruption must never restart either.
@@ -172,10 +190,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     /// seam half of "an audio interruption ends the in-flight record
     /// gesture" (the launch wiring routes it to `abortRecordGesture()`).
     func testInterruptionBeganInvokesHandlerOnceAndRestartsNothing() async {
-        let playback = FakePlayback()
-        playback.simulateInterruption()
-        let recovery = SystemAudioInterruptionRecovery()
-        recovery.startObserving(on: playback)
+        let (playback, recovery) = makeInterruptedObservedPlayback()
         let counter = HandlerCounter()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             recovery.onInterruptionBegan = {
@@ -192,10 +207,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     /// The ended/`.shouldResume` restart path does NOT invoke the began
     /// handler (the inverted expectation must stay unfulfilled).
     func testInterruptionEndWithShouldResumeDoesNotInvokeBeganHandler() async {
-        let playback = FakePlayback()
-        playback.simulateInterruption()
-        let recovery = SystemAudioInterruptionRecovery()
-        recovery.startObserving(on: playback)
+        let (playback, recovery) = makeInterruptedObservedPlayback()
         let fired = expectation(description: "began handler must not fire on ENDED")
         fired.isInverted = true
         recovery.onInterruptionBegan = { fired.fulfill() }
@@ -231,11 +243,10 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     /// that succeeds reports nothing.
     func testFailedRestartReportsThroughOnRestartFailureHook() async {
         struct RestartFailure: Error {}
-        let playback = FakePlayback()
-        playback.simulateInterruption()
+        let (playback, recovery) = makeInterruptedObservedPlayback()
+        // Set before any restart trigger fires; `restartIfStopped` is the
+        // only reader, and the first trigger is below.
         playback.restartError = RestartFailure()
-        let recovery = SystemAudioInterruptionRecovery()
-        recovery.startObserving(on: playback)
         let failures = HandlerCounter()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             recovery.onRestartFailure = { _ in
@@ -269,11 +280,8 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     /// stopped-engine restart on either notification path reports it.
     func testSuccessfulRestartReportsThroughOnRestartSuccessHook() async {
         struct RestartFailure: Error {}
-        let playback = FakePlayback()
-        playback.simulateInterruption()
+        let (playback, recovery) = makeInterruptedObservedPlayback()
         playback.restartError = RestartFailure()
-        let recovery = SystemAudioInterruptionRecovery()
-        recovery.startObserving(on: playback)
         let failures = HandlerCounter()
         let successes = HandlerCounter()
         recovery.onRestartFailure = { _ in failures.count += 1 }
