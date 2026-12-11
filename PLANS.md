@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### Recorded session pads look identical to kit pads on the grid: every other pad state is visible on the main screen — learn mode arms an accent border, recording turns the pad solid red with its countdown, the test sweep flashes each pad, and mapping/connection read out in the status area — but a pad holding a session recording differs only inside the ⚙️ sheet ("Recorded this session" row) and in VoiceOver's label ("Pad N, recorded", `RootViewWording.padAccessibilityLabel(pad:recorded:)`): a sighted grown-up cannot see at a glance which pads still hold today's recordings on the product's whole surface, the 4×4 grid (grep of `RootView.swift` finds no recorded-state visual cue beyond the accessibility label, and docs/invariants.md pins "colors never change when a pad is recorded" with no additive marker) (planned 2026-12-11 by the plan role)
 
 **Goal.** A pad holding a session recording carries a small always-visible corner marker on the main-screen grid, so a grown-up can see which pads sound replaced until relaunch restores the kit defaults.

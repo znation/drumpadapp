@@ -831,6 +831,12 @@ final class AppState: ObservableObject {
         let parser = parsers[endpointID] ?? MIDIPacketParser()
         parsers[endpointID] = parser
         for event in parser.append(bytes) {
+            // Live play wins over the grown-ups diagnostic: a hardware
+            // strike (this is the real CoreMIDI seam — `MIDILink.deliver`
+            // feeds it, `feed` is only the simulated stand-in) ends any
+            // in-flight "Test all pads" sweep, the same call the other play
+            // paths make and a no-op when idle.
+            stopTestSweep()
             playStrike(routeStrike(event, from: endpoint))
         }
         sync()

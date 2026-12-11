@@ -5,7 +5,8 @@
 // early on cancellation, `stopTestSweep()` is a safe no-op when idle and
 // ends an in-flight sweep — the call the `.background` scene transition
 // makes — a second `toggleTestSweep()` ends the sweep it started, a
-// record press ends an in-flight sweep, and a hardware strike or an
+// record press ends an in-flight sweep, and a hardware strike (through
+// the simulated `feed` seam or the real CoreMIDI `midiData` seam) or an
 // on-screen tap ends it too.
 
 import XCTest
@@ -241,6 +242,37 @@ final class AppStateTestSweepTests: XCTestCase {
 
         await assertSweepEnded(state, audio,
                                flagMessage: "the hardware strike ends the in-flight sweep",
+                               countMessage: "the ended sweep never sounds the remaining pads")
+    }
+
+    /// A hardware strike through the real CoreMIDI seam ends an in-flight
+    /// sweep: `MIDILink.deliver` feeds decoded bytes to `midiData`, not to
+    /// the simulated `feed` stand-in, so `midiData` carries the same
+    /// `stopTestSweep()` call. Discovery strikes and the ending strike are
+    /// both raw note-on bytes; the ending strike sounds its own pad and the
+    /// sweep flag clears. (A missing `stopTestSweep()` in `midiData` would
+    /// leave the flag set with the count growing toward 16 — real hardware
+    /// play would keep fighting the diagnostic.)
+    func testCoreMIDIStrikeEndsAnInFlightSweep() async throws {
+        let (_, audio, state) = try await startSweepAndPark { s in
+            // Discovery strikes 1…16 complete auto-map before the sweep
+            // starts, so the ending strike routes to a real pad.
+            for note in 1...16 {
+                s.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                           bytes: [0x90, UInt8(note), 100])
+            }
+            XCTAssertTrue(s.isMapped, "16 discovery strikes complete auto-map")
+            s.toggleTestSweep()
+        }
+
+        let before = audio.calls.count
+        state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
+                       bytes: [0x90, 5, 127])
+        XCTAssertGreaterThan(audio.calls.count, before,
+                             "the hardware strike sounds through the normal path")
+
+        await assertSweepEnded(state, audio,
+                               flagMessage: "the CoreMIDI strike ends the in-flight sweep",
                                countMessage: "the ended sweep never sounds the remaining pads")
     }
 
