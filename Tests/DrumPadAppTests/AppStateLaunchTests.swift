@@ -234,7 +234,7 @@ final class AppStateLaunchTests: XCTestCase {
         let launch = AppStateLaunch()
         await launch.settled()
         guard case .success(let state) = launch.result else {
-            return XCTFail("expected .success, got \(launch.result)")
+            return XCTFail("expected .success, got \(String(describing: launch.result))")
         }
         XCTAssertNotNil(state.midiRetry, "a successful launch must wire the retry seam")
         // Whether the host's CoreMIDI client creation succeeds decides the

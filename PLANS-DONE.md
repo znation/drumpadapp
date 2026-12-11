@@ -19,7 +19,7 @@ only grows: search it with grep, or read one entry by its line range. Never read
 6. Pin test: new `StrictConcurrencyManifestTests` in `Tests/DrumPadAppTests`, following `ShippingManifestTests`' `#filePath` → `URL(fileURLWithPath:)` repo-file pattern: read `Package.swift` and assert both test targets' declarations carry `-strict-concurrency=complete`.
 7. docs/invariants.md: beside the `ShippingManifestTests` / `SourceImportManifestTests` pins, a bullet pinning the test-target flag to `StrictConcurrencyManifestTests`.
 
-**Files touched.** Package.swift, Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift, Tests/DrumPadAppTests/RootViewStatusTests.swift, Tests/DrumPadAppTests/PrivacyPromiseWordingTests.swift, Tests/DrumPadAppTests/AppStateLaunchTests.swift, Tests/DrumPadAppTests/StrictConcurrencyManifestTests.swift (new), Tests/DrumPadCoreTests/ConnectionTrackerTests.swift, Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift, docs/invariants.md.
+**Files touched.** Package.swift, Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift, Tests/DrumPadAppTests/RootViewStatusTests.swift, Tests/DrumPadAppTests/PrivacyPromiseWordingTests.swift, Tests/DrumPadAppTests/AppStateLaunchTests.swift, Tests/DrumPadAppTests/StrictConcurrencyManifestTests.swift (new), Tests/DrumPadAppTests/PackageSettingsTests.swift (existing — its inverse "test targets stay unflagged" pin was removed and the flag count raised to four), Tests/DrumPadCoreTests/ConnectionTrackerTests.swift, Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift, docs/invariants.md.
 
 **Acceptance criteria** (all met 2026-12-11).
 
