@@ -315,8 +315,8 @@ section title lives in exactly one file across the set, and every file stays und
   (`noteMIDIStartFailure()`, idempotent), the grown-ups sheet names it
   (`GrownUpsSheet.midiStartFailedRow`, rendered above the Bluetooth blocker
   row while the flag is raised), the main screen mirrors the cause with its
-  own wording (`RootView.midiStartFailedNote`, see the RootView status-area
-  section below), and every `.active` scene transition retries
+  own wording (`RootView.midiStartFailedNote`, see the RootView section in
+  docs/invariants-app-layer.md), and every `.active` scene transition retries
   the link (`sceneBecameActive()` → `retryMIDILink()`, which clears the flag
   only when the retry finds `MIDILink.isLive` true). Pinned by
   `testClientCreationFailureFiresTheStartFailureHookWithTheClientStatus`,
@@ -483,7 +483,7 @@ section title lives in exactly one file across the set, and every file stays und
   (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift). The store-level
   endpoint-lifecycle guarantees (first-seen order, reappearance in place,
   dormancy, boundedness) are pinned by the same file; see the PadSession
-  endpoint lifecycle section above.
+  endpoint lifecycle section in docs/invariants-padsession.md.
 
 - `PortSelector.padNoteRange(from:)` anchors the pad-note range at the FIRST
   connection (first-seen order) holding ≥16 distinct notes with a fully

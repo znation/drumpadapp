@@ -23,7 +23,7 @@
   above the Bluetooth blocker row (root cause first) only while
   `appState.midiStartFailed` is raised — the flag `MIDILink.onStartFailure`
   raises via `AppState.noteMIDIStartFailure()` and clears on a successful
-  foreground retry (see the MIDILink section above). Pinned by
+  foreground retry (see the MIDILink section in docs/invariants.md). Pinned by
   `testMIDIStartFailedRowOnlyWhenFlagRaised`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
   The Remap row's title is likewise pure static
@@ -31,10 +31,10 @@
   while no pad is armed, "Stop learning" while one is. Both wordings are
   pinned by `GrownUpsSheetWordingTests.swift` (Tests/DrumPadAppTests/).
   No host-side SwiftUI test exists;
-  the underlying state contracts are pinned by the AppState sections above
-  (learn-mode consumption, `clearRemap` persistence, `restorePadSounds`,
-  volume clamping) —
-  the gate itself is verified on a device.
+  the underlying state contracts are pinned by the AppState sections in
+  docs/invariants-appstate.md (learn-mode consumption, `clearRemap`
+  persistence, `restorePadSounds`, volume clamping) — the gate itself is
+  verified on a device.
   VoiceOver operability: each gated row announces as a button
   (`.accessibilityAddTraits(.isButton)`) and its default accessibility
   action fires the row's own gated closure (`onLongPress`) — VoiceOver's
