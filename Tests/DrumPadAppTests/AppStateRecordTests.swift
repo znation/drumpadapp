@@ -150,6 +150,26 @@ final class AppStateRecordTests: XCTestCase {
         return outcome
     }
 
+    /// The "session not poisoned" half of the abort tests: after an aborted
+    /// gesture, a fresh long-press on pad 4 arms and commits normally — arms
+    /// on tick, starts the second capture, and the release replaces pad 4's
+    /// voice exactly once. `testForegroundReentry…` keeps its extra
+    /// samples/audition pins after this call; the pending-candidate and
+    /// disconnect abort tests stay inline — they re-arm pad 3, a different
+    /// contract.
+    private func assertFreshGestureArmsAndCommits(_ kit: RecordKit) async {
+        kit.clock.time = 1.0
+        await kit.state.recordPress(pad: 4)
+        kit.clock.time = 1.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 4)
+        XCTAssertEqual(kit.mic.startCalls, 2)
+        kit.clock.time = 2.2  // release clock past the minimum-duration floor
+        await kit.state.recordRelease()
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
+    }
+
     // MARK: - Arm + manual stop with commit
 
     /// The record gesture's arm and commit announce through the
@@ -545,16 +565,7 @@ final class AppStateRecordTests: XCTestCase {
 
         // A fresh long-press on another pad arms and commits normally: the
         // interruption abort left the session unpoisoned.
-        kit.clock.time = 1.0
-        await kit.state.recordPress(pad: 4)
-        kit.clock.time = 1.6
-        await kit.state.tickRecordGesture()
-        XCTAssertEqual(kit.state.recordingPad, 4)
-        XCTAssertEqual(kit.mic.startCalls, 2)
-        kit.clock.time = 2.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
-        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
-        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
+        await assertFreshGestureArmsAndCommits(kit)
     }
 
     /// The wiring half of the interruption guarantee, which lives in
@@ -675,16 +686,7 @@ final class AppStateRecordTests: XCTestCase {
 
         // A fresh long-press on another pad arms and commits normally:
         // the aborted gestures left the session unpoisoned.
-        kit.clock.time = 1.0
-        await kit.state.recordPress(pad: 4)
-        kit.clock.time = 1.6
-        await kit.state.tickRecordGesture()
-        XCTAssertEqual(kit.state.recordingPad, 4)
-        XCTAssertEqual(kit.mic.startCalls, 2)
-        kit.clock.time = 2.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
-        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
-        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
+        await assertFreshGestureArmsAndCommits(kit)
         XCTAssertEqual(kit.audio.replaceCalls.first?.samples, [1.0, -0.5])
         XCTAssertEqual(kit.audio.calls.count, 1,
                        "the fresh commit after abort auditions once")
