@@ -93,14 +93,6 @@ public final class MIDIPacketParser {
                 let velocity = (status & 0xF0) == 0x90
                     ? Int(pendingData[1])   // note-on: keep velocity (0 = release)
                     : 0                     // note-off: always a release
-                // MIDI 1.0 contract: note and velocity are both 7-bit (0-127).
-                // A byte with the high bit set (128-255) is a status byte and
-                // cannot appear as data; reject the event to enforce the MIDI
-                // boundary at the parser entry point.
-                guard MIDINote.isValid(note), velocity <= 127 else {
-                    pendingData = []
-                    continue
-                }
                 events.append(PadEvent(note: note, velocity: velocity))
                 pendingData = []
             }

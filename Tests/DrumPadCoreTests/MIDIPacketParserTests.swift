@@ -137,22 +137,32 @@ final class MIDIPacketParserTests: XCTestCase {
         XCTAssertEqual(events[0].velocity, 0)
     }
 
-    func testParserRejectsVelocityAboveMIDIRange() {
+    func testHighBitByteAsVelocityDiscardsPartialAndEmitsNothing() {
         let parser = MIDIPacketParser()
-        // MIDI spec: note-on velocity is 0-127 (7-bit data byte). A byte
-        // with the high bit set (128-255) is a status byte and cannot
-        // appear as data; a velocity byte 200 (0xC8) is invalid. The parser
-        // must reject it to enforce the MIDI note/velocity boundary at the
-        // byte-stream entry point.
+        // MIDI 1.0 structure: every byte with the high bit set (128-255) is
+        // a status byte, so only 7-bit bytes (0-127) can ever be buffered as
+        // note/velocity data — an out-of-range data byte is structurally
+        // impossible. A high bit byte where velocity was expected (200 =
+        // 0xC8, program change) is handled as a status byte: it discards the
+        // partial note message and emits no PadEvent.
         let events = parser.append([0x90, 60, 200])
-        XCTAssertEqual(events.count, 0, "velocity 200 is outside MIDI velocity range 0-127 and must be rejected")
+        XCTAssertEqual(events.count, 0, "a high-bit byte mid-message must emit no PadEvent")
+        // The partial message was discarded: running status is gone, so a
+        // trailing data byte emits nothing on its own.
+        XCTAssertTrue(parser.append([70]).isEmpty)
+        // A fresh note message decodes normally afterward.
+        let after = parser.append([0x91, 71, 72])
+        XCTAssertEqual(after.count, 1)
+        XCTAssertEqual(after[0].note, 71)
+        XCTAssertEqual(after[0].velocity, 72)
     }
 
-    func testParserRejectsNoteAboveMIDIRange() {
+    func testHighBitByteInNoteSlotEmitsNothing() {
         let parser = MIDIPacketParser()
-        // MIDI spec: note number is 0-127 (7-bit). A note byte 200 (0xC8)
-        // is invalid and must be rejected by the parser.
+        // Same structural fact in the note slot: 200 (0xC8) is a status
+        // byte, not note data — the second 7-bit byte arrives with no
+        // running status, so nothing is emitted.
         let events = parser.append([0x90, 200, 100])
-        XCTAssertEqual(events.count, 0, "note 200 is outside MIDI note range 0-127 and must be rejected")
+        XCTAssertEqual(events.count, 0, "a high-bit byte in the note slot must emit no PadEvent")
     }
 }
