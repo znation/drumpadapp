@@ -197,6 +197,12 @@ struct GrownUpsSheet: View {
                         Text(Self.controllerRow(name: nil))
                             .foregroundStyle(.secondary)
                     }
+                    // MIDI start-failure read-out: when CoreMIDI refused the
+                    // client or input port, name the cause above the
+                    // Bluetooth blocker row — a refused start is a root cause
+                    // the user cannot see from the Bluetooth state, and the
+                    // app retries it on the next foreground return.
+                    ReadoutRow(text: Self.midiStartFailedRow(midiStartFailed: appState.midiStartFailed))
                     // Bluetooth blocker read-out: when Bluetooth is denied
                     // for DrumPad or off on the device and no endpoint is
                     // connected, say why no pad is found and where to fix
@@ -333,6 +339,18 @@ struct GrownUpsSheet: View {
         guard captureFailed else { return nil }
         return "The last recording didn't take — that pad still plays its "
             + "original sound. Hold the pad again to try once more."
+    }
+
+    /// The Connection section's MIDI start-failure read-out: nil while the
+    /// link started cleanly, otherwise the exact pinned wording naming the
+    /// refusal and the automatic foreground retry. Pinned by
+    /// `GrownUpsSheetWordingTests`. The flag itself
+    /// (`AppState.midiStartFailed`) is the mirror this reads, raised by
+    /// `MIDILink.onStartFailure`.
+    static func midiStartFailedRow(midiStartFailed: Bool) -> String? {
+        guard midiStartFailed else { return nil }
+        return "DrumPad could not start its MIDI system, so no controller "
+            + "can connect. DrumPad retries on the next foreground return."
     }
 
     /// One monitor row: "Note 60 · vel 100 · pad 6" for a routed strike —

@@ -101,6 +101,66 @@ final class MIDILinkStartTests: XCTestCase {
         XCTAssertEqual(recorder.disposedClients, [], "nothing to dispose")
     }
 
+    /// A refused client creation is REPORTED, not swallowed: the hook fires
+    /// once with the refused call's client status (the app raises
+    /// `midiStartFailed` from it, names it in the grown-ups sheet, and
+    /// retries on foreground return).
+    func testClientCreationFailureFiresTheStartFailureHookWithTheClientStatus() throws {
+        let state = try makeState(clock: Clock())
+        let recorder = Recorder()
+        recorder.createClientStatus = 42 // any non-noErr refusal
+        let link = MIDILink(appState: state, backend: makeBackend(recorder))
+        var firedStatuses: [Int] = []
+        link.onStartFailure = { firedStatuses.append($0) }
+
+        link.start()
+        XCTAssertEqual(firedStatuses, [42],
+                       "a refused client creation must report its status exactly once")
+        XCTAssertFalse(link.isLive, "a refused start leaves the link inert")
+    }
+
+    /// A refused port creation is REPORTED with the PORT status (after the
+    /// client it already created is disposed — the existing guarantee, which
+    /// this test leaves unmodified in spirit but re-checks here since the
+    /// hook fires on the same path).
+    func testPortCreationFailureFiresTheStartFailureHookWithThePortStatus() throws {
+        let state = try makeState(clock: Clock())
+        let recorder = Recorder()
+        recorder.createPortStatus = 7
+        let link = MIDILink(appState: state, backend: makeBackend(recorder))
+        var firedStatuses: [Int] = []
+        link.onStartFailure = { firedStatuses.append($0) }
+
+        link.start()
+        XCTAssertEqual(firedStatuses, [7],
+                       "a refused port creation must report its status exactly once")
+        XCTAssertFalse(link.isLive)
+        XCTAssertEqual(recorder.disposedClients, [0xBEEF],
+                       "the port-failure dispose guarantee still holds")
+    }
+
+    /// `isLive` is the retry seam's tell: false after a refused start (the
+    /// client ref stays 0), true once a start succeeds — and the hook never
+    /// fires on the successful path.
+    func testIsLiveIsFalseAfterAFailedStartAndTrueAfterASuccessfulOne() throws {
+        let state = try makeState(clock: Clock())
+        let recorder = Recorder()
+        let link = MIDILink(appState: state, backend: makeBackend(recorder))
+        var firedStatuses: [Int] = []
+        link.onStartFailure = { firedStatuses.append($0) }
+        XCTAssertFalse(link.isLive, "a fresh link has no client yet")
+
+        recorder.createClientStatus = 3
+        link.start()
+        XCTAssertFalse(link.isLive, "a refused start leaves no client")
+
+        recorder.createClientStatus = noErr
+        link.start()
+        XCTAssertTrue(link.isLive, "a successful start installs the client")
+        XCTAssertEqual(firedStatuses, [3],
+                       "only the refused attempt fires the hook; success never does")
+    }
+
     // MARK: - rescan() enumeration-seam failures
 
     /// The full lifecycle seam for rescan tests: the creation calls succeed

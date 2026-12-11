@@ -1113,6 +1113,26 @@ commit when a merge changes a guarantee.
   creation disposes nothing (no client exists) and requests no port. Pinned
   by `MIDILinkStartTests` (port-failure disposes + retry rebuilds;
   client-failure disposes nothing, no port requested).
+- A refused `MIDILink.start()` is reported, not swallowed: `start()` fires
+  `onStartFailure` with the refused call's `OSStatus` on both failure paths
+  (before returning; the client ref stays 0, so the link stays inert and
+  retryable). `AppState` raises `midiStartFailed` from that hook
+  (`noteMIDIStartFailure()`, idempotent), the grown-ups sheet names it
+  (`GrownUpsSheet.midiStartFailedRow`, rendered above the Bluetooth blocker
+  row while the flag is raised), and every `.active` scene transition retries
+  the link (`sceneBecameActive()` → `retryMIDILink()`, which clears the flag
+  only when the retry finds `MIDILink.isLive` true). Pinned by
+  `testClientCreationFailureFiresTheStartFailureHookWithTheClientStatus`,
+  `testPortCreationFailureFiresTheStartFailureHookWithThePortStatus`,
+  `testIsLiveIsFalseAfterAFailedStartAndTrueAfterASuccessfulOne`
+  (Tests/DrumPadAppTests/MIDILinkStartTests.swift),
+  `testSceneBecameActiveRetriesAMIDILinkThatFailedToStart`
+  (Tests/DrumPadAppTests/AppStateLaunchTests.swift), and
+  `testMIDIStartFailedRowOnlyWhenFlagRaised`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift). The hook is wired
+  onto the link before the launch-time `start()` in `AppStateLaunch`, so a
+  launch-time refusal reaches the flag too (verified by reading the launch
+  task; host tests inject no failing CoreMIDI backend).
 - The remaining CoreMIDI wiring (source enumeration, notification callbacks)
   is verified only on a device (no host-side test exists for it).
 
@@ -1374,7 +1394,16 @@ commit when a merge changes a guarantee.
   the endpoint the app sees, or "No controller connected" when nil
   (`appState.connectedControllerName` is the mirror it reads) —
   tap-free text, a pure read-out of the AppState mirror, same harmlessness
-  class as reading About. The Remap row's title is likewise pure static
+  class as reading About. The Connection section also carries the
+  MIDI start-failure row: `GrownUpsSheet.midiStartFailedRow(midiStartFailed:)`
+  renders the exact pinned wording directly after the controller row and
+  above the Bluetooth blocker row (root cause first) only while
+  `appState.midiStartFailed` is raised — the flag `MIDILink.onStartFailure`
+  raises via `AppState.noteMIDIStartFailure()` and clears on a successful
+  foreground retry (see the MIDILink section above). Pinned by
+  `testMIDIStartFailedRowOnlyWhenFlagRaised`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
+  The Remap row's title is likewise pure static
   wording through `GrownUpsSheet.remapRowTitle(learningPad:)`: "Start remap"
   while no pad is armed, "Stop learning" while one is. Both wordings are
   pinned by `GrownUpsSheetWordingTests.swift` (Tests/DrumPadAppTests/).

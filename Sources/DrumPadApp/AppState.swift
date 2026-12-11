@@ -90,6 +90,21 @@ final class AppState: ObservableObject {
     /// → `restartAudioIfStopped()` / `retryAudio()`). Cleared when audio is
     /// live again — a successful retry or a successful restart.
     @Published private(set) var audioDegraded: Bool = false
+    /// True when a `MIDILink.start()` attempt was refused by CoreMIDI (the
+    /// client or its input port): the link is inert, so no controller can
+    /// connect and the status reads the same zero-signal state as every
+    /// connection problem. Set through `noteMIDIStartFailure()` (the hook
+    /// `AppStateLaunch` wires into `MIDILink.onStartFailure` before the
+    /// launch-time `start()`), named by the grown-ups sheet's Connection
+    /// row (`GrownUpsSheet.midiStartFailedRow`), and retried on every
+    /// foreground return (`sceneBecameActive` → `retryMIDILink()`). Cleared
+    /// when a retry finds the link live again.
+    @Published private(set) var midiStartFailed: Bool = false
+    /// The retry closure `retryMIDILink()` runs: the launch wires it to
+    /// `MIDILink.start()` + `isLive` (both idempotent / side-effect-free
+    /// on a live link), returning whether the link came up. Internal so
+    /// `sceneBecameActive()`'s foreground retry and its tests can reach it.
+    var midiRetry: (() -> Bool)?
     /// The audio bring-up / degraded-recovery seam
     /// (Sources/DrumPadApp/AudioBringUp.swift): owns the bring-up path,
     /// the held retry closure, and the "never silent" failure contract;
@@ -423,6 +438,24 @@ final class AppState: ObservableObject {
     /// body): re-arms the audio engine on foreground return.
     func restartAudioIfStopped() {
         bringUp.restartAudioIfStopped()
+    }
+
+    /// Reports a refused `MIDILink.start()` attempt: raises
+    /// `midiStartFailed` (idempotent — the hook fires on every failed
+    /// attempt, including retries).
+    func noteMIDIStartFailure() {
+        midiStartFailed = true
+    }
+
+    /// Retries a failed MIDI link start on foreground return: a no-op
+    /// unless the flag is set; when the held retry closure reports the link
+    /// live again, the flag clears (the sheet's row disappears). A retry
+    /// that is refused again keeps the flag for the next transition.
+    func retryMIDILink() {
+        guard midiStartFailed, let retry = midiRetry else { return }
+        if retry() {
+            midiStartFailed = false
+        }
     }
 
     /// The kit sound assigned to a pad, or `nil` outside `PadLayout.padRange`

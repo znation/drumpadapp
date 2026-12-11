@@ -113,19 +113,43 @@ final class MIDILink {
     private var port: MIDIPortRef = 0
     private var connections: [String: (endpoint: MIDIEndpointRef, identity: SourceIdentity, identityRefCon: UnsafeMutableRawPointer?)] = [:]
 
+    /// Fires with the refused call's `OSStatus` when `start()` cannot bring
+    /// the link up (client or input-port creation refused) — the report
+    /// half of the failure contract: without it a refused start leaves the
+    /// same zero-signal state as every connection problem and nothing in
+    /// the app names the cause. `AppState.noteMIDIStartFailure()` is the
+    /// consumer; the flag it raises drives the grown-ups sheet's row and
+    /// the foreground retry (`AppState.retryMIDILink`). Fires on every
+    /// failed attempt (the retry may fail again); `start()` is
+    /// synchronous on the main actor, so the call is direct.
+    var onStartFailure: (@MainActor (Int) -> Void)?
+
+    /// Whether the CoreMIDI client exists: true after a successful
+    /// `start()`, false after a refused one (both failure paths leave the
+    /// client ref at 0). The retry seam reads it to tell recovery from a
+    /// second refusal.
+    var isLive: Bool { client != 0 }
+
     init(appState: AppState, backend: MIDILinkBackend = .live) {
         self.appState = appState
         self.backend = backend
     }
 
     /// Creates the CoreMIDI client and input port and connects all current
-    /// sources. Idempotent; failures leave the link inert (the app still
-    /// runs — the dot simply stays disconnected).
+    /// sources. Idempotent. A refused creation is reported through
+    /// `onStartFailure` with the failing `OSStatus` and leaves the link
+    /// inert (the app still runs), retryable by a later `start()`; the
+    /// report is what lets the app name the failure (the grown-ups sheet's
+    /// row) and retry it on the next foreground return instead of the dot
+    /// staying disconnected forever with no named cause.
     func start() {
         guard client == 0 else { return }
         let (clientStatus, newClient) = backend.createClient(
             Self.notifyCallback, Unmanaged.passUnretained(self).toOpaque())
-        guard clientStatus == noErr else { return }
+        guard clientStatus == noErr else {
+            onStartFailure?(Int(clientStatus))
+            return
+        }
         client = newClient
         let (portStatus, newPort) = backend.createPort(
             client, Self.readCallback, Unmanaged.passUnretained(self).toOpaque())
@@ -138,6 +162,7 @@ final class MIDILink {
             // one. The app still runs — the dot simply stays disconnected.
             backend.disposeClient(client)
             client = 0
+            onStartFailure?(Int(portStatus))
             return
         }
         port = newPort

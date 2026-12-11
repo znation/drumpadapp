@@ -165,6 +165,56 @@ final class AppStateLaunchTests: XCTestCase {
         XCTAssertTrue(fake.keptAwakeCalls.isEmpty)
     }
 
+    func testSceneBecameActiveRetriesAMIDILinkThatFailedToStart() async {
+        // The MIDI half of the foreground retry: a refused link start
+        // (`midiStartFailed`) is retried on every `.active` transition —
+        // a transient system refusal recovers without an app restart. The
+        // flag clears only when the retry closure reports the link live;
+        // a second refusal keeps it for the next transition; a state whose
+        // flag was never raised never calls the closure at all.
+        let launch = AppStateLaunch()
+        await launch.settled()
+        guard case .success(let state) = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+
+        // (a) Flag set + retry succeeds: the transition clears the flag.
+        var retryCalls = 0
+        state.noteMIDIStartFailure()
+        state.noteMIDIStartFailure() // idempotent: the hook fires per attempt
+        XCTAssertTrue(state.midiStartFailed)
+        state.midiRetry = {
+            retryCalls += 1
+            return true
+        }
+        launch.sceneBecameActive()
+        XCTAssertEqual(retryCalls, 1)
+        XCTAssertFalse(state.midiStartFailed,
+                       "a successful link retry must clear the start-failed flag")
+
+        // (b) Flag set + retry refused again: the flag survives the
+        // transition for the next foreground return.
+        state.noteMIDIStartFailure()
+        state.midiRetry = { false }
+        launch.sceneBecameActive()
+        XCTAssertTrue(state.midiStartFailed,
+                      "a refused retry must stay flagged, not silently pretend recovery")
+
+        // (c) Flag unset: the retry closure is never called.
+        state.noteMIDIStartFailure()
+        state.midiRetry = { true }
+        launch.sceneBecameActive()
+        XCTAssertFalse(state.midiStartFailed) // cleared by the successful retry
+        retryCalls = 0
+        state.midiRetry = {
+            retryCalls += 1
+            return false
+        }
+        launch.sceneBecameActive()
+        XCTAssertEqual(retryCalls, 0,
+                       "a healthy link must never run the retry closure")
+    }
+
     func testRestartAudioIfStoppedForwardsToRestartableBackend() async throws {
         // The conditional cast is the whole contract: a backend conforming
         // to `AudioPlaybackRestarting` gets exactly one restart per call;

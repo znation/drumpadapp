@@ -121,6 +121,20 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertNil(GrownUpsSheet.captureFailedRow(captureFailed: false))
     }
 
+    /// The Connection section's MIDI start-failure row renders only while
+    /// `midiStartFailed` is raised: the exact pinned wording (naming the
+    /// refusal and the automatic foreground retry), and nil otherwise. A
+    /// flipped branch would either nag a grown-up whose MIDI link started
+    /// or hide the only signal that CoreMIDI refused the link — the state
+    /// that otherwise looks identical to "no controller around".
+    func testMIDIStartFailedRowOnlyWhenFlagRaised() {
+        XCTAssertEqual(
+            GrownUpsSheet.midiStartFailedRow(midiStartFailed: true),
+            "DrumPad could not start its MIDI system, so no controller "
+                + "can connect. DrumPad retries on the next foreground return.")
+        XCTAssertNil(GrownUpsSheet.midiStartFailedRow(midiStartFailed: false))
+    }
+
     /// The Connection section's Bluetooth blocker row renders only on the
     /// two definitive negatives: the exact pinned wording for `.denied`
     /// (naming the Settings-app fix) and `.poweredOff` (naming the device

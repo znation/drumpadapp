@@ -57,6 +57,17 @@ final class AppStateLaunch: ObservableObject {
                 // the failure branch below never touches the idle timer.
                 screenAwake.setKeptAwake(true)
                 let link = MIDILink(appState: state)
+                // Wire the failure report and the retry seam BEFORE the
+                // first start(): a launch-time refusal must reach
+                // `midiStartFailed` (the sheet names it, the next
+                // foreground return retries it) rather than vanish into
+                // the same zero-signal state as every connection problem.
+                link.onStartFailure = { _ in state.noteMIDIStartFailure() }
+                state.midiRetry = { [weak link] in
+                    guard let link else { return false }
+                    link.start()
+                    return link.isLive
+                }
                 link.start()
                 midiLink = link
                 flashTimer = Timer.scheduledTimer(withTimeInterval: Self.flashTickInterval,
@@ -109,13 +120,20 @@ final class AppStateLaunch: ObservableObject {
     /// touches the idle timer or the engine. A degraded launch (audio
     /// configuration or engine start threw at launch) also retries the audio
     /// bring-up on every transition, so the pads can recover without an app
-    /// restart.
+    /// restart. A refused MIDI link start (`midiStartFailed`) is retried on
+    /// the same transition.
     func sceneBecameActive() {
         guard case .success(let state) = result else { return }
         screenAwake.setKeptAwake(true)
         state.restartAudioIfStopped()
         if state.audioDegraded {
             Task { await state.retryAudio() }
+        }
+        // A refused MIDI link start is retryable here too: a transient
+        // system refusal recovers without an app restart (the flag clears
+        // only when the link is live again).
+        if state.midiStartFailed {
+            state.retryMIDILink()
         }
     }
 }
