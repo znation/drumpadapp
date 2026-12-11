@@ -115,4 +115,84 @@ plan owns that file — this plan must not edit it).
 4. A conversion that cannot proceed (e.g. target rate 0 or a format the converter rejects) returns nil and still deletes the temp file — the gesture sees "no capture" and discards, so nothing wrong-speed is ever committed.
 5. `swift build` and `swift test` pass; the AppState section's mic-seam bullet in docs/invariants.md states the conversion guarantee and names the pinning test.
 
+### A preset/bank switch mid-session re-arms auto-map instead of silencing the grid (planned 2026-12-11 by the plan role)
+
+**Goal.** The SMC-PAD's note numbers vary by preset/bank (PLAN.md §4: 1–16 in one
+preset, 101–116 in another; §13 rates this a High risk), and the brief demands the
+mapping be number-agnostic with zero-config auto-map. Today a mid-session bank switch
+kills the grid until relaunch: `PadMapper.observe` ignores every note once
+`isMapped` is true (`Sources/DrumPadCore/PadMapper.swift`), and `PadSession.handle`
+step 2 drops any strike whose note is not in the mapped set (`MIDIFilter.isPadNote`
+over the selected connections' notes, `Sources/DrumPadCore/PadSession.swift`) — the
+child strikes pads, nothing sounds, and the status line still says "Ready". Grep finds
+no re-arm/rediscoverty path anywhere in `Sources/` or the archives: every finished
+plan maps presets at first launch, none recovers a switch.
+
+**Approach.** Core-only — no app-layer change. The existing status-line mirror
+(`AppState.isMapped`/`autoMapObservedCount` in `sync()`, `RootView.statusText`) already
+flips back to "Listening for pads… n/16" whenever the session is unmapped, so recovery
+is visible for free once the session re-enters discovery.
+
+1. `Sources/DrumPadCore/PadMapper.swift` — add a re-arm seam: a `hasManualBindings:
+   Bool` computed property (`!manuallyRemappedNotes.isEmpty`) and a
+   `rearmForRediscoverty()` that clears `padForNote`, `noteForPad`, `observedNotes`,
+   and sets `isMapped = false` (it must only ever run when there are no manual
+   bindings — document that precondition; the caller gates on `hasManualBindings`).
+2. `Sources/DrumPadCore/DiscoveryState.swift` — add `EndpointNoteStore.clearNotes(id:
+   String)` clearing one collector's `notes` set while keeping the collector, its
+   endpoint info, and its live marking (the reappearance-keeps-collector guarantee is
+   untouched; only the stale bank's notes go).
+3. `Sources/DrumPadCore/PadSession.swift` — in `handle`, on the path where the event
+   was a strike (`velocity > 0`) with a valid in-range note that `MIDIFilter.isPadNote`
+   rejects, while the mapper was mapped when the call started and
+   `!mapper.hasManualBindings`: re-arm — call `store.clearNotes(id:)` for the event's
+   endpoint, `mapper.rearmForRediscoverty()`, then `store.observe(event, from: endpoint)`
+   again so the triggering strike occupies the first discovery slot — and return nil
+   (discovery semantics: nothing triggers until mapping re-completes). Any other
+   rejected note (release, out-of-range, or a session holding manual bindings) keeps
+   today's silent drop. A grown-up who remapped keeps their bindings through a bank
+   switch and must use the sheet's "Reset remap" to recover — deliberately, because
+   silently discarding a saved grown-ups configuration is worse than a silent grid an
+   adult can fix. `feedMapperUntilMapped()` then re-collects the new bank's notes as
+   they are struck; the old notes are gone from the store, so the re-map cannot mix
+   banks. A bank switch during an in-flight record gesture does not touch recording
+   state — the gesture commits normally.
+
+No AVFoundation, no CoreMIDI, no SwiftUI: builds and tests with `swift test`.
+
+**Files touched.** `Sources/DrumPadCore/PadMapper.swift`,
+`Sources/DrumPadCore/DiscoveryState.swift`, `Sources/DrumPadCore/PadSession.swift`,
+`Tests/DrumPadCoreTests/PadSessionTests.swift`, `docs/invariants.md` (a new bullet in
+the PadSession section: a bank switch re-arms discovery only for manual-binding-free
+sessions, naming the pinning tests). `Package.swift` untouched; no app-layer file is
+edited (the status line follows from the existing mirror).
+
+**Acceptance criteria.**
+
+1. **A bank switch recovers the grid.** A session auto-mapped on notes 1…16: a strike
+   of note 20 (velocity 127) returns nil, `isMapped` flips to false, and
+   `autoMapObservedCount` reads 1 (the triggering strike occupies the first slot).
+   Strikes of the old notes (e.g. 5) now return nil. Strikes of 101…115 (15 more
+   distinct notes) complete the re-map on the 16th distinct note; then strike 101
+   routes to pad 1 and strike 115 to pad 15 (ascending order over [20, 101…115]:
+   20→pad 0), and `isMapped` reads true again. Pinned as a new
+   `PadSessionTests` test (e.g. `testBankSwitchStrikeReArmsDiscoveryAndReMapCompletes`).
+2. **Manual bindings survive a bank switch.** After `remap(note: 3, toPad: 7)`, a
+   strike of unmapped note 20 returns nil but does NOT re-arm: `isMapped` stays true,
+   note 3 still routes to pad 7, and note 5 still routes to its auto-mapped pad.
+   Pinned as a new test (e.g. `testBankSwitchDoesNotRearmWhenManualBindingsExist`).
+3. **Only real strikes re-arm.** A velocity-0 release of note 20 and an out-of-range
+   note 200 leave a mapped session untouched: `isMapped` stays true and old-note
+   strikes still route (the existing release/out-of-range guards keep holding).
+   Pinned as a new test (e.g. `testReleaseAndOutOfRangeNotesNeverRearm`).
+4. **The switch clears only the triggering endpoint's stale notes.** With two
+   endpoints observed, a re-arm strike from endpoint A empties A's collector except
+   the re-observed triggering note, while endpoint B's collector still holds its
+   notes (asserted through the store's `connections()`/`liveConnections()` surface in
+   a core test). Pinned as a new test (e.g. `testRearmClearsOnlyTriggeringEndpointNotes`).
+5. Every existing discovery, mapping, remap, and record-lifecycle test passes
+   unchanged, and `swift build` and `swift test` pass.
+6. `docs/invariants.md`'s new PadSession bullet states the re-arm guarantee and names
+   the pinning tests from criteria 1–4.
+
 ## Done
