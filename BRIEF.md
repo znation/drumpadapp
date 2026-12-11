@@ -16,7 +16,7 @@ Constraints:
 - Native iPadOS app: Swift/SwiftUI, landscape-first, large touch targets for small fingers.
 - Audio through AVAudioEngine (16 preloaded one-shot voices, velocity → gain); MIDI through CoreMIDI. No third-party audio SDKs, no backend, no analytics, no accounts.
 - Cheap in both senses: buildable by a solo developer in weeks; sold free or about $3 one-time, no IAP or subscriptions.
-- Privacy-clean: App Store label "Data Not Collected"; Microphone is the only permission.
+- Privacy-clean: App Store label "Data Not Collected"; Microphone and Bluetooth are the only permissions.
 
 Not this:
 

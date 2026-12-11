@@ -184,7 +184,7 @@ Total ≈ **2–3 weeks part-time / ~1.5 weeks focused**, solo developer, no con
 3. First launch, zero setup: all 16 kit sounds playable immediately.
 4. Long-press a pad, speak into the mic, release → that pad plays the recording for the rest of the session; app relaunch restores defaults.
 5. Master volume + velocity feel natural; no perceptible latency over USB.
-6. App Store privacy report: "Data Not Collected"; the only permission is Microphone.
+6. App Store privacy report: "Data Not Collected"; the only permissions are Microphone and Bluetooth.
 7. A 4–6-year-old plays independently within a minute of handing over the iPad.
 
 ## 13. Risks & mitigations
