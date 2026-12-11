@@ -59,6 +59,36 @@ final class AppStateVolumeTests: XCTestCase {
         XCTAssertEqual(second.masterVolume, 0.7)
     }
 
+    /// `setMasterVolume` persists the CLAMPED value, once per call — not the
+    /// raw slider input. The mirror-level clamp test (in AppStateTests) runs
+    /// on `NoVolumeStore`, so a regression that persisted the raw value
+    /// (e.g. `save(value)` before clamping) would poison the store and the
+    /// next launch. Contract: values clamp into 0.0...1.0 and NaN clamps to
+    /// 0.0 (AppState's `setMasterVolume` doc).
+    func testSetMasterVolumePersistsTheClampedValue() throws {
+        let store = FakeVolumeStore()
+        let state = try makeState(clock: Clock(), volumeStore: store)
+
+        state.setMasterVolume(1.5)
+        XCTAssertEqual(store.saved, [1.0], "an above-range commit persists the clamp, not 1.5")
+
+        state.setMasterVolume(-1)
+        XCTAssertEqual(store.saved.last ?? -1, 0.0,
+                       "a below-range commit persists the clamp, not -1")
+
+        state.setMasterVolume(.nan)
+        XCTAssertEqual(store.saved.last ?? -1, 0.0,
+                       "NaN clamps to 0.0 and persists 0.0")
+
+        XCTAssertEqual(store.saved.count, 3,
+                       "each commit persists exactly once")
+
+        // The persisted sequence round-trips: a relaunch on the same store
+        // restores the last committed (clamped) value.
+        let relaunch = try makeState(clock: Clock(), volumeStore: store)
+        XCTAssertEqual(relaunch.masterVolume, 0.0)
+    }
+
     // MARK: - Criterion 3: out-of-range and missing values
 
     /// Out-of-range stored values clamp into 0.0...1.0, and with

@@ -244,7 +244,7 @@ commit when a merge changes a guarantee.
   would come up silent instead of degrading to the `1.0` default. The `NSNumber` cast also
   accepts a whole number stored as `Int`.
   Pinned by `testStoredVolumeRestoresAndScalesStrikeGain`, `testSetMasterVolumePersistsAndRelaunchRestores`,
-  `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`,
+  `testSetMasterVolumePersistsTheClampedValue`, `testOutOfRangeStoredVolumeClampsAndDefaultApplies`, `testStoredZeroMuteSurvivesRelaunch`,
   `testNoVolumeStorePersistsNothing`, `testUserDefaultsBackendDistinguishesMissingFromZero`,
   `testRealStoreLoadsNilForMissingKey`, `testRealStoreRoundTripsValues`,
   `testRealStoreLoadsNilForCorruptValue`, `testRealStoreLoadsWholeNumberStoredAsInt`, and
