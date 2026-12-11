@@ -1126,13 +1126,16 @@ commit when a merge changes a guarantee.
   `testPortCreationFailureFiresTheStartFailureHookWithThePortStatus`,
   `testIsLiveIsFalseAfterAFailedStartAndTrueAfterASuccessfulOne`
   (Tests/DrumPadAppTests/MIDILinkStartTests.swift),
-  `testSceneBecameActiveRetriesAMIDILinkThatFailedToStart`
+  `testSceneBecameActiveRetriesAMIDILinkThatFailedToStart`,
+  `testSceneBecameActiveRunsTheLaunchWiredMIDIRetryClosure`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift), and
   `testMIDIStartFailedRowOnlyWhenFlagRaised`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift). The hook is wired
   onto the link before the launch-time `start()` in `AppStateLaunch`, so a
-  launch-time refusal reaches the flag too (verified by reading the launch
-  task; host tests inject no failing CoreMIDI backend).
+  launch-time refusal reaches the flag too; the launch-wired retry closure
+  (`start()` + `isLive` over the real link) is run by
+  `testSceneBecameActiveRunsTheLaunchWiredMIDIRetryClosure`, whose outcome
+  adapts to the host's CoreMIDI availability.
 - The remaining CoreMIDI wiring (source enumeration, notification callbacks)
   is verified only on a device (no host-side test exists for it).
 

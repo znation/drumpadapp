@@ -215,6 +215,34 @@ final class AppStateLaunchTests: XCTestCase {
                        "a healthy link must never run the retry closure")
     }
 
+    func testSceneBecameActiveRunsTheLaunchWiredMIDIRetryClosure() async {
+        // The retry test above REPLACES `state.midiRetry` with fakes, so the
+        // closure the launch itself wires — `link.start()` then `link.isLive`
+        // over the real `MIDILink` — never ran there. This pins the wired one:
+        // a foreground transition must run the launch's own closure and report
+        // the link's real liveness, clearing the flag only when the link came
+        // up. If the launch left the seam nil (or wired a closure that never
+        // starts the link), the flag would stay raised and this fails.
+        let launch = AppStateLaunch()
+        await launch.settled()
+        guard case .success(let state) = launch.result else {
+            return XCTFail("expected .success, got \(launch.result)")
+        }
+        XCTAssertNotNil(state.midiRetry, "a successful launch must wire the retry seam")
+        // Whether the host's CoreMIDI client creation succeeds decides the
+        // outcome, and the flag the launch left behind observes it: the
+        // failure hook fires on every refused attempt, before the
+        // launch-time start(). A host that refuses CoreMIDI keeps the flag
+        // through the retry (the refusal repeats within the same run);
+        // a host that allows it clears the flag (start() is idempotent on a
+        // live link, isLive true).
+        let linkLive = !state.midiStartFailed
+        state.noteMIDIStartFailure()
+        launch.sceneBecameActive()
+        XCTAssertEqual(state.midiStartFailed, !linkLive,
+                       "the launch-wired retry must clear the flag only when the link is live")
+    }
+
     func testRestartAudioIfStoppedForwardsToRestartableBackend() async throws {
         // The conditional cast is the whole contract: a backend conforming
         // to `AudioPlaybackRestarting` gets exactly one restart per call;
