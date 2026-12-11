@@ -84,6 +84,15 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.tickRecordGesture()
     }
 
+    /// Advances the clock past `RecordingSession.minimumRecordingDuration`
+    /// (0.5 s; the gesture armed at 0.6 s, so 1.2 s clears the floor with
+    /// margin) and ends the gesture with a manual release — the shared
+    /// "release that commits" step the record tests each perform once.
+    private func releasePastMinimumDuration(_ kit: RecordKit) async {
+        kit.clock.time = 1.2
+        await kit.state.recordRelease()
+    }
+
     // MARK: - Arm + manual stop with commit
 
     func testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio() async throws {
@@ -100,8 +109,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3, "the 0.6 s threshold arms the recording")
         XCTAssertEqual(kit.mic.startCalls, 1)
 
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
 
@@ -164,8 +172,7 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.tickRecordGesture()
         XCTAssertEqual(kit.state.recordingPad, 3)
 
-        kit.clock.time = 1.2
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
 
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
@@ -540,8 +547,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "nothing recorded: no commit, no swap")
@@ -563,8 +569,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3)
         XCTAssertFalse(kit.state.lastCaptureFailed)
 
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertNil(kit.state.recordingPad, "the gesture still ends")
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "no buffer can commit from a failed stop")
@@ -582,8 +587,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertFalse(kit.state.lastCaptureFailed,
                        "arming a new recording clears the stale failure flag")
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertFalse(kit.state.lastCaptureFailed)
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
         // One additional audition on top of the strike play.
@@ -813,8 +817,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.masterVolume, 0.5)
 
         await longPress(kit)
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
 
         // Exactly one replace and one play (audition).
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
@@ -958,8 +961,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit is rejected")
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
@@ -983,8 +985,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
                       "a non-finite capture must not reach the audio seam")
@@ -1010,8 +1011,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit is rejected")
         XCTAssertEqual(kit.mic.stopCalls, 1)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
@@ -1117,8 +1117,7 @@ final class AppStateRecordTests: XCTestCase {
         let strikesBeforeCommit = kit.audio.calls.count
 
         await longPress(kit)
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
         // One strike + one audition.
         XCTAssertEqual(kit.audio.calls.count, strikesBeforeCommit + 1,
@@ -1191,8 +1190,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordedPads, [])
 
         await longPress(kit)
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertEqual(kit.state.recordedPads, [3],
                        "the commit callback must refresh the mirror without a strike")
 
@@ -1201,8 +1199,7 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.recordPress(pad: 0)
         kit.clock.time = 0.6
         await kit.state.tickRecordGesture()
-        kit.clock.time = 1.2  // release clock past the minimum-duration floor
-        await kit.state.recordRelease()
+        await releasePastMinimumDuration(kit)
         XCTAssertEqual(kit.state.recordedPads, [0, 3])
 
         kit.state.restorePadSounds()
