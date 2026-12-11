@@ -71,6 +71,11 @@ final class AppState: ObservableObject {
     /// the grown-ups sheet's Connection row reads it. Mirrored in `sync()`.
     @Published private(set) var connectedControllerName: String?
     @Published private(set) var masterVolume: Double
+    /// Whether strikes fire the haptic transient: the grown-ups sheet's
+    /// Sounds-section toggle reads and flips it. Initialized from
+    /// `hapticsStore.load() ?? true` — a fresh install and stored garbage both
+    /// come up haptics on.
+    @Published private(set) var hapticsEnabled: Bool
     /// The pad whose recording gesture is armed (nil when idle). `RecordingGesture`
     /// reports it through the wiring callback `init` sets; the UI gates the
     /// pad's record pulse on it.
@@ -195,6 +200,12 @@ final class AppState: ObservableObject {
     /// `NoVolumeStore` is the default so tests and previews persist nothing;
     /// `launch` swaps in `UserDefaultsVolumeStore`.
     private let volumeStore: VolumeStore
+    /// The persistence seam for the haptics on/off preference: `init` loads
+    /// it (degrading nil to "on", the brief's core experience) and
+    /// `setHapticsEnabled` saves the grown-up's choice. `NoHapticsStore` is
+    /// the default so tests and previews persist nothing; `launch` swaps in
+    /// `UserDefaultsHapticsStore`.
+    private let hapticsStore: HapticsStore
     /// The haptics seam every non-nil strike outcome fires beside its audio
     /// playback. Injected so tests can count triggers and haptics-less hosts
     /// stay silent; `launch` swaps in whatever `launchDefaultHaptics()`
@@ -243,6 +254,7 @@ final class AppState: ObservableObject {
          bluetooth: BluetoothStatusProvider = AllowedBluetoothStatusProvider(),
          remapStore: RemapStore = NoRemapStore(),
          volumeStore: VolumeStore = NoVolumeStore(),
+         hapticsStore: HapticsStore = NoHapticsStore(),
          haptics: PadHaptics = SilentHaptics(),
          midiDiagnostics: MIDIDiagnostics = SilentMIDIDiagnostics(),
          testSweepInterval: Double = AppState.defaultTestSweepInterval) throws {
@@ -262,6 +274,7 @@ final class AppState: ObservableObject {
         self.audio = audio
         self.remapStore = remapStore
         self.volumeStore = volumeStore
+        self.hapticsStore = hapticsStore
         self.haptics = haptics
         self.midiDiagnostics = midiDiagnostics
         self.bringUp = AudioBringUp()
@@ -288,6 +301,10 @@ final class AppState: ObservableObject {
             try! session.setMasterVolume(restored)
         }
         masterVolume = session.masterVolume
+        // Restore the haptics preference before the published mirror is first
+        // set. nil (never stored, or stored garbage) degrades to true:
+        // haptics-on-trigger is part of the brief's core experience.
+        hapticsEnabled = hapticsStore.load() ?? true
         self.recording = RecordingGesture(session: session, now: now, mic: mic, permission: permission)
         self.bluetooth = bluetooth
         self.recording.onRecordingPadChange = { [weak self] pad in
@@ -381,6 +398,7 @@ final class AppState: ObservableObject {
                                  bluetooth: SystemBluetoothStatusProvider(),
                                  remapStore: UserDefaultsRemapStore(),
                                  volumeStore: UserDefaultsVolumeStore(),
+                                 hapticsStore: UserDefaultsHapticsStore(),
                                  haptics: launchDefaultHaptics(),
                                  midiDiagnostics: OSLogMIDIDiagnostics())
         do {
@@ -773,12 +791,19 @@ final class AppState: ObservableObject {
         sync()
     }
 
+    /// Sets the haptics on/off preference from the UI: assigns the published
+    /// flag and persists the grown-up's choice through the store seam.
+    func setHapticsEnabled(_ enabled: Bool) {
+        hapticsEnabled = enabled
+        hapticsStore.save(enabled)
+    }
+
     /// Plays audio and fires haptics for a non-nil strike outcome. A nil
     /// outcome (discovery phase, unmapped note, learn-mode bind) is silent.
     private func playStrike(_ outcome: PadSessionOutcome?) {
         guard let outcome else { return }
         audio.play(pad: outcome.pad, gain: outcome.gain)
-        haptics.trigger()
+        if hapticsEnabled { haptics.trigger() }
     }
 
     /// Refreshes the published mirrors from the session, assigning only the

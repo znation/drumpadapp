@@ -31,6 +31,13 @@ final class GrownUpsSheetWordingTests: XCTestCase {
         XCTAssertEqual(GrownUpsSheet.testSweepRowTitle(isSweeping: true), "Stop test")
     }
 
+    /// The Sounds section's haptics toggle is labeled "Haptic feedback" — the
+    /// wording a grown-up reads when deciding whether the pads' taps should
+    /// be silent; a renamed label would orphan the setting from its row.
+    func testHapticsToggleTitleIsPinned() {
+        XCTAssertEqual(GrownUpsSheet.hapticsToggleTitle, "Haptic feedback")
+    }
+
     /// The Connection row names the endpoint the app sees
     /// ("Connected controller: SMC-PAD") and falls back to the exact
     /// "No controller connected" wording when no endpoint is registered —

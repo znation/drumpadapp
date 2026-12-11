@@ -48,11 +48,13 @@ func makeState(clock: Clock,
                permission: MicPermissionProvider = GrantedMicPermissionProvider(),
                remapStore: RemapStore = NoRemapStore(),
                volumeStore: VolumeStore = NoVolumeStore(),
+               hapticsStore: HapticsStore = NoHapticsStore(),
                haptics: PadHaptics = SilentHaptics(),
                midiDiagnostics: MIDIDiagnostics = SilentMIDIDiagnostics(),
                testSweepInterval: Double = AppState.defaultTestSweepInterval) throws -> AppState {
     try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
                  permission: permission, remapStore: remapStore, volumeStore: volumeStore,
+                 hapticsStore: hapticsStore,
                  haptics: haptics, midiDiagnostics: midiDiagnostics, testSweepInterval: testSweepInterval)
 }
 

@@ -316,6 +316,23 @@ commit when a merge changes a guarantee.
   `testRealStoreLoadsNilForCorruptValue`, `testRealStoreLoadsWholeNumberStoredAsInt`, and
   `testAppStateWithRealEmptyStoreStartsAudible`
   (Tests/DrumPadAppTests/AppStateVolumeTests.swift).
+- At the app level, haptics is gated by a persisted grown-up preference: `AppState.hapticsEnabled`
+  initializes from `HapticsStore.load() ?? true` (a fresh install and stored garbage both come up
+  haptics on — haptics-on-trigger is the brief's core experience), `setHapticsEnabled` assigns the
+  flag and persists the choice, and `playStrike` fires `haptics.trigger()` only while the flag is
+  on — inside the nil-outcome guard, so silent strikes stay silent either way. Strike audio is
+  never gated. The grown-ups sheet's Sounds section carries a plain-tap `Toggle` (no long-press
+  gate, the same harmlessness class as the test-sweep button) bound through `setHapticsEnabled`;
+  its label is pinned as `GrownUpsSheet.hapticsToggleTitle`. The test sweep is unaffected: it
+  plays sound directly through `audio.play` and never routes through `playStrike`.
+  Pinned by `testStrikeFiresHapticsWhenEnabled`, `testStrikeStillPlaysButStaysSilentWhenDisabled`,
+  `testNilOutcomeStaysSilentEvenWithHapticsEnabled`, `testNilLoadLeavesHapticsEnabled`,
+  `testStoreReturningFalseStartsHapticsDisabled`, `testSetHapticsEnabledPersistsThroughTheStore`,
+  `testPreferenceRoundTripsAcrossStates`, `testUserDefaultsBackendNilForMissingAndGarbageAndRoundTrips`
+  (Tests/DrumPadAppTests/AppStateHapticsTests.swift), `testHapticsToggleTitleIsPinned`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift), and the unchanged
+  `testStrikePlaysFlashesAndFiresHapticsWithoutDiscovery`
+  (Tests/DrumPadAppTests/AppStateStrikeTests.swift).
 
 ## PadSession record integration
 
@@ -1728,16 +1745,17 @@ commit when a merge changes a guarantee.
   GitHub instead of only locally. Pinned by `CIWorkflowTests`
   (Tests/DrumPadAppTests).
 
-## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift)
+## App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift, HapticsStore.swift)
 
-- `RemapStore.swift` and `VolumeStore.swift` are protocol seams like
+- `RemapStore.swift`, `VolumeStore.swift`, and `HapticsStore.swift` are protocol seams like
   `PadAudio`/`MicCapture`: `UserDefaultsRemapStore` (suite `"drumpadapp"`,
-  key `"remapBindings"`) and `UserDefaultsVolumeStore` (suite `"drumpadapp"`,
-  key `"masterVolume"`) are the real backends; `NoRemapStore`/`NoVolumeStore`
+  key `"remapBindings"`), `UserDefaultsVolumeStore` (suite `"drumpadapp"`,
+  key `"masterVolume"`), and `UserDefaultsHapticsStore` (suite `"drumpadapp"`,
+  key `"hapticsEnabled"`) are the real backends; `NoRemapStore`/`NoVolumeStore`/`NoHapticsStore`
   are the tests/previews defaults (nil load, no-op save). Their round-trip,
   missing-vs-zero, and clamping contracts are pinned under the AppState
-  remap-persistence and master-volume bullets above
-  (Tests/DrumPadAppTests/AppStateRemapTests.swift, AppStateVolumeTests.swift).
+  remap-persistence, master-volume, and haptics-gate bullets above
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift, AppStateVolumeTests.swift, AppStateHapticsTests.swift).
 
 ## Coverage index (every source file, 2026-12-09 sweep)
 

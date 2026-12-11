@@ -153,6 +153,14 @@ struct GrownUpsSheet: View {
                     Button(Self.testSweepRowTitle(isSweeping: appState.isTestSweeping)) {
                         appState.toggleTestSweep()
                     }
+                    // Non-destructive config: the toggle stores the haptics
+                    // preference (the same plain-tap harmlessness class as the
+                    // sweep above — flipping it persists a config bit and
+                    // nothing else); no `LongPressRow` gate.
+                    Toggle(Self.hapticsToggleTitle, isOn: Binding(
+                        get: { appState.hapticsEnabled },
+                        set: { appState.setHapticsEnabled($0) }
+                    ))
                 }
                 Section("Recordings") {
                     // When microphone access is denied, recording is a
@@ -252,6 +260,9 @@ struct GrownUpsSheet: View {
     /// `PrivacyPromiseWordingTests` can pin the "nothing persists" promise
     /// against a quiet copy edit.
     static let emptyActivityRow = "No MIDI events yet."
+    /// The Sounds section's haptics toggle label — the wording a grown-up
+    /// reads when deciding whether the pads' taps should be silent.
+    static let hapticsToggleTitle = "Haptic feedback"
     static let memoryOnlyLine = "DrumPad — recordings stay in memory and vanish when the app restarts."
 
     /// The Remap section's row title: "Start remap" while no pad is armed
