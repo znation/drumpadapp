@@ -742,9 +742,21 @@ final class AppState: ObservableObject {
     /// mic captured meanwhile (see
     /// `RecordingGesture.abort()`). Async for the same reason as
     /// `recordPress`.
+    ///
+    /// Announces `recordAborted` ("Recording Pad N stopped — not saved")
+    /// through the accessibility seam when a real armed capture is
+    /// discarded — the `recordingPad` mirror is non-nil only while the
+    /// capture is armed, so idle aborts, pending-candidate aborts, and
+    /// too-short discards (which never reach here through this path) stay
+    /// silent. The pad is captured before the abort so the announcement
+    /// names the pad whose capture was discarded.
     func abortRecordGesture() async {
+        let abortedPad = recordingPad
         await recording.abort()
         refreshCountdownMirror()
+        if let abortedPad {
+            announcer.announce(AccessibilityAnnouncement.recordAborted(pad: abortedPad))
+        }
     }
 
     /// Refreshes the `recordingSecondsRemaining` mirror from the session's

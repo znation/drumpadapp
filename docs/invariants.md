@@ -635,7 +635,7 @@ commit when a merge changes a guarantee.
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
   `testMidiDataFiresHapticsOnlyForMappedStrikes`, and
   `testDefaultHapticsKeepsExistingBehaviorUnchanged` (AppStateTests.swift).
-- VoiceOver announcement seam: the nine grown-up state transitions announce
+- VoiceOver announcement seam: the ten grown-up state transitions announce
   through the injected `AccessibilityAnnouncer` exactly once on a real change
   — `startLearning` (valid pad only), `stopLearning` (only when armed), the
   remap learn bind: `routedOutcome` announces `learnBound` ("Pad N remapped")
@@ -645,7 +645,12 @@ commit when a merge changes a guarantee.
   dual-transport echo guard runs before learn-mode handling, so an echo copy
   never announces — the
   record gesture's arm and commit (via `RecordingGesture`'s
-  `onRecordingPadChange`/`onOverrideCommit`), `runTestSweep` (start at entry,
+  `onRecordingPadChange`/`onOverrideCommit`), the record abort:
+  `abortRecordGesture()` announces `recordAborted` ("Recording Pad N
+  stopped — not saved") once per real armed discard — silent on idle
+  aborts, on pending-candidate aborts (the `recordingPad` mirror is nil
+  below the arm threshold), and on too-short discards, which never take
+  this path, `runTestSweep` (start at entry,
   end in the existing `defer`, so completion, cancellation, and backgrounding
   each announce the end exactly once), `clearRemap`, `restorePadSounds`
   (announces `recordingsRestored` exactly once when the reset reverts at
@@ -676,7 +681,13 @@ commit when a merge changes a guarantee.
   `testLearnBindAnnouncesOnceAndDisarmsSilently`,
   `testLearnVelocityZeroReleaseAnnouncesNothing`, and
   `testLearnBindEchoAnnouncesOnlyOnce`,
-  `testRecordArmAndCommitAnnouncePads`, and the restore-announcement cases
+  `testRecordArmAndCommitAnnouncePads`, and the abort-announcement cases
+  `testAbortAnnouncesDiscardedPad`,
+  `testPendingCandidateAbortAnnouncesNothing`,
+  `testIdleAbortAnnouncesNothing`,
+  `testDisconnectAbortAnnouncesDisconnectedAndAbortedPad`, and
+  `testDisconnectWithNoGestureAnnouncesOnlyDisconnected`
+  (AppStateRecordTests.swift), and the restore-announcement cases
   `testRestorePadSoundsAnnouncesWhenRecordingsRevert` and
   `testRestorePadSoundsWithoutRecordingsAnnouncesNothing`
   (AppStateRecordTests.swift).
@@ -1876,7 +1887,10 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   normally). Only `.background` and `.active` abort; `.inactive` changes
   nothing, so a control-center pull must not kill a recording, and the
   common `.active` transition with no gesture in flight is the pinned idle
-  no-op. The scenePhase glue
+  no-op. When the abort discards a real armed capture it also announces
+  `recordAborted` through the accessibility seam (see the VoiceOver
+  announcement seam bullet); idle and pending-candidate aborts stay
+  silent. The scenePhase glue
   itself stays untested host-side, like the other SwiftUI chrome; its
   guarantee is pinned at the `abortRecordGesture()` level by
   `testAbortDiscardsArmedCaptureWithoutCommitting`,

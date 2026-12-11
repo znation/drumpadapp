@@ -323,7 +323,104 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.calls.isEmpty)
     }
 
-    // MARK: - Disconnect abort
+    // MARK: - Abort announcements
+
+    /// The harness's `discover()` feeds register the simulated endpoint
+    /// (connection-flip announcement) and complete auto-map on the 16th
+    /// feed (`mappingComplete`), so every expectation here starts from
+    /// `[connected, mapped]` — the same baseline
+    /// `testRecordArmAndCommitAnnouncePads` pins.
+
+    /// An abort of a real armed capture announces the discarded pad after
+    /// the arm announcement, exactly once.
+    func testAbortAnnouncesDiscardedPad() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
+        let mapped = AccessibilityAnnouncement.mappingComplete
+
+        await longPress(kit)
+        XCTAssertEqual(announcer.announcements, [connected, mapped,
+                                                 AccessibilityAnnouncement.recordingArmed(pad: 3)])
+
+        await kit.state.abortRecordGesture()
+
+        XCTAssertEqual(announcer.announcements,
+                       [connected, mapped,
+                        AccessibilityAnnouncement.recordingArmed(pad: 3),
+                        AccessibilityAnnouncement.recordAborted(pad: 3)],
+                       "the abort speaks the discarded pad exactly once, after the discard")
+        XCTAssertNil(kit.state.recordingPad)
+    }
+
+    /// A pending-candidate abort (below the 0.6 s threshold, `recordingPad`
+    /// nil) announces nothing: no real capture was discarded.
+    func testPendingCandidateAbortAnnouncesNothing() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
+        let mapped = AccessibilityAnnouncement.mappingComplete
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.3
+        await kit.state.tickRecordGesture()
+        XCTAssertNil(kit.state.recordingPad, "0.3 s is below the 0.6 s threshold")
+
+        await kit.state.abortRecordGesture()
+
+        XCTAssertEqual(announcer.announcements, [connected, mapped],
+                       "nothing armed, nothing discarded — the abort stays silent")
+    }
+
+    /// An idle abort announces nothing.
+    func testIdleAbortAnnouncesNothing() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
+        let mapped = AccessibilityAnnouncement.mappingComplete
+
+        await kit.state.abortRecordGesture()
+
+        XCTAssertEqual(announcer.announcements, [connected, mapped])
+    }
+
+    /// The disconnect abort announces `controllerDisconnected` and
+    /// `recordAborted` for the armed pad exactly once each (the abort runs
+    /// as a task while the connection-flip announcement is synchronous, so
+    /// the counts are pinned, not their relative order).
+    func testDisconnectAbortAnnouncesDisconnectedAndAbortedPad() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+        let connected = AccessibilityAnnouncement.controllerConnected(name: "Simulated SMC-PAD")
+        let mapped = AccessibilityAnnouncement.mappingComplete
+
+        await longPress(kit)
+        XCTAssertEqual(kit.state.recordingPad, 3)
+
+        await kit.state.midiEndpointDisappeared(id: "simulated").value
+
+        XCTAssertEqual(announcer.announcements.filter { $0 == AccessibilityAnnouncement.controllerDisconnected }.count, 1,
+                       "the connection drop speaks exactly once")
+        XCTAssertEqual(announcer.announcements.filter { $0 == AccessibilityAnnouncement.recordAborted(pad: 3) }.count, 1,
+                       "the discarded capture is announced exactly once")
+        XCTAssertEqual(announcer.announcements.prefix(3).map { $0 },
+                       [connected, mapped, AccessibilityAnnouncement.recordingArmed(pad: 3)])
+        XCTAssertNil(kit.state.recordingPad)
+    }
+
+    /// A disconnect with no gesture armed announces only
+    /// `controllerDisconnected` — no `recordAborted`.
+    func testDisconnectWithNoGestureAnnouncesOnlyDisconnected() async throws {
+        let announcer = RecordingAnnouncer()
+        let kit = try makeKit(announcer: announcer)
+
+        await kit.state.midiEndpointDisappeared(id: "simulated").value
+
+        XCTAssertEqual(announcer.announcements.filter { $0 == AccessibilityAnnouncement.controllerDisconnected }.count, 1)
+        XCTAssertTrue(announcer.announcements.allSatisfy { $0 != AccessibilityAnnouncement.recordAborted(pad: 3) },
+                      "no gesture was armed — no abort announcement")
+    }
 
     /// Disconnect abort: the last MIDI endpoint disappearing while a record
     /// gesture is armed ends the gesture through the same discard path as the

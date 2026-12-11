@@ -354,6 +354,8 @@ final class AppStateAnnounceTests: XCTestCase {
                        "Recording Pad 16")
         XCTAssertEqual(AccessibilityAnnouncement.recordingCommitted(pad: 2),
                        "Pad 3 sound replaced")
+        XCTAssertEqual(AccessibilityAnnouncement.recordAborted(pad: 0),
+                       "Recording Pad 1 stopped — not saved")
         XCTAssertEqual(AccessibilityAnnouncement.testSweepStarted, "Testing all pads")
         XCTAssertEqual(AccessibilityAnnouncement.testSweepEnded, "Pad test ended")
         XCTAssertEqual(AccessibilityAnnouncement.remapReset, "Remap reset to auto-map")

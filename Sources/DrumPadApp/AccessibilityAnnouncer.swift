@@ -37,6 +37,9 @@ enum AccessibilityAnnouncement {
     static func recordingArmed(pad: Int) -> String { "Recording Pad \(pad + 1)" }
     /// A recording committed over a 0-based pad index's sound.
     static func recordingCommitted(pad: Int) -> String { "Pad \(pad + 1) sound replaced" }
+    /// An armed recording's capture discarded by an abort (backgrounding, an
+    /// audio interruption, or the MIDI link dropping).
+    static func recordAborted(pad: Int) -> String { "Recording Pad \(pad + 1) stopped — not saved" }
     /// The "Test all pads" sweep started.
     static let testSweepStarted = "Testing all pads"
     /// The "Test all pads" sweep ended (completion, cancellation, or
