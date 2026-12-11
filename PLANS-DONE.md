@@ -5,6 +5,63 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Auto-map shortfall read-out: the grown-ups Remap section says how many pads were detected and points at manual remap (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** The brief makes manual remap the backup for auto-map (README brief: "auto-map
+the distinct incoming notes in order, with manual remap as backup"; PLAN.md §7). Today
+the only signal that auto-map has not completed is the top-bar status line ("Listening
+for pads… N/16", `RootView.statusText`), and when a controller's preset emits fewer
+than 16 distinct pad-range notes the count stalls forever: `PadMapper.observe`
+(`Sources/DrumPadCore/PadMapper.swift`) only completes at 16 distinct notes, so the
+grid never reaches "Ready" and the grown-up gets no in-sheet guidance that striking
+every pad will not finish discovery or that "Start remap" is the way forward. The
+Remap section (`Sources/DrumPadApp/GrownUpsSheet.swift`) currently shows only the
+"Start remap" / "Reset remap" long-press rows — no read-out of discovery progress.
+
+**Approach.** App-layer only; no core change and no new AppState surface —
+`AppState.isMapped` and `AppState.autoMapObservedCount` are already `@Published`
+mirrors kept in `sync()` (`Sources/DrumPadApp/AppState.swift`) and already feed
+`RootView.statusText`, so the sheet reads the same mirrors.
+
+1. `Sources/DrumPadApp/GrownUpsSheet.swift` — add a pure static read-out following
+   the existing wording-statics pattern (`remapRowTitle`, `controllerRow`,
+   `recordedPadsRow`): `static func remapShortfallRow(isMapped: Bool,
+   observedCount: Int) -> String?` returning nil when `isMapped` is true, and
+   otherwise `"Detected \(observedCount) of \(PadLayout.padRange.count) pads — strike
+   every pad on the controller, or hold \"Start remap\" to bind pads manually."`
+   (16 comes from `PadLayout.padRange.count`, as in `RootView.statusText`; never a
+   fresh literal). In the Remap section, render it as a plain tap-free `Text` row
+   above the "Start remap" row when non-nil — same harmlessness class as the
+   Recordings blocked row: a read-out, no gesture, nothing persisted.
+2. `Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift` — pin the static's
+   wording (see criteria).
+3. `docs/invariants.md` — extend the "RootView + GrownUpsSheet + DrumPadApp"
+   section with the new row's guarantee and its pinning test.
+
+No design question is left open: the row shows whenever the session is unmapped
+(including before any controller connects — "Detected 0 of 16 pads…" doubles as
+setup guidance), hides the moment auto-map completes, and changes nothing else —
+the status line, learn-mode flow, and persistence are untouched.
+
+**Files touched.** `Sources/DrumPadApp/GrownUpsSheet.swift`,
+`Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift`, `docs/invariants.md`.
+
+**Acceptance criteria.**
+1. With the session unmapped and 3 distinct notes observed, the Remap section shows
+   the tap-free row reading exactly "Detected 3 of 16 pads — strike every pad on the
+   controller, or hold \"Start remap\" to bind pads manually." Pinned as static tests
+   on `remapShortfallRow(isMapped: false, observedCount: 3)` (and 0, 15).
+2. `remapShortfallRow(isMapped: true, observedCount: 16)` returns nil, and the sheet
+   renders no shortfall row once the session is mapped. Pinned as a static test.
+3. The row is a `Text` read-out with no tap or long-press handler: opening it changes
+   no state — no binding, no persistence write (the sheet's state-mutating rows keep
+   their existing long-press gates unchanged; asserted by the existing
+   `GrownUpsSheetWordingTests` and AppState tests passing unmodified).
+4. The status line is unchanged: `RootViewStatusTests` passes unmodified, and no new
+   `AppState` property is introduced (grep: the sheet reads existing mirrors only).
+5. `swift build` and `swift test` pass, and `docs/invariants.md`'s RootView +
+   GrownUpsSheet section names the new row and its pinning test.
+
 ### An audio interruption ends an in-flight record gesture (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** An iOS audio interruption (Siri, a call, an alarm) takes the microphone and

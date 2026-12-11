@@ -1199,6 +1199,16 @@ commit when a merge changes a guarantee.
   gesture behavior is untouched (a denied press stays refused). Pinned by
   `testRecordingBlockedRowOnlyForDeniedPermission`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
+- The Remap section's shortfall read-out renders above "Start remap" only
+  while the session is unmapped, via pure static wording through
+  `GrownUpsSheet.remapShortfallRow(isMapped:observedCount:)`: "Detected N of
+  PadLayout.padRange.count pads — strike every pad on the controller, or hold
+  "Start remap" to bind pads manually." — pointing a grown-up at manual
+  remap when auto-map has not seen every pad, and returning nil once mapped.
+  Plain tap-free text: no gesture, nothing persisted, and it reads the
+  existing `isMapped` / `autoMapObservedCount` AppState mirrors (no new
+  AppState surface). Pinned by `testRemapShortfallRowOnlyWhileUnmapped`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
 - The "Controller activity" section is a read-only, grown-ups-only monitor of
   every decoded MIDI event: `AppState.routeStrike` appends one
   `MIDIActivityEntry` (endpoint name, note, velocity, and the pad the event

@@ -71,6 +71,17 @@ struct GrownUpsSheet: View {
         NavigationView {
             List {
                 Section("Remap") {
+                    // Read-out of discovery shortfall: while the session is
+                    // unmapped, say how many pads auto-map has seen and point
+                    // at manual remap — tap-free, nothing persisted, and gone
+                    // the moment auto-map completes.
+                    if let shortfall = Self.remapShortfallRow(
+                        isMapped: appState.isMapped,
+                        observedCount: appState.autoMapObservedCount
+                    ) {
+                        Text(shortfall)
+                            .foregroundStyle(.secondary)
+                    }
                     // Long-press starts learning; while learning, a plain
                     // tap stops it (stopping never persists anything).
                     LongPressRow(
@@ -181,6 +192,18 @@ struct GrownUpsSheet: View {
     /// `GrownUpsSheetWordingTests`.
     static func remapRowTitle(learningPad: Int?) -> String {
         learningPad == nil ? "Start remap" : "Stop learning"
+    }
+
+    /// The Remap section's shortfall read-out: nil once the session is
+    /// mapped, otherwise "Detected N of 16 pads — strike every pad on the
+    /// controller, or hold \"Start remap\" to bind pads manually." — 16 from
+    /// `PadLayout.padRange.count`, never a fresh literal. Read-out only:
+    /// no gesture, nothing persisted. Pinned by `GrownUpsSheetWordingTests`.
+    static func remapShortfallRow(isMapped: Bool, observedCount: Int) -> String? {
+        guard !isMapped else { return nil }
+        return "Detected \(observedCount) of \(PadLayout.padRange.count) pads — "
+            + "strike every pad on the controller, or hold \"Start remap\" "
+            + "to bind pads manually."
     }
 
     /// The Connection section's read-only row: names the connected

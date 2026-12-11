@@ -7,6 +7,7 @@
 
 import XCTest
 @testable import DrumPadApp
+@testable import DrumPadCore
 
 final class GrownUpsSheetWordingTests: XCTestCase {
     /// The Remap row offers "Start remap" while no pad is armed and
@@ -45,5 +46,29 @@ final class GrownUpsSheetWordingTests: XCTestCase {
                 + "Allow Microphone for DrumPad in iOS Settings, then return to the app.")
         XCTAssertNil(GrownUpsSheet.recordingBlockedRow(permission: .granted))
         XCTAssertNil(GrownUpsSheet.recordingBlockedRow(permission: .notDetermined))
+    }
+
+    /// The Remap section's shortfall read-out: nil once the session is
+    /// mapped (discovery complete — no nagging), and the exact pinned
+    /// wording while unmapped, with the total derived from
+    /// `PadLayout.padRange.count` so the row survives a grid-size change
+    /// (a pasted literal would silently drift). A swapped branch would hide
+    /// the guidance from a grown-up whose controller never completes
+    /// auto-map, or keep it up after mapping finished.
+    func testRemapShortfallRowOnlyWhileUnmapped() {
+        let total = PadLayout.padRange.count
+        XCTAssertEqual(
+            GrownUpsSheet.remapShortfallRow(isMapped: false, observedCount: 3),
+            "Detected 3 of \(total) pads — strike every pad on the controller, "
+                + "or hold \"Start remap\" to bind pads manually.")
+        XCTAssertEqual(
+            GrownUpsSheet.remapShortfallRow(isMapped: false, observedCount: 0),
+            "Detected 0 of \(total) pads — strike every pad on the controller, "
+                + "or hold \"Start remap\" to bind pads manually.")
+        XCTAssertEqual(
+            GrownUpsSheet.remapShortfallRow(isMapped: false, observedCount: total - 1),
+            "Detected \(total - 1) of \(total) pads — strike every pad on the controller, "
+                + "or hold \"Start remap\" to bind pads manually.")
+        XCTAssertNil(GrownUpsSheet.remapShortfallRow(isMapped: true, observedCount: total))
     }
 }
