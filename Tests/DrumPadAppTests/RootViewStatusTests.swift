@@ -7,6 +7,15 @@ import XCTest
 @testable import DrumPadApp
 
 final class RootViewStatusTests: XCTestCase {
+    func testDegradedAudioNoteOnlyWhenDegraded() {
+        // The degraded-launch note (BUGS.md, found 2026-12-11): the exact
+        // wording is the user's only signal that a broken audio stack is not
+        // a muted one, so it is pinned here like the other status strings.
+        XCTAssertEqual(RootView.degradedAudioNote(audioDegraded: true),
+                       "Audio unavailable — pads are silent; retrying on the next foreground return")
+        XCTAssertNil(RootView.degradedAudioNote(audioDegraded: false))
+    }
+
     func testStatusTextConnectedMapped() {
         // Mapped: "Ready", count unused — even a non-zero count changes nothing.
         XCTAssertEqual(RootView.statusText(connection: .connected, isMapped: true, observedCount: 16),

@@ -810,9 +810,19 @@ commit when a merge changes a guarantee.
   long-press recording plays back from its pad. `performOffMain` (any platform)
   is pinned by `AudioSessionConfigTests` (work runs off the main thread,
   result and error propagate); the iOS-27-and-below activation paths themselves
-  need a real device/simulator launch to observe. Pinned by
-  `testLaunchConfiguresAudioSessionExactlyOnce` and
-  `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`
+  need a real device/simulator launch to observe. A degraded launch is never
+  silent: `startEngine` logs one line naming the failing stage (session
+  configuration or engine start) and its error, `launch`'s catch flips
+  `audioDegraded` and holds a retry closure, `retryAudio()` re-runs the
+  bring-up and clears the flag only on success (a failed retry stays
+  degraded), and `sceneBecameActive()` retries on every foreground return
+  while degraded (`RootView.degradedAudioNote` renders the status-area note).
+  Pinned by `testLaunchConfiguresAudioSessionExactlyOnce`,
+  `testLaunchWithFailingAudioSessionStillProducesUsableSilentState`,
+  `testFailedLaunchMarksAudioDegradedForStatusArea`,
+  `testRetryAudioClearsDegradedAfterSuccessfulRetry`,
+  `testRetryAudioStaysDegradedWhenRetryFails`,
+  `testRetryAudioIsNoOpWhenAudioLive`
   (Tests/DrumPadAppTests/AppStateLaunchTests.swift).
 
 ### Screen-awake seam (Sources/DrumPadApp/ScreenAwake.swift)
@@ -1189,7 +1199,12 @@ commit when a merge changes a guarantee.
   `AppState.autoMapObservedCount` and 16 is `PadLayout.padRange.count`) and
   the status dot's accessibility label from
   `RootView.connectionDotLabel(connection:)` ("Controller connected" /
-  "Controller disconnected"). Wording pinned across all combinations by
+  "Controller disconnected"). The degraded-launch note is likewise pure
+  static wording through `RootView.degradedAudioNote(audioDegraded:)`:
+  "Audio unavailable — pads are silent; retrying on the next foreground
+  return" when `AppState.audioDegraded`, nil otherwise — the user's only
+  signal that a broken audio stack is not a muted one. Wording pinned across
+  all combinations by
   `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).
 - The Recordings section's read-only row (above "Restore pad sounds") lists the session's
   recorded pads via `GrownUpsSheet.recordedPadsRow(_:)`: 1-based numbers matching the grid's
