@@ -29,6 +29,10 @@ public enum RecordAction: Equatable {
 public enum StopReason: Equatable {
     case manual
     case autoCap
+    /// A manual stop (release or second press) less than
+    /// `minimumRecordingDuration` after arming: an accidental micro-recording
+    /// the app layer discards instead of committing as the pad's sound.
+    case tooShort
 }
 
 // MARK: - RecordingSession
@@ -48,6 +52,12 @@ final class RecordingSession {
     /// Auto-cap duration in seconds (PLAN.md §8).
     static let autoCapSeconds: Double = 8.0
 
+    /// Minimum recording duration in seconds: a manual stop (release or
+    /// second press) with less elapsed recording time is `.tooShort`, so an
+    /// accidental micro-recording never replaces the pad's kit sound. The
+    /// 8 s auto-cap path is never `.tooShort` (8 s ≥ any floor).
+    static let minimumRecordingDuration: Double = 0.5
+
     /// The session's current state.
     private(set) var state: RecordState = .idle
 
@@ -66,7 +76,9 @@ final class RecordingSession {
     /// Handles a pad press.
     ///
     /// - During `.idle`, starts a candidate long-press and returns `.pendingLongPress(pad:)`.
-    /// - During `.recording`, stops the current recording (manual stop) and returns
+    /// - During `.recording`, stops the current recording and returns
+    ///   `.stopped(pad:, reason: .tooShort)` when less than
+    ///   `minimumRecordingDuration` have elapsed since arming, else
     ///   `.stopped(pad:, reason: .manual)`.
     ///
     /// - Parameters:
@@ -83,9 +95,9 @@ final class RecordingSession {
             candidateDownTime = time
             return .pendingLongPress(pad: pad)
         case .recording:
-            // Any press during recording stops it manually. The pad comes
-            // from the state's associated value — no force-unwrap needed.
-            return stopRecording(reason: .manual)
+            // Any press during recording stops it. The pad comes from the
+            // state's associated value — no force-unwrap needed.
+            return stopManual(at: time)
         }
     }
 
@@ -97,19 +109,23 @@ final class RecordingSession {
     /// - If a candidate long-press is pending (held less than the threshold or
     ///   more), cancels the candidate and returns `.cancelled` — the candidate
     ///   can no longer be held, so a later `tick` must not arm it.
-    /// - If currently recording, stops the recording (manual stop) and returns
+    /// - If currently recording, stops the recording and returns
+    ///   `.stopped(pad:, reason: .tooShort)` when less than
+    ///   `minimumRecordingDuration` have elapsed since arming (an accidental
+    ///   micro-recording the app layer discards), else
     ///   `.stopped(pad:, reason: .manual)` — the recording must not continue
     ///   on a pad the child is no longer touching.
     /// - If there is no candidate and no recording, returns `nil` (no-op).
     ///
-    /// - Returns: `.cancelled` or `.stopped(pad:, reason: .manual)` when the
-    ///   release ended a gesture, or nil when there was none.
-    func padUp() -> RecordAction? {
+    /// - Parameter time: The current elapsed time in seconds (the release clock).
+    /// - Returns: `.cancelled`, `.stopped(pad:, reason:)`, or nil when there
+    ///   was no gesture.
+    func padUp(at time: Double) -> RecordAction? {
         switch state {
         case .recording:
-            // Releasing the recording pad ends the recording manually; the
-            // pad comes from the state's associated value.
-            return stopRecording(reason: .manual)
+            // Releasing the recording pad ends the recording; the pad comes
+            // from the state's associated value.
+            return stopManual(at: time)
         case .idle:
             break
         }
@@ -214,6 +230,16 @@ final class RecordingSession {
     private func endRecording() {
         recordingStartTime = nil
         state = .idle
+    }
+
+    /// Stops a running recording from a manual end (release or second press):
+    /// `.tooShort` when less than `minimumRecordingDuration` have elapsed
+    /// since arming, `.manual` otherwise. Both end the recording. The pad
+    /// comes from the state's associated value via `stopRecording`.
+    private func stopManual(at time: Double) -> RecordAction? {
+        let elapsed = time - (recordingStartTime ?? time)
+        return stopRecording(reason: elapsed < RecordingSession.minimumRecordingDuration
+            ? .tooShort : .manual)
     }
 
     /// Ends the current recording and returns its `.stopped` action. The pad

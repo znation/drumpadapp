@@ -100,6 +100,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3, "the 0.6 s threshold arms the recording")
         XCTAssertEqual(kit.mic.startCalls, 1)
 
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
@@ -119,6 +120,58 @@ final class AppStateRecordTests: XCTestCase {
         let outcome = kit.state.feed(note: 4, velocity: 100)
         XCTAssertEqual(outcome?.pad, 3)
         XCTAssertEqual(outcome?.voiceIsOverride, true)
+    }
+
+    // MARK: - Accidental micro-recording is discarded
+
+    /// A release less than `RecordingSession.minimumRecordingDuration` (0.5 s)
+    /// after arming is an accidental micro-recording: the capture is stopped
+    /// and discarded — no commit, no override, no Recorded-pads entry, and no
+    /// capture-failure flag (a discard is intended, not a lost recording). The
+    /// pad keeps its kit sound.
+    func testTooShortReleaseDiscardsCaptureWithoutCommit() async throws {
+        let kit = try makeKit()
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 3)
+        XCTAssertEqual(kit.mic.startCalls, 1)
+
+        // Release 0.4 s after arming: below the 0.5 s floor.
+        kit.clock.time = 1.0
+        await kit.state.recordRelease()
+
+        XCTAssertNil(kit.state.recordingPad, "the gesture still ends")
+        XCTAssertEqual(kit.mic.stopCalls, 1, "the capture is finalized and its file deleted")
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "the micro-recording never commits")
+        XCTAssertEqual(kit.state.recordedPads, [], "the Recorded-pads mirror never sees it")
+        XCTAssertFalse(kit.state.lastCaptureFailed, "a discard is not a capture failure")
+        let outcome = kit.state.feed(note: 4, velocity: 100)
+        XCTAssertEqual(outcome?.pad, 3)
+        XCTAssertEqual(outcome?.voiceIsOverride, false, "the pad keeps its kit sound")
+    }
+
+    /// The same gesture released 0.6 s after arming (past the floor) commits
+    /// exactly as the manual-stop pins show.
+    func testReleaseAfterMinimumDurationCommits() async throws {
+        let kit = try makeKit()
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()
+        XCTAssertEqual(kit.state.recordingPad, 3)
+
+        kit.clock.time = 1.2
+        await kit.state.recordRelease()
+
+        XCTAssertNil(kit.state.recordingPad)
+        XCTAssertEqual(kit.mic.stopCalls, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+        XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 3)
+        XCTAssertEqual(kit.state.recordedPads, [3])
     }
 
     // MARK: - Release before the threshold
@@ -233,6 +286,7 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.tickRecordGesture()
         XCTAssertEqual(kit.state.recordingPad, 4)
         XCTAssertEqual(kit.mic.startCalls, 2)
+        kit.clock.time = 2.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
         XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
@@ -276,6 +330,7 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.tickRecordGesture()
         XCTAssertEqual(kit.state.recordingPad, 4)
         XCTAssertEqual(kit.mic.startCalls, 2)
+        kit.clock.time = 2.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
         XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
@@ -388,6 +443,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
@@ -410,6 +466,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordingPad, 3)
         XCTAssertFalse(kit.state.lastCaptureFailed)
 
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertNil(kit.state.recordingPad, "the gesture still ends")
         XCTAssertEqual(kit.mic.stopCalls, 1)
@@ -428,6 +485,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertFalse(kit.state.lastCaptureFailed,
                        "arming a new recording clears the stale failure flag")
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertFalse(kit.state.lastCaptureFailed)
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
@@ -485,6 +543,7 @@ final class AppStateRecordTests: XCTestCase {
         clock.time = 0.6
         await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
+        clock.time = 1.2  // release clock past the minimum-duration floor
 
         let release = Task { @MainActor in await state.recordRelease() }
         while !mic.stopInFlight {
@@ -514,6 +573,7 @@ final class AppStateRecordTests: XCTestCase {
 
         // The pad-5 recording is untouched by the late throw: releasing it
         // commits its buffer and clears the stale failure flag.
+        clock.time = 2.6  // release clock past the minimum-duration floor
         await state.recordRelease()
         XCTAssertEqual(audio.replaceCalls.count, 1)
         XCTAssertEqual(audio.replaceCalls.first?.pad, 5)
@@ -559,6 +619,7 @@ final class AppStateRecordTests: XCTestCase {
         clock.time = 0.6
         await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
+        clock.time = 1.2  // release clock past the minimum-duration floor
 
         // The release runs in its own task; while the fake's finalization is
         // suspended on the gate, this task keeps running on the actor. A
@@ -604,6 +665,7 @@ final class AppStateRecordTests: XCTestCase {
         clock.time = 0.6
         await state.tickRecordGesture()
         XCTAssertEqual(state.recordingPad, 3)
+        clock.time = 1.2  // release clock past the minimum-duration floor
 
         let release = Task { @MainActor in await state.recordRelease() }
         while !mic.stopInFlight {
@@ -633,6 +695,7 @@ final class AppStateRecordTests: XCTestCase {
         // commits its buffer.
         XCTAssertNil(state.feed(note: 6, velocity: 100),
                      "pad 5 is still recording: its strike is suppressed")
+        clock.time = 2.6  // release clock past the minimum-duration floor
         await state.recordRelease()
         XCTAssertEqual(mic.stopCalls, 2)
         XCTAssertEqual(audio.replaceCalls.count, 2)
@@ -653,6 +716,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.masterVolume, 0.5)
 
         await longPress(kit)
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
 
         // Exactly one replace and one play (audition).
@@ -714,6 +778,7 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.tickRecordGesture()
         XCTAssertEqual(kit.state.recordingPad, 3)
         XCTAssertEqual(kit.mic.startCalls, 1)
+        kit.clock.time = 1.8  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertEqual(kit.mic.stopCalls, 1)
@@ -792,6 +857,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit is rejected")
         XCTAssertEqual(kit.mic.stopCalls, 1)
@@ -813,6 +879,7 @@ final class AppStateRecordTests: XCTestCase {
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertNil(kit.state.recordingPad)
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
@@ -836,6 +903,7 @@ final class AppStateRecordTests: XCTestCase {
         let strikesBeforeCommit = kit.audio.calls.count
 
         await longPress(kit)
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertEqual(kit.audio.replaceCalls.count, 1)
         // One strike + one audition.
@@ -909,6 +977,7 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertEqual(kit.state.recordedPads, [])
 
         await longPress(kit)
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertEqual(kit.state.recordedPads, [3],
                        "the commit callback must refresh the mirror without a strike")
@@ -918,6 +987,7 @@ final class AppStateRecordTests: XCTestCase {
         await kit.state.recordPress(pad: 0)
         kit.clock.time = 0.6
         await kit.state.tickRecordGesture()
+        kit.clock.time = 1.2  // release clock past the minimum-duration floor
         await kit.state.recordRelease()
         XCTAssertEqual(kit.state.recordedPads, [0, 3])
 

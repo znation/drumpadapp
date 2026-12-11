@@ -646,7 +646,7 @@ final class PadSessionTests: XCTestCase {
         _ = session.recordTick(now: 0.6)
         XCTAssertEqual(session.recordingPad, 3, "the armed long-press is the recording pad")
 
-        _ = session.release()
+        _ = session.release(at: 1.2)
         XCTAssertNil(session.recordingPad, "the release ends the gesture")
     }
 
@@ -1189,22 +1189,23 @@ final class PadSessionTests: XCTestCase {
         let (session, _) = try makeMappedSession()
 
         // With no gesture in flight, a release is a no-op.
-        XCTAssertNil(session.release())
+        XCTAssertNil(session.release(at: 0.0))
 
         // A release during a pending long-press cancels the candidate.
         XCTAssertEqual(session.record(pad: 3, at: 0), .pendingLongPress(pad: 3))
-        XCTAssertEqual(session.release(), .cancelled)
+        XCTAssertEqual(session.release(at: 0.3), .cancelled)
         XCTAssertFalse(session.isRecording)
 
         // The candidate is gone: a later tick past the threshold does not arm.
         XCTAssertNil(session.recordTick(now: 0.7))
         XCTAssertFalse(session.isRecording)
 
-        // Arm a recording on pad 3; a release stops it manually.
+        // Arm a recording on pad 3; a release stops it manually (elapsed
+        // 0.6 s is past the 0.5 s minimum-duration floor).
         _ = session.record(pad: 3, at: 1.0)
         XCTAssertEqual(session.recordTick(now: 1.7), .recordingStarted(pad: 3))
         XCTAssertTrue(session.isRecording)
-        XCTAssertEqual(session.release(), .stopped(pad: 3, reason: .manual))
+        XCTAssertEqual(session.release(at: 2.3), .stopped(pad: 3, reason: .manual))
         XCTAssertFalse(session.isRecording)
     }
 
@@ -1409,7 +1410,7 @@ final class PadSessionTests: XCTestCase {
         session.resetOverrides()
 
         // The pending record gesture still returns .cancelled on release.
-        let released = session.release()
+        let released = session.release(at: 0.3)
         XCTAssertEqual(released, .cancelled)
 
         // Master volume is untouched.
@@ -1605,7 +1606,7 @@ final class PadSessionTests: XCTestCase {
         XCTAssertEqual(session.recordingRemainingSeconds(now: 4.6)!, 4.0, accuracy: 1e-9)
 
         // A manual release ends the gesture: the countdown clears.
-        _ = session.release()
+        _ = session.release(at: 4.6)
         XCTAssertNil(session.recordingRemainingSeconds(now: 4.6))
     }
 }

@@ -37,7 +37,7 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(action1, .pendingLongPress(pad: 3))
 
         // Release at 0.3 s (before the 0.6 s threshold).
-        let action2 = session.padUp()
+        let action2 = session.padUp(at: 0.3)
         XCTAssertEqual(action2, .cancelled)
 
         // State stays idle.
@@ -46,7 +46,7 @@ final class RecordingSessionTests: XCTestCase {
 
     func testPadUpWithNoCandidateReturnsNil() {
         let session = RecordingSession()
-        let action = session.padUp()
+        let action = session.padUp(at: 0.0)
         XCTAssertNil(action)
     }
 
@@ -123,7 +123,7 @@ final class RecordingSessionTests: XCTestCase {
         _ = session.padDown(pad: 3, at: 0.0)
         XCTAssertNil(session.recordingRemaining(now: 0.3))
         // Releasing the candidate keeps it nil.
-        _ = session.padUp()
+        _ = session.padUp(at: 0.3)
         XCTAssertNil(session.recordingRemaining(now: 0.3))
     }
 
@@ -146,7 +146,7 @@ final class RecordingSessionTests: XCTestCase {
         armRecordingOnPad3(session)
         XCTAssertEqual(try XCTUnwrap(session.recordingRemaining(now: 1.0)), 7.6, accuracy: 1e-9)
         // A manual stop ends the recording: the countdown clears.
-        _ = session.padUp()
+        _ = session.padUp(at: 1.2)
         XCTAssertNil(session.recordingRemaining(now: 1.0))
     }
 
@@ -157,8 +157,9 @@ final class RecordingSessionTests: XCTestCase {
         armRecordingOnPad3(session)
         XCTAssertEqual(session.state, .recording(pad: 3))
 
-        // Press pad 7 during recording: stops the current recording manually.
-        let action = session.padDown(pad: 7, at: 1.0)
+        // Press pad 7 during recording (elapsed 0.6 s, past the minimum):
+        // stops the current recording manually.
+        let action = session.padDown(pad: 7, at: 1.2)
         XCTAssertEqual(action, .stopped(pad: 3, reason: .manual))
         XCTAssertEqual(session.state, .idle)
 
@@ -173,7 +174,7 @@ final class RecordingSessionTests: XCTestCase {
 
         // First candidate on pad 5, cancelled by a short tap.
         _ = session.padDown(pad: 5, at: 0.0)
-        let cancelAction = session.padUp()
+        let cancelAction = session.padUp(at: 0.7)
         XCTAssertEqual(cancelAction, .cancelled)
         XCTAssertEqual(session.state, .idle)
 
@@ -307,7 +308,7 @@ final class RecordingSessionTests: XCTestCase {
         // Press pad 3 at 0.0; release at 0.7 (held past the 0.6 s threshold)
         // but before any tick() has armed the recording.
         _ = session.padDown(pad: 3, at: 0.0)
-        let release = session.padUp()
+        let release = session.padUp(at: 0.7)
         XCTAssertEqual(release, .cancelled)
         XCTAssertEqual(session.state, .idle)
 
@@ -327,8 +328,9 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(session.state, .recording(pad: 2))
 
         // Releasing the pad during the recording ends it manually — the
-        // finger left the pad, the recording must not continue.
-        let stop = session.padUp()
+        // finger left the pad, the recording must not continue. (Elapsed
+        // 0.6 s is past the 0.5 s minimum-duration floor.)
+        let stop = session.padUp(at: 1.2)
         XCTAssertEqual(stop, .stopped(pad: 2, reason: .manual))
         XCTAssertEqual(session.state, .idle)
 
@@ -371,7 +373,8 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertNil(session.padDown(pad: 16, at: 0.7))
         XCTAssertNil(session.padDown(pad: -1, at: 0.8))
         XCTAssertEqual(session.state, .recording(pad: 9))
-        XCTAssertEqual(session.padUp(), .stopped(pad: 9, reason: .manual))
+        // Elapsed 0.5 s from arming — exactly at the floor, still manual.
+        XCTAssertEqual(session.padUp(at: 1.1), .stopped(pad: 9, reason: .manual))
         XCTAssertEqual(session.state, .idle)
     }
 
@@ -404,5 +407,48 @@ final class RecordingSessionTests: XCTestCase {
     func testConstantsMatchPlan() {
         XCTAssertEqual(RecordingSession.longPressThreshold, 0.6)
         XCTAssertEqual(RecordingSession.autoCapSeconds, 8.0)
+        XCTAssertEqual(RecordingSession.minimumRecordingDuration, 0.5)
+    }
+
+    // MARK: - Minimum-duration floor (accidental micro-recording)
+
+    func testPadUpBelowMinimumDurationStopsTooShort() {
+        let session = RecordingSession()
+        armRecordingOnPad3(session)  // armed at 0.6
+
+        // Release at 1.0: elapsed 0.4 s < 0.5 s floor.
+        let stop = session.padUp(at: 1.0)
+        XCTAssertEqual(stop, .stopped(pad: 3, reason: .tooShort))
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testSecondPressBelowMinimumDurationStopsTooShort() {
+        let session = RecordingSession()
+        armRecordingOnPad3(session)  // armed at 0.6
+
+        // A second-finger press at 0.9: elapsed 0.3 s < 0.5 s floor.
+        let stop = session.padDown(pad: 5, at: 0.9)
+        XCTAssertEqual(stop, .stopped(pad: 3, reason: .tooShort))
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testPadUpExactlyAtMinimumDurationStopsManually() {
+        let session = RecordingSession()
+        armRecordingOnPad3(session)  // armed at 0.6
+
+        // Release at 1.1: elapsed exactly 0.5 s — the floor is inclusive.
+        let stop = session.padUp(at: 1.1)
+        XCTAssertEqual(stop, .stopped(pad: 3, reason: .manual))
+        XCTAssertEqual(session.state, .idle)
+    }
+
+    func testAutoCapIsNeverTooShort() {
+        let session = RecordingSession()
+        armRecordingOnPad3(session)  // armed at 0.6
+
+        // The 8 s auto-cap runs far past any floor: never `.tooShort`.
+        let stop = session.tick(now: 8.6)
+        XCTAssertEqual(stop, .stopped(pad: 3, reason: .autoCap))
+        XCTAssertEqual(session.state, .idle)
     }
 }

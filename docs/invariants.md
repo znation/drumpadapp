@@ -37,12 +37,17 @@ commit when a merge changes a guarantee.
   `testCommitWhileRecordingEndsAndOverrides`, `testCommitWithEmptyBufferThrowsButEndsRecording`,
   `testCommitPropagatesBufferTooLongError` (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
-- A release always ends the gesture: `padUp` never leaves a candidate armed or a recording running.
-  With a pending candidate it clears it and returns `.cancelled` regardless of held duration (a later
-  `tick` can never arm a released pad); during `.recording` it stops manually
-  (`.stopped(pad:, reason: .manual)`). No later auto-cap fires for an ended recording.
+- A release always ends the gesture: `padUp(at:)` never leaves a candidate armed or a recording
+  running. With a pending candidate it clears it and returns `.cancelled` regardless of held
+  duration (a later `tick` can never arm a released pad); during `.recording` it stops —
+  `.stopped(pad:, reason: .tooShort)` when less than `minimumRecordingDuration` (0.5 s) have
+  elapsed since arming, `.stopped(pad:, reason: .manual)` otherwise. A second-finger `padDown`
+  during `.recording` applies the same floor. The `tick` auto-cap path is never `.tooShort`
+  (8 s ≥ any floor). No later auto-cap fires for an ended recording.
   Pinned by: `testReleaseAfterThresholdCancelsCandidate`, `testReleaseDuringRecordingStopsItManually`,
-  `testShortTapNeverStartsRecording`, `testPadUpWithNoCandidateReturnsNil`
+  `testShortTapNeverStartsRecording`, `testPadUpWithNoCandidateReturnsNil`,
+  `testPadUpBelowMinimumDurationStopsTooShort`, `testSecondPressBelowMinimumDurationStopsTooShort`,
+  `testPadUpExactlyAtMinimumDurationStopsManually`, and `testAutoCapIsNeverTooShort`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
 - `recordingRemaining(now:)` is the auto-cap countdown read-out: nil unless the state is
@@ -377,9 +382,11 @@ commit when a merge changes a guarantee.
   `repeatedRemoveAfterReappearanceKeepsCollectorCountBounded`
   (Tests/DrumPadCoreTests/EndpointNoteStoreTests.swift).
 
-- `release()` ends the in-flight record gesture: `.cancelled` for a pending
+- `release(at:)` ends the in-flight record gesture: `.cancelled` for a pending
   long-press candidate (a later tick must not arm it), `.stopped(pad:, reason:
-  .manual)` mid-recording, and nil with no gesture; `isRecording` is false
+  .manual)` mid-recording at least `minimumRecordingDuration` (0.5 s) after
+  arming, `.stopped(pad:, reason: .tooShort)` for an accidental micro-recording
+  released too soon, and nil with no gesture; `isRecording` is false
   afterwards. Pinned by: `testReleaseCancelsPendingCandidateAndStopsRecording`
   (Tests/DrumPadCoreTests/PadSessionTests.swift).
 
@@ -632,7 +639,16 @@ commit when a merge changes a guarantee.
   rebuilds the pad's PCM buffer with the same conversion as `init`, so a
   committed override plays immediately (PLAN.md §8). Arm-at-threshold,
   pre-threshold cancel, and the 8 s auto-cap are `RecordingSession`'s
-  contract. Pinned by `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
+  contract. A manual stop less than `minimumRecordingDuration` (0.5 s from
+  arming) arrives as `.stopped(pad:, reason: .tooShort)`: the gesture stops
+  `captureArmed`, finalizes the capture with `mic.stop()` (which deletes the
+  capture file, as an abort's does), and DISCARDS it — no `applyRecordingOverride`,
+  no `onOverrideCommit`, no `onCaptureFailure` (a discard is intended, not a
+  lost recording), and the Recorded-pads mirror never sees the micro-recording.
+  The auto-cap path is never `.tooShort`. Pinned by
+  `testTooShortReleaseDiscardsCaptureWithoutCommit` and
+  `testReleaseAfterMinimumDurationCommits` (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  Pinned by `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
   `testReleaseBeforeThresholdCancelsWithoutCapture`,
   `testAutoCapStopsAndCommitsWithoutRelease`,
   `testCaptureStartFailureEndsGestureWithoutCommit`,

@@ -412,12 +412,14 @@ public final class PadSession {
     // MARK: - Record gesture release
 
     /// Ends the in-flight record gesture held on a pad, delegating to the
-    /// owned `RecordingSession.padUp()` (which tracks the candidate pad
+    /// owned `RecordingSession.padUp(at:)` (which tracks the candidate pad
     /// internally, so no pad argument is needed). Returns `.cancelled` for a
     /// pending long-press candidate, `.stopped(pad:, reason: .manual)` for an
-    /// ongoing recording, or nil when there was no gesture.
-    public func release() -> RecordAction? {
-        recording.padUp()
+    /// ongoing recording at least `minimumRecordingDuration` after arming,
+    /// `.stopped(pad:, reason: .tooShort)` for an accidental micro-recording
+    /// released too soon, or nil when there was no gesture.
+    public func release(at time: Double) -> RecordAction? {
+        recording.padUp(at: time)
     }
 
     // MARK: - Master volume

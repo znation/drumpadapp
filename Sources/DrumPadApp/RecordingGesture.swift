@@ -97,7 +97,7 @@ final class RecordingGesture {
     /// when the mic captured samples, commits them). Async for the same
     /// reason as `press`.
     func release() async {
-        await handle(session.release())
+        await handle(session.release(at: now()))
     }
 
     /// Advances the record gesture's state machine to the injected clock:
@@ -120,7 +120,7 @@ final class RecordingGesture {
             // No capture is running (idle, or a pending candidate): the
             // session's release clears the candidate, and the `.cancelled`
             // branch of `handle` commits nothing.
-            await handle(session.release())
+            await handle(session.release(at: now()))
             return
         }
         // Disarm FIRST: `handle`'s `.stopped` branch guards on `captureArmed`
@@ -128,7 +128,7 @@ final class RecordingGesture {
         // commit path, so routing the session's release now ends the gesture
         // and clears the mirror without committing the half-captured buffer.
         captureArmed = false
-        await handle(session.release())
+        await handle(session.release(at: now()))
         // The await suspends while the backend finalizes the discarded
         // capture; a NEW gesture may arm during it, so republish the pad
         // actually recording when it returns.
@@ -161,12 +161,23 @@ final class RecordingGesture {
                 // Capture cannot run: end the gesture now so no armed state
                 // survives and no buffer can commit from a capture that
                 // never started.
-                await handle(session.release())
+                await handle(session.release(at: now()))
             }
-        case .stopped(let pad, _):
+        case .stopped(let pad, let reason):
             onRecordingPadChange(nil)
             guard captureArmed else { return }
             captureArmed = false
+            if reason == .tooShort {
+                // An accidental micro-recording: finalize the capture (the
+                // backend's stop() deletes the capture file, as `abort`'s
+                // does) and discard it — no commit, no override, and no
+                // capture-failure flag: a discard is intended, not a failed
+                // capture. The pad's strike already sounded its kit voice at
+                // note-on, so the pad keeps its kit sound.
+                _ = try? await mic.stop()
+                onRecordingPadChange(session.recordingPad)
+                return
+            }
             // The await suspends while the backend finalizes the capture —
             // the caller is never held — and during that suspension the user
             // may arm a NEW recording on another pad. A throw is NOT the same
