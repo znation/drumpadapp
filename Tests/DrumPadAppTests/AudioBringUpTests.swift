@@ -122,7 +122,8 @@ final class AudioBringUpTests: XCTestCase {
         XCTAssertTrue(retainedRecovery === recovery,
                       "the seam must retain the recovery it wired for the life of the state")
         XCTAssertTrue(recovery.observingPlayback === engine,
-                      "the started engine must be the playback the recovery observes")    }
+                      "the started engine must be the playback the recovery observes")
+    }
 
     /// An unwired seam is inert: every callback defaults to a safe no-op, so
     /// a seam the coordinator never wired cannot trap or report — the same
@@ -132,6 +133,11 @@ final class AudioBringUpTests: XCTestCase {
     /// `isDegraded` half is pinned here).
     func testUnwiredSeamIsInertWithDefaultCallbacks() async {
         let seam = AudioBringUp()
+        // A recorder on the reporting channel so "cannot report" is pinned,
+        // not merely unobservable: the defaults under test (`isDegraded`,
+        // `currentEngine`) stay unwired.
+        var degradedChanges: [Bool] = []
+        seam.onDegradedChanged = { degradedChanges.append($0) }
         // Default `isDegraded` reports false: `retryAudio()` must be a no-op
         // without ever touching the (nil) retry closure.
         await seam.retryAudio()
@@ -139,5 +145,7 @@ final class AudioBringUpTests: XCTestCase {
         // conform to `AudioPlaybackRestarting`: the conditional cast fails
         // and the call is a safe no-op.
         seam.restartAudioIfStopped()
+        XCTAssertTrue(degradedChanges.isEmpty,
+                      "an inert seam must report nothing — a default that flipped the flag would tell the status area audio is live when it is not")
     }
 }
