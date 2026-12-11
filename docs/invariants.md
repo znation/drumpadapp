@@ -1244,7 +1244,9 @@ commit when a merge changes a guarantee.
   retryable). `AppState` raises `midiStartFailed` from that hook
   (`noteMIDIStartFailure()`, idempotent), the grown-ups sheet names it
   (`GrownUpsSheet.midiStartFailedRow`, rendered above the Bluetooth blocker
-  row while the flag is raised), and every `.active` scene transition retries
+  row while the flag is raised), the main screen mirrors the cause with its
+  own wording (`RootView.midiStartFailedNote`, see the RootView status-area
+  section below), and every `.active` scene transition retries
   the link (`sceneBecameActive()` → `retryMIDILink()`, which clears the flag
   only when the retry finds `MIDILink.isLive` true). Pinned by
   `testClientCreationFailureFiresTheStartFailureHookWithTheClientStatus`,
@@ -1650,6 +1652,15 @@ commit when a merge changes a guarantee.
   independently as orange footnotes. Wording pinned across all combinations
   by
   `RootViewStatusTests.swift` (Tests/DrumPadAppTests/).
+- A refused MIDI start is likewise named on the main screen:
+  `RootView.midiStartFailedNote(midiStartFailed:)` renders the exact pinned
+  wording "Could not start MIDI — no controller can connect; retrying on the
+  next foreground return" when `AppState.midiStartFailed` is raised (raised
+  by `MIDILink.onStartFailure`, cleared only by a successful
+  `retryMIDILink()` on foreground return) and nothing when the flag is clear.
+  The note sits in its own status-area slot beside the degraded-audio note —
+  both render together when both facts hold. Wording pinned by
+  `RootViewStatusTests.swift`.
 - Each grid pad carries an accessibility label from
   `RootView.padAccessibilityLabel(pad:recorded:)` ("Pad 1"…"Pad 16", 1-based
   reading order matching the pad's visible number overlay; a pad holding a

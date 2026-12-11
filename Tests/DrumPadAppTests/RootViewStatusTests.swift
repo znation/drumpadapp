@@ -73,6 +73,17 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertNil(RootView.bluetoothBlockerNote(connection: .connected, blocker: nil))
     }
 
+    func testMIDIStartFailedNote() {
+        // A refused MIDI start (onStartFailure raises the flag) gets a
+        // main-screen explanation: the exact wording names the failure and
+        // the automatic retry. A formatter with swapped branches, or one
+        // returning the sheet's wording, fails here; a clear flag (retry
+        // succeeded) must render nothing.
+        XCTAssertEqual(RootView.midiStartFailedNote(midiStartFailed: true),
+                       "Could not start MIDI — no controller can connect; retrying on the next foreground return")
+        XCTAssertNil(RootView.midiStartFailedNote(midiStartFailed: false))
+    }
+
     func testDotLabelConnected() {
         XCTAssertEqual(RootView.connectionDotLabel(connection: .connected),
                        "Controller connected")

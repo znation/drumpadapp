@@ -78,6 +78,14 @@ struct RootView: View {
                     .font(.footnote)
                     .foregroundColor(.orange)
             }
+            // A refused MIDI start (onStartFailure) gets the same treatment:
+            // the main screen names why no controller can connect. Own slot —
+            // a degraded audio stack and a refused MIDI start can show both.
+            if let note = Self.midiStartFailedNote(midiStartFailed: appState.midiStartFailed) {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundColor(.orange)
+            }
             // Recording is a grown-up gesture with no visible affordance
             // until it happens; the hint keeps it discoverable without
             // putting any control within a child's reach.
@@ -326,6 +334,18 @@ struct RootView: View {
         case nil:
             return nil
         }
+    }
+
+    /// Main-screen note shown when CoreMIDI start was refused: names why no
+    /// controller can connect and that the retry happens on the next
+    /// foreground return (`retryMIDILink()` clears the flag only on success,
+    /// so a connected session never shows it). Pure static formatter so
+    /// `RootViewStatusTests` can pin the exact wording; the sheet's row owns
+    /// its own wording in `GrownUpsSheetWording.midiStartFailedRow`.
+    static func midiStartFailedNote(midiStartFailed: Bool) -> String? {
+        midiStartFailed
+            ? "Could not start MIDI — no controller can connect; retrying on the next foreground return"
+            : nil
     }
 
     /// VoiceOver announcement on a grid pad — 1-based, matching the pad's
