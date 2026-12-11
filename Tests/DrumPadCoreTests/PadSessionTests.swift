@@ -34,6 +34,21 @@ final class PadSessionTests: XCTestCase {
         XCTAssertTrue(session.isMapped)
     }
 
+    /// Feeds notes 1–9 from `endpoint` and 100–106 from `endpointB`: the
+    /// merged-fallback discovery shape — neither endpoint qualifies alone
+    /// (16 distinct notes is the bar), so the 16-note union completes
+    /// auto-map; asserts the mapping completed. Tests that need to observe
+    /// the unmapped state between the two feeds keep their loops inline.
+    private func autoMapMergedFallback(_ session: PadSession) {
+        for note in 1...9 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
+        }
+        for note in 100...106 {
+            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
+        }
+        XCTAssertTrue(session.isMapped)
+    }
+
     /// Builds a session with notes 1–16 auto-mapped ascending to pads 0–15
     /// (all from `endpoint`), with a caller-controlled clock.
     private func makeMappedSession() throws -> (PadSession, Clock) {
@@ -287,13 +302,7 @@ final class PadSessionTests: XCTestCase {
         // alone (needs 16 distinct notes), so the mapper auto-maps on the
         // merged fallback and B's collector starts with only 7 notes.
         let (session, _) = try makeSession()
-        for note in 1...9 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        for note in 100...106 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
-        }
-        XCTAssertTrue(session.isMapped)
+        autoMapMergedFallback(session)
 
         // A strike from B routes now: with no qualifier, the merged fallback
         // is the gate set. Note 100 is 10th ascending → pad 9.
@@ -1054,13 +1063,7 @@ final class PadSessionTests: XCTestCase {
         let (session, _) = try makeSession()
         XCTAssertTrue(session.endpointAppeared(endpoint))
         XCTAssertFalse(session.endpointAppeared(endpointB))
-        for note in 1...9 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        for note in 100...106 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
-        }
-        XCTAssertTrue(session.isMapped)
+        autoMapMergedFallback(session)
 
         // A strike routed normally just before any lifecycle event.
         let before = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
@@ -1590,13 +1593,7 @@ final class PadSessionTests: XCTestCase {
         // Merged fallback: A supplies notes 1…9, B supplies 100…106; neither
         // qualifies alone.
         let (session, _) = try makeSession()
-        for note in 1...9 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpoint)
-        }
-        for note in 100...106 {
-            session.handle(PadEvent(note: note, velocity: 100), from: endpointB)
-        }
-        XCTAssertTrue(session.isMapped)
+        autoMapMergedFallback(session)
 
         // Post-map, each endpoint strikes 8 distinct unmapped notes. Below
         // the 16-distinct threshold, a second controller's stray notes must
