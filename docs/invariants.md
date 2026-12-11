@@ -1973,6 +1973,14 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   encryption anywhere in the app) — are pinned so drift fails `swift test`
   instead of surfacing at App Store review.
   Pinned by `ShippingManifestTests` (Tests/DrumPadAppTests).
+- The required-reason promise is enforced over the sources, not just the manifest:
+  every required-reason API marker used under `Sources/DrumPadApp` and
+  `Sources/DrumPadCore` (UserDefaults, `systemUptime`, file-timestamp keys,
+  disk-space keys) must have its category declared in `PrivacyInfo.xcprivacy`.
+  The scan logic is a pure violation helper, so synthetic drift is unit-tested
+  without editing sources. Pinned by
+  `ShippingManifestTests.testRequiredReasonSourceUsageIsDeclaredInManifest` and
+  the two `*MarkerReportsViolation` helper tests.
 - The import surface of `Sources/` (both targets) is pinned to a fixed
   allowlist — the Apple system frameworks and in-repo `DrumPadCore` quoted in
   `docs/licenses.md` §3: no module outside the allowlist is imported anywhere

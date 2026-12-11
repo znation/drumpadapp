@@ -6,6 +6,53 @@
 import Foundation
 import XCTest
 
+/// A required-reason API marker and the privacy-manifest category it belongs
+/// to. Fixed table: the markers are the API names Apple's required-reason
+/// lists use, matched as substrings of source text. Comment matches are
+/// acceptable by design — the guard errs toward over-declaration, which is
+/// harmless for the App Store privacy report.
+private let requiredReasonMarkers: [(marker: String, category: String)] = [
+    ("UserDefaults", "NSPrivacyAccessedAPICategoryUserDefaults"),
+    ("systemUptime", "NSPrivacyAccessedAPICategorySystemBootTime"),
+    ("creationDateKey", "NSPrivacyAccessedAPICategoryFileTimestamp"),
+    ("modificationDateKey", "NSPrivacyAccessedAPICategoryFileTimestamp"),
+    ("contentModificationDateKey", "NSPrivacyAccessedAPICategoryFileTimestamp"),
+    ("volumeAvailableCapacityKey", "NSPrivacyAccessedAPICategoryDiskSpace"),
+    ("volumeAvailableCapacityForImportantUsageKey",
+     "NSPrivacyAccessedAPICategoryDiskSpace"),
+    ("volumeAvailableCapacityForOpportunisticUsageKey",
+     "NSPrivacyAccessedAPICategoryDiskSpace"),
+    ("volumeTotalCapacityKey", "NSPrivacyAccessedAPICategoryDiskSpace"),
+]
+
+/// One source file's use of a required-reason API whose category
+/// `DrumPad/PrivacyInfo.xcprivacy` does not declare.
+private struct RequiredReasonViolation {
+    let path: String
+    let marker: String
+    let category: String
+}
+
+/// Pure scan: for every file, each marker it contains whose category is not
+/// in `declaredCategories` is a violation. No file I/O, so the scan logic is
+/// unit-testable without editing sources.
+private func requiredReasonViolations(
+    files: [(path: String, text: String)],
+    declaredCategories: Set<String>,
+    markers: [(marker: String, category: String)] = requiredReasonMarkers
+) -> [RequiredReasonViolation] {
+    var violations: [RequiredReasonViolation] = []
+    for file in files {
+        for entry in markers where !declaredCategories.contains(entry.category) {
+            if file.text.contains(entry.marker) {
+                violations.append(RequiredReasonViolation(
+                    path: file.path, marker: entry.marker, category: entry.category))
+            }
+        }
+    }
+    return violations
+}
+
 /// Pins the shipping manifests against the brief's headline constraints:
 /// "Data Not Collected", the permission surface (microphone + Bluetooth MIDI,
 /// per the user's 2026-12-11 answer in QUESTIONS.md), and all-orientations.
@@ -119,5 +166,82 @@ final class ShippingManifestTests: XCTestCase {
             "Required-reason API: the privacy manifest must declare "
                 + "NSPrivacyAccessedAPICategorySystemBootTime with reason 35F9.1 "
                 + "(boot-time deadlines)")
+    }
+
+    // MARK: - Required-reason source-usage guard
+
+    /// The manifest's declared required-reason API categories, as a set.
+    private func declaredRequiredReasonCategories() throws -> Set<String> {
+        let privacy = try loadPlist("DrumPad/PrivacyInfo.xcprivacy")
+        let entries = privacy["NSPrivacyAccessedAPITypes"] as? [[String: Any]] ?? []
+        return Set(entries.compactMap { $0["NSPrivacyAccessedAPIType"] as? String })
+    }
+
+    /// Every `.swift` file under `relativeDir` as (path, text) pairs.
+    private func swiftFilesUnder(_ relativeDir: String) throws -> [(path: String, text: String)] {
+        let dir = repoRoot.appendingPathComponent(relativeDir)
+        guard let enumerator = FileManager.default.enumerator(
+            at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else {
+            XCTFail("Source-usage guard: cannot enumerate \(relativeDir)")
+            return []
+        }
+        var files: [(path: String, text: String)] = []
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            files.append((url.path, try String(contentsOf: url, encoding: .utf8)))
+        }
+        return files
+    }
+
+    /// The docs promise becomes an enforced gate: a source file that uses a
+    /// required-reason API whose category the manifest does not declare fails
+    /// `swift test` here, naming the file, the marker, and the category to
+    /// add — instead of surfacing at App Store review. The scan covers
+    /// `Sources/DrumPadApp` and `Sources/DrumPadCore`; test-target code does
+    /// not ship, so `Tests/` is out of scope.
+    func testRequiredReasonSourceUsageIsDeclaredInManifest() throws {
+        var files: [(path: String, text: String)] = []
+        for dir in ["Sources/DrumPadApp", "Sources/DrumPadCore"] {
+            files += try swiftFilesUnder(dir)
+        }
+        XCTAssertFalse(files.isEmpty,
+            "Source-usage guard: expected .swift files under Sources/")
+        let declared = try declaredRequiredReasonCategories()
+        let violations = requiredReasonViolations(files: files, declaredCategories: declared)
+        let detail = violations
+            .map { "\($0.path) uses \($0.marker) — add \($0.category)" }
+            .joined(separator: "\n")
+        XCTAssertTrue(violations.isEmpty,
+            "Required-reason API usage not declared in DrumPad/PrivacyInfo.xcprivacy: "
+            + "declare this category (and its Apple reason) in the manifest, "
+            + "or remove the usage:\n\(detail)")
+    }
+
+    /// Helper detection: a file-timestamp marker against the current
+    /// manifest's declared set is a violation naming the category and the
+    /// file; a declared-category use in the same file stays quiet.
+    func testUndeclaredFileTimestampMarkerReportsViolation() {
+        let violations = requiredReasonViolations(
+            files: [("Sources/DrumPadCore/Synthetic.swift",
+                     "let defaults = UserDefaults(suiteName: \"drumpad\")\n"
+                     + "let date = try url.resourceValues(forKeys: [.contentModificationDateKey])")],
+            declaredCategories: ["NSPrivacyAccessedAPICategoryUserDefaults",
+                                 "NSPrivacyAccessedAPICategorySystemBootTime"])
+        XCTAssertEqual(violations.count, 1)
+        XCTAssertEqual(violations.first?.category,
+            "NSPrivacyAccessedAPICategoryFileTimestamp")
+        XCTAssertEqual(violations.first?.marker, "contentModificationDateKey")
+        XCTAssertEqual(violations.first?.path, "Sources/DrumPadCore/Synthetic.swift")
+    }
+
+    /// Helper gating: a UserDefaults use against a declared set missing that
+    /// category is a violation naming `NSPrivacyAccessedAPICategoryUserDefaults`.
+    func testUndeclaredUserDefaultsMarkerReportsViolation() {
+        let violations = requiredReasonViolations(
+            files: [("Sources/DrumPadApp/Synthetic.swift",
+                     "let defaults = UserDefaults(suiteName: \"drumpad\")")],
+            declaredCategories: ["NSPrivacyAccessedAPICategorySystemBootTime"])
+        XCTAssertEqual(violations.map(\.category),
+            ["NSPrivacyAccessedAPICategoryUserDefaults"])
+        XCTAssertEqual(violations.first?.path, "Sources/DrumPadApp/Synthetic.swift")
     }
 }

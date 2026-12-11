@@ -60,7 +60,9 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
 - `DrumPad/PrivacyInfo.xcprivacy` — the app's App Store privacy manifest: no tracking,
   no collected data, and the two required-reason API uses (UserDefaults / `CA92.1`,
   system uptime / `35F9.1`). Any new required-reason API (e.g. file timestamps) must be
-  added here before submission.
+  added here before submission — `ShippingManifestTests.testRequiredReasonSourceUsageIsDeclaredInManifest`
+  now enforces that promise: a `Sources/` file using an undeclared required-reason API
+  (UserDefaults, system uptime, file-timestamp keys, disk-space keys) fails `swift test`.
 - `docs/licenses.md` — the app's licensing/provenance record: every shipped
   artifact class and the commands that re-verify it.
 - `xcuserdata/` is git-ignored; only the shared scheme is checked in.
