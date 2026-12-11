@@ -97,6 +97,9 @@ DrumPad/
     DrumPadApp.swift         — app entry: window, launch-outcome switch, scene-phase modifiers
     AppStateLaunch.swift     — async launch coordinator (state build, keep-awake, MIDILink, ticker)
     AppState.swift           — session-backed observable state
+    AppState+Routing.swift   — AppState extension: MIDI routing + strike lifecycle
+    AppState+Recording.swift — AppState extension: record-gesture forwarding
+    AppState+GrownUps.swift  — AppState extension: learn mode, sweep, remap reset, volume, haptics
     DualTransportEchoGuard.swift — drops the second transport copy of a strike
     RecordingGesture.swift   — record-gesture lifecycle (mic + permission seams)
     PadPressTracker.swift    — which pad owns the active record press

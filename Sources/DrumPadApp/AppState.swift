@@ -184,9 +184,9 @@ final class AppState: ObservableObject {
     var audioInterruptionRecovery: AudioInterruptionRecovering?
     /// The record-gesture state machine: owns the mic-capture and permission
     /// seams (both injected, as documented on `RecordingGesture`) and drives
-    /// `PadSession`'s `RecordingSession`. The record API below forwards to
-    /// it; it reports the armed pad and committed overrides back through the
-    /// callbacks `init` wires.
+    /// `PadSession`'s `RecordingSession`. The record API in
+    /// AppState+Recording.swift forwards to it; it reports the armed pad
+    /// and committed overrides back through the callbacks `init` wires.
     let recording: RecordingGesture
     /// The Bluetooth-status seam: the grown-ups sheet re-reads `blocker` at
     /// render (`bluetoothBlocker` below), the same live-read-at-render
