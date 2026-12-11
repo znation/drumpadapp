@@ -17,6 +17,23 @@ import XCTest
 
 final class AudioPlaybackTests: XCTestCase {
 
+    /// "`isRunning` guard means a stopped engine reports no latency": a
+    /// freshly built playback has not started its engine, so it must report
+    /// nil instead of the engine's (possibly stale or zero) latency. A
+    /// missing guard would show a number for a stopped engine.
+    func testOutputLatencyMillisecondsIsNilBeforeStart() {
+        let playback = AudioPlayback(sampleRate: 48_000, buffers: [0: [0.5, -0.5]])
+        XCTAssertNil(playback.outputLatencyMilliseconds,
+                     "a playback whose start() was never called must report no latency")
+    }
+
+    /// "`SilentAudio` … reports no latency": the default protocol extension
+    /// yields nil, so previews, tests, and the degraded-launch fallback
+    /// render no latency row.
+    func testSilentAudioReportsNoOutputLatency() {
+        XCTAssertNil(SilentAudio().outputLatencyMilliseconds)
+    }
+
     /// "Pads missing from `buffers` (or with an empty buffer) are skipped:
     /// they get no player node and play nothing." A skipped pad must never
     /// reach the frame-count force-unwrap with zero frames.

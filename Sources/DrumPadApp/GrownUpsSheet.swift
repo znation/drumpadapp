@@ -231,6 +231,12 @@ struct GrownUpsSheet: View {
                 Section("About") {
                     Text(appState.kitName)
                     Text(appState.appVersion)
+                    // Engine output-latency read-out (the app-measurable half
+                    // of strike-to-sound latency): the exact milliseconds the
+                    // running engine reports, and nothing when the backend is
+                    // silent or the engine is stopped. Read-only and tap-free,
+                    // like the activity log.
+                    ReadoutRow(text: Self.latencyRow(appState.audioLatencyMilliseconds))
                     Text(Self.memoryOnlyLine)
                 }
             }
@@ -326,6 +332,18 @@ struct GrownUpsSheet: View {
         case nil:
             return nil
         }
+    }
+
+    /// The About section's audio latency read-out: nil for no positive
+    /// latency (silent backend, stopped engine, no measurement), otherwise
+    /// the exact pinned wording naming the engine's output latency in whole
+    /// milliseconds. The row is the hardware-check path for PLAN.md's M1
+    /// latency criterion; a units slip (seconds shown as milliseconds) or a
+    /// dropped zero guard would render a misleading row, which the wording
+    /// pin catches. Pinned by `GrownUpsSheetWordingTests`.
+    static func latencyRow(_ milliseconds: Int?) -> String? {
+        guard let milliseconds, milliseconds > 0 else { return nil }
+        return "Audio latency: \(milliseconds) ms"
     }
 
     /// The Recordings section's failed-recording read-out: nil while the

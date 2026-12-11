@@ -19,11 +19,19 @@ protocol PadAudio {
     /// Replaces the pad's currently loaded sound with the given samples, so
     /// the next strike plays them (e.g. a committed recording override).
     func replace(pad: Int, samples: [Float])
+    /// The engine's output latency in whole milliseconds, for the grown-ups
+    /// sheet's latency read-out (the app-measurable half of strike-to-sound
+    /// latency). nil when the backend cannot report one (silent backends,
+    /// a stopped engine): the read-out row simply disappears.
+    var outputLatencyMilliseconds: Int? { get }
 }
 
 extension PadAudio {
     /// Default no-op: silent backends have no loaded buffer to swap.
     func replace(pad: Int, samples: [Float]) {}
+    /// Default nil: backends without a measurable engine latency (silent,
+    /// fakes, previews) report none, so the read-out renders nothing.
+    var outputLatencyMilliseconds: Int? { nil }
 }
 
 /// No-op `PadAudio`: the default backend for tests and previews.
@@ -97,6 +105,21 @@ final class AudioPlayback: PadAudio, AudioPlaybackRestarting {
     /// (or a route change) stops the engine and clears this flag; the
     /// preloaded graph survives, so `restartIfStopped()` can bring it back.
     var isRunning: Bool { engine.isRunning }
+
+    /// The engine's output latency in whole milliseconds (rounded), or nil
+    /// when the engine is stopped or reports no positive latency: a stopped
+    /// engine (interruption, backgrounding, degraded launch) must not show a
+    /// stale number, so the grown-ups sheet's row disappears instead.
+    /// iOS-only: `AVAudioEngine.outputLatency` has no macOS API, so other
+    /// platforms keep the protocol's nil default (the product is an iPad).
+#if os(iOS)
+    var outputLatencyMilliseconds: Int? {
+        guard isRunning else { return nil }
+        let latency = engine.outputLatency
+        guard latency > 0 else { return nil }
+        return Int((latency * 1000).rounded())
+    }
+#endif
 
     /// Restarts the engine only when it is stopped (after an interruption or
     /// a route change); a no-op while it is running, so a redundant call can

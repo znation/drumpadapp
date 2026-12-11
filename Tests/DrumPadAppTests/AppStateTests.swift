@@ -482,4 +482,34 @@ final class AppStateTests: XCTestCase {
         // Untouched pads keep the default assignment's sounds.
         XCTAssertEqual(state.kitSound(forPad: 0), .kick)
     }
+
+    /// The grown-ups sheet's latency row flows through the injected audio
+    /// seam verbatim: a fake reporting 7 ms reaches
+    /// `AppState.audioLatencyMilliseconds` as 7 — the passthrough must not
+    /// rescale (a ×1000 slip would render "Audio latency: 7000 ms") — and
+    /// the wording static renders it as "Audio latency: 7 ms". The default
+    /// `SilentAudio` reports no latency, so no row renders.
+    func testAudioLatencyMillisecondsFlowsThroughAudioSeamVerbatim() throws {
+        let state = try makeState(clock: Clock(), audio: FakeLatencyAudio(latencyMilliseconds: 7))
+        XCTAssertEqual(state.audioLatencyMilliseconds, 7)
+        XCTAssertEqual(GrownUpsSheet.latencyRow(state.audioLatencyMilliseconds),
+                       "Audio latency: 7 ms")
+        let silent = try makeState(clock: Clock())
+        XCTAssertNil(silent.audioLatencyMilliseconds)
+        XCTAssertNil(GrownUpsSheet.latencyRow(silent.audioLatencyMilliseconds))
+    }
+}
+
+/// Test fake: a `PadAudio` reporting a fixed engine output latency in whole
+/// milliseconds (the real `AudioPlayback` computes it from the engine, which
+/// the test host cannot pin — see `AudioPlaybackTests`).
+private final class FakeLatencyAudio: PadAudio {
+    private let latencyMilliseconds: Int
+
+    init(latencyMilliseconds: Int) {
+        self.latencyMilliseconds = latencyMilliseconds
+    }
+
+    func play(pad: Int, gain: Double) {}
+    var outputLatencyMilliseconds: Int? { latencyMilliseconds }
 }

@@ -153,4 +153,15 @@ final class GrownUpsSheetWordingTests: XCTestCase {
                 + "close and reopen this sheet.")
         XCTAssertNil(GrownUpsSheet.bluetoothBlockerRow(nil))
     }
+
+    /// The About section's audio latency row renders only for a positive
+    /// millisecond value: the exact pinned wording for 12, nil for no
+    /// measurement and for 0. The wording is the contract — a units slip
+    /// (seconds rendered as milliseconds) or a dropped zero guard would show
+    /// a misleading number or a nonsense "Audio latency: 0 ms" row.
+    func testLatencyRowOnlyForPositiveMilliseconds() {
+        XCTAssertEqual(GrownUpsSheet.latencyRow(12), "Audio latency: 12 ms")
+        XCTAssertNil(GrownUpsSheet.latencyRow(nil))
+        XCTAssertNil(GrownUpsSheet.latencyRow(0))
+    }
 }

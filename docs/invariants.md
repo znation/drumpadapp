@@ -874,6 +874,26 @@ commit when a merge changes a guarantee.
   output, so confirmation is a real-iPad audition (rapid re-hits sound at
   strike time; re-hitting a pad mid-recording chokes the recording).
   (added by the feature role 2026-12-11)
+- Output-latency read-out: `PadAudio.outputLatencyMilliseconds` defaults to
+  `nil` (silent backends, fakes, previews report none); `AudioPlayback`
+  reports `AVAudioEngine.outputLatency` in whole milliseconds (rounded) only
+  while the engine is running and the value is positive, so a stopped engine
+  shows no stale number (the override is guarded `#if os(iOS)` — the latency
+  API has no macOS member; other platforms keep the nil default). `AppState.audioLatencyMilliseconds` is a computed
+  passthrough; the grown-ups About section renders it through
+  `GrownUpsSheet.latencyRow(_:)` ("Audio latency: N ms", nil for no positive
+  value) and shows nothing when the value is nil. Pinned by
+  `testLatencyRowOnlyForPositiveMilliseconds`
+  (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift),
+  `testOutputLatencyMillisecondsIsNilBeforeStart` and
+  `testSilentAudioReportsNoOutputLatency`
+  (Tests/DrumPadAppTests/AudioPlaybackTests.swift), and
+  `testAudioLatencyMillisecondsFlowsThroughAudioSeamVerbatim`
+  (Tests/DrumPadAppTests/AppStateTests.swift). Validation gap: the positive
+  path of the real `AVAudioEngine.outputLatency` is hardware/render-bound —
+  the test host cannot pin a nonzero engine latency — so confirmation is a
+  real-iPad check (running engine shows a plausible milliseconds row).
+  (added by the feature role 2026-12-11)
 - Interruption/route-change recovery: `AudioPlayback` exposes `isRunning`
   (read-through to `engine.isRunning`) and `restartIfStopped()` (restarts
   only when stopped — a no-op while running; the preloaded graph survives an

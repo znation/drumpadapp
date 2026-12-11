@@ -161,6 +161,13 @@ final class AppState: ObservableObject {
     /// Internal (matching `audioInterruptionRecovery`) so
     /// `sceneBecameActive()`'s foreground re-arm and its tests can reach it.
     var audio: PadAudio
+    /// The audio backend's output latency in whole milliseconds, or nil when
+    /// it cannot report one (silent backend, stopped engine). Computed
+    /// passthrough rather than a published mirror: the grown-ups sheet
+    /// renders fresh each time it opens, and a diagnostic row tolerates
+    /// drift between renders — a mirror would need refresh wiring at every
+    /// engine-swap site for no user-visible gain.
+    var audioLatencyMilliseconds: Int? { audio.outputLatencyMilliseconds }
     /// The interruption/route-change recovery seam. `launch` retains it here
     /// for the life of the state: the observer blocks capture the recovery
     /// weakly, so nothing else may own it — if the state let go, the recovery
