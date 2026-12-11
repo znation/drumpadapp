@@ -45,12 +45,21 @@ final class AppStateRecordTests: XCTestCase {
         }
     }
 
+    /// Fake remap store: records saved bytes (mirrors the one in
+    /// AppStateRemapTests) so learn-mode binds can be pinned in this file.
+    private final class FakeRemapStore: RemapStore {
+        private(set) var saved: [Data] = []
+        func load() -> Data? { nil }
+        func save(_ data: Data) { saved.append(data) }
+    }
+
     private func makeState(clock: Clock,
                            audio: PadAudio = SilentAudio(),
                            mic: MicCapture = UnavailableMicCapture(),
-                           permission: MicPermissionProvider = GrantedMicPermissionProvider()) throws -> AppState {
+                           permission: MicPermissionProvider = GrantedMicPermissionProvider(),
+                           remapStore: RemapStore = NoRemapStore()) throws -> AppState {
         try AppState(sampleRate: 48_000, now: { clock.time }, audio: audio, mic: mic,
-                     permission: permission)
+                     permission: permission, remapStore: remapStore)
     }
 
     /// A standard record test's harness: the driven clock, the counting fake
@@ -66,12 +75,14 @@ final class AppStateRecordTests: XCTestCase {
 
     /// Builds a `RecordKit` over `makeState` + `discover`, with the default
     /// (granted) permission backend unless one is given.
-    private func makeKit(permission: MicPermissionProvider = GrantedMicPermissionProvider())
+    private func makeKit(permission: MicPermissionProvider = GrantedMicPermissionProvider(),
+                         remapStore: RemapStore = NoRemapStore())
             throws -> RecordKit {
         let clock = Clock()
         let mic = FakeMic()
         let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, mic: mic, permission: permission)
+        let state = try makeState(clock: clock, audio: audio, mic: mic, permission: permission,
+                                  remapStore: remapStore)
         discover(with: state)
         return RecordKit(clock: clock, mic: mic, audio: audio, state: state)
     }
@@ -198,6 +209,60 @@ final class AppStateRecordTests: XCTestCase {
         XCTAssertTrue(kit.audio.replaceCalls.isEmpty)
         XCTAssertTrue(kit.audio.calls.isEmpty)
     }
+
+
+    // MARK: - Refusal while learn mode is armed
+
+    /// A long-press while remap learn mode is armed never starts the record
+    /// gesture: no mic activity, no captured buffer, and learn mode stays
+    /// armed and untouched.
+    func testRecordPressWhileLearningIsRefused() async throws {
+        let store = FakeRemapStore()
+        let kit = try makeKit(remapStore: store)
+        kit.state.startLearning(pad: 4)
+        XCTAssertEqual(kit.state.learningPad, 4)
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()
+
+        XCTAssertNil(kit.state.recordingPad,
+                     "a long-press while learning never arms the gesture")
+        XCTAssertEqual(kit.mic.startCalls, 0, "the refused gesture never starts capture")
+        XCTAssertEqual(kit.mic.stopCalls, 0)
+        XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "nothing is ever captured or swapped")
+        XCTAssertEqual(kit.state.learningPad, 4, "the refusal leaves learn mode armed")
+        XCTAssertTrue(store.saved.isEmpty, "the refusal persists nothing")
+    }
+
+    /// After a refused long-press, release and tick are no-ops, and the next
+    /// valid strike still binds normally through learn mode.
+    func testLearnModeSurvivesRefusedGestureThenBindsNormally() async throws {
+        let store = FakeRemapStore()
+        let kit = try makeKit(remapStore: store)
+        kit.state.startLearning(pad: 4)
+
+        kit.clock.time = 0
+        await kit.state.recordPress(pad: 3)
+        kit.clock.time = 0.6
+        await kit.state.tickRecordGesture()
+
+        await kit.state.recordRelease()
+        await kit.state.tickRecordGesture()
+        XCTAssertNil(kit.state.recordingPad)
+        XCTAssertEqual(kit.mic.startCalls, 0)
+        XCTAssertEqual(kit.mic.stopCalls, 0)
+        XCTAssertNil(kit.state.recordingSecondsRemaining,
+                     "idle ticks never republish the countdown mirror")
+
+        // Learn mode still armed: the strike binds, is consumed, and saves.
+        XCTAssertNil(kit.state.feed(note: 40, velocity: 100),
+                     "the learn strike is consumed — no playback outcome")
+        XCTAssertNil(kit.state.learningPad, "a successful bind clears learn mode")
+        XCTAssertEqual(store.saved.count, 1, "the bind persisted the session's bindings")
+    }
+
 
     // MARK: - Auto-cap
 

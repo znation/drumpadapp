@@ -386,8 +386,11 @@ final class AppState: ObservableObject {
     /// Starts (or manually stops) the record gesture on a pad; the lifecycle
     /// state machine lives in `RecordingGesture`. Async: a manual stop awaits
     /// the mic backend's finalization, which suspends instead of blocking the
-    /// caller. No-op while microphone access is not granted.
+    /// caller. No-op while microphone access is not granted, and no-op while
+    /// remap learn mode is armed (`learningPad != nil`): a long-press then is
+    /// refused, leaving the gesture slot free and learn mode untouched.
     func recordPress(pad: Int) async {
+        guard learningPad == nil else { return }
         await recording.press(pad: pad)
     }
 

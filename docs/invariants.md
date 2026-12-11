@@ -663,7 +663,10 @@ commit when a merge changes a guarantee.
   the session's `savedBindings()` bytes go to the `RemapStore` seam, and the
   mode clears. A velocity-0 release, an out-of-range note, or a remap throw
   leaves the mode armed and plays nothing; `startLearning` ignores pads
-  outside `PadLayout.padRange`. Persistence is an injectable seam like
+  outside `PadLayout.padRange`. The record gesture is refused while the mode
+  is armed: `recordPress(pad:)` returns early when `learningPad != nil`, so a
+  long-press never starts capture, never consumes the record-gesture slot, and
+  leaves learn mode untouched. Persistence is an injectable seam like
   `PadAudio`/`MicCapture`: `RemapStore` (`load`/`save`), the real
   `UserDefaultsRemapStore` (suite `"drumpadapp"`, key `"remapBindings"`),
   and `NoRemapStore` (nil load, no-op save) as the tests/previews default.
@@ -674,6 +677,9 @@ commit when a merge changes a guarantee.
   `testReleaseAndOutOfRangeNoteDoNotBind`, `testRelaunchRestoresSavedBindings`,
   `testStopLearningRestoresNormalTriggering`,
   `testStartLearningIgnoresOutOfRangePad`,
+  `testRecordPressWhileLearningIsRefused`,
+  `testLearnModeSurvivesRefusedGestureThenBindsNormally`
+  (Tests/DrumPadAppTests/AppStateRecordTests.swift), and
   `testUserDefaultsRemapStoreRoundTrip`, and `testNoRemapStorePersistsNothing`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 - `AppState.clearRemap()` erases the manual bindings: it calls
