@@ -414,6 +414,14 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   without editing sources. Pinned by
   `ShippingManifestTests.testRequiredReasonSourceUsageIsDeclaredInManifest` and
   the two `*MarkerReportsViolation` helper tests.
+- The architecture tree in PLAN.md §6 is pinned to the `Sources/` listing:
+  every `.swift` file under `Sources/DrumPadCore` and `Sources/DrumPadApp`
+  appears in the tree block, and every `.swift` filename the tree lists exists
+  on disk — a file added, renamed, or removed without updating the tree fails
+  `swift test`, naming the missing and extra filenames. The comparison is a
+  pure drift helper over synthetic tree text, so drift cases are unit-tested
+  without editing PLAN.md or `Sources/`. Pinned by `PlanTreeSyncTests`
+  (Tests/DrumPadAppTests).
 - The import surface of `Sources/` (both targets) is pinned to a fixed
   allowlist — the Apple system frameworks and in-repo `DrumPadCore` quoted in
   `docs/licenses.md` §3: no module outside the allowlist is imported anywhere
