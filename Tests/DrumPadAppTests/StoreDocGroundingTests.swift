@@ -118,10 +118,7 @@ final class StoreDocGroundingTests: XCTestCase {
             citedPaths.isEmpty,
             "docs/app-review-notes.md cites no Sources/…swift or DrumPad/Info.plist paths — the citation format the pin checks changed.")
         for path in citedPaths {
-            let url = repoRoot.appendingPathComponent(path)
-            XCTAssertTrue(
-                FileManager.default.fileExists(atPath: url.path),
-                """
+            assertRepoFileExists(path, """
                 docs/app-review-notes.md cites \(path), which does not exist \
                 at the repo root — the file was renamed or removed; correct \
                 the notes to cite its successor.

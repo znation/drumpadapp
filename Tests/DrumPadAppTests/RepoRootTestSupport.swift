@@ -63,6 +63,20 @@ func normalized(_ text: String) -> String {
         .joined(separator: " ")
 }
 
+/// Asserts `relativePath` exists at the repo root, failing with `message`.
+/// The doc-grounding pin files (`LicensesDocGroundingTests`,
+/// `M5RunbookGroundingTests`, `StoreDocGroundingTests`,
+/// `StoreScreenshotsGroundingTests`) each used to anchor `repoRoot` and spell
+/// the `fileExists` check per cited path; the existence check lives here once,
+/// so the anchoring cannot drift from the pins' meaning. The caller owns the
+/// failure wording (each pin names its own doc and remedy).
+func assertRepoFileExists(_ relativePath: String, _ message: String) {
+    XCTAssertTrue(
+        FileManager.default.fileExists(
+            atPath: repoRoot.appendingPathComponent(relativePath).path),
+        message)
+}
+
 /// Counts the lines of a checked-in file's text: the number of `\n` characters,
 /// plus one more when the text ends in an unfinished last line. The trailing
 /// newline that terminates a file is not a line of its own, so a 700-line file

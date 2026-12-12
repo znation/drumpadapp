@@ -48,10 +48,7 @@ final class StoreScreenshotsGroundingTests: XCTestCase {
             changed; correct the test.
             """)
         for path in citedPaths {
-            let url = repoRoot.appendingPathComponent(path)
-            XCTAssertTrue(
-                FileManager.default.fileExists(atPath: url.path),
-                """
+            assertRepoFileExists(path, """
                 docs/store-screenshots.md cites \(path), which does not \
                 exist at the repo root — the file was renamed or moved; \
                 correct the runbook to cite its successor.

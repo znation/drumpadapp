@@ -59,10 +59,7 @@ final class M5RunbookGroundingTests: XCTestCase {
             "docs/m5-release.md cites no Sources/…swift paths — the citation "
                 + "format the pin checks changed.")
         for path in citedPaths {
-            let url = repoRoot.appendingPathComponent(path)
-            XCTAssertTrue(
-                FileManager.default.fileExists(atPath: url.path),
-                """
+            assertRepoFileExists(path, """
                 docs/m5-release.md cites \(path), which does not exist at \
                 the repo root — the file was renamed or removed; correct the \
                 runbook to cite its successor.
