@@ -34,6 +34,7 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
 - Do **not** pair the SMC-PAD in iOS Settings. Settings-level pairing breaks the app's
   MIDI connection — pair and connect the pad from inside the app (per the project brief).
 - CoreMIDI needs no entitlements on iOS; no entitlements file is checked in.
+- Running the M0 real-hardware capture session? Follow the runbook in `docs/m0-capture.md`.
 
 ## What is where
 
