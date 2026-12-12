@@ -71,4 +71,6 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   (UserDefaults, system uptime, file-timestamp keys, disk-space keys) fails `swift test`.
 - `docs/licenses.md` — the app's licensing/provenance record: every shipped
   artifact class and the commands that re-verify it.
+- `docs/m5-release.md` — the M5 shipping runbook: versioning, pre-flight, archive/TestFlight,
+  and a per-criterion map of the PLAN.md §12 acceptance criteria.
 - `xcuserdata/` is git-ignored; only the shared scheme is checked in.
