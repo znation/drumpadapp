@@ -317,10 +317,7 @@ final class AppStateRecordStateTests: XCTestCase {
         XCTAssertEqual(published.count, 1)
         XCTAssertNil(published[0])
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.6
-        await kit.state.tickRecordGesture()  // arms at the long-press threshold
+        await longPress(kit)  // arms at the long-press threshold
         XCTAssertEqual(kit.state.recordingSecondsRemaining, 8.0)
 
         kit.clock.time = 2.6  // 2.0 s into the 8 s cap
@@ -357,10 +354,7 @@ final class AppStateRecordStateTests: XCTestCase {
     func testRecordGestureMutesOutputWhileArmedAndUnmutesOnRelease() async throws {
         let kit = try makeKit()
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.6
-        await kit.state.tickRecordGesture()
+        await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
         XCTAssertEqual(kit.audio.muteCalls, [true],
                        "arming past the threshold mutes output exactly once")

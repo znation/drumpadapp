@@ -93,10 +93,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         let announcer = RecordingAnnouncer()
         let kit = try makeKit(announcer: announcer)
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.6
-        await kit.state.tickRecordGesture()
+        await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
         XCTAssertEqual(kit.mic.startCalls, 1)
 
@@ -122,10 +119,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     func testReleaseAfterMinimumDurationCommits() async throws {
         let kit = try makeKit()
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.6
-        await kit.state.tickRecordGesture()
+        await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
 
         await releasePastMinimumDuration(kit)
@@ -543,10 +537,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         kit.state.startLearning(pad: 4)
         XCTAssertEqual(kit.state.learningPad, 4)
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.6
-        await kit.state.tickRecordGesture()
+        await longPress(kit)
 
         XCTAssertNil(kit.state.recordingPad,
                      "a long-press while learning never arms the gesture")
@@ -565,10 +556,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         let kit = try makeKit(remapStore: store)
         kit.state.startLearning(pad: 4)
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.6
-        await kit.state.tickRecordGesture()
+        await longPress(kit)
 
         await kit.state.recordRelease()
         await kit.state.tickRecordGesture()
