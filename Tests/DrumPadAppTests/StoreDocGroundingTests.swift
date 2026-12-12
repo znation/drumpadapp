@@ -48,6 +48,7 @@ final class StoreDocGroundingTests: XCTestCase {
                                             isMapped: false,
                                             observedCount: 0)
         let startRemap = GrownUpsSheet.remapRowTitle(learningPad: nil)
+        let degradedAudio = RootView.degradedAudioNote(audioDegraded: true) ?? ""
         return [
             ("Bluetooth is off for DrumPad. Turn it on in the Settings app (Settings → DrumPad)",
              denied, "GrownUpsSheet.bluetoothBlockerRow(.denied)"),
@@ -65,6 +66,8 @@ final class StoreDocGroundingTests: XCTestCase {
              listening, "RootView.statusText(connection: .disconnected, isMapped: false, observedCount: 0)"),
             ("Start remap",
              startRemap, "GrownUpsSheet.remapRowTitle(learningPad: nil)"),
+            ("Audio unavailable — pads are silent; retrying on the next foreground return",
+             degradedAudio, "RootView.degradedAudioNote(audioDegraded: true)"),
         ]
     }
 

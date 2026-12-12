@@ -45,6 +45,10 @@ The app tells you what it sees:
 
 - **Status line** — the main screen reads "Connected/Disconnected — Ready" or
   "Listening for pads… N/16" while it discovers pads.
+- **Audio unavailable** — the main screen reads "Audio unavailable — pads are silent;
+  retrying on the next foreground return". Background the app and bring it back to the
+  foreground to retry the audio bring-up. If the note persists after a retry, use the
+  contact below.
 - **Bluetooth blocked** — the app says "Bluetooth is off for DrumPad. Turn it on in the
   Settings app (Settings → DrumPad)", or "Bluetooth is off on this iPad. Turn Bluetooth
   on", and says the same thing (plus "then close and reopen this sheet") in the
