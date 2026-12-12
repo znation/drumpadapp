@@ -1,7 +1,8 @@
 // M0CaptureReportTests.swift — pins Tools/m0_capture_report.swift against a
-// fixture capture written inline: the script is run the way AssetFreshnessTests
-// runs the asset generators (Process + /usr/bin/env swift), and the report's
-// facts are asserted against values derived by hand from the fixture lines.
+// fixture capture written inline: the script is run through the shared
+// ScriptRunnerTestSupport runner (the way AssetFreshnessTests runs the asset
+// generators), and the report's facts are asserted against values derived by
+// hand from the fixture lines.
 
 import XCTest
 
@@ -29,32 +30,10 @@ final class M0CaptureReportTests: XCTestCase {
                                                 withIntermediateDirectories: true)
         let log = tempRoot.appendingPathComponent("capture.log")
         try input.write(to: log, atomically: true, encoding: .utf8)
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["swift",
-                             repoRoot.appendingPathComponent("Tools/m0_capture_report.swift").path,
-                             log.path]
-        let out = tempRoot.appendingPathComponent("stdout")
-        let err = tempRoot.appendingPathComponent("stderr")
-        FileManager.default.createFile(atPath: out.path, contents: nil)
-        FileManager.default.createFile(atPath: err.path, contents: nil)
-        process.standardOutput = try FileHandle(forWritingTo: out)
-        process.standardError = try FileHandle(forWritingTo: err)
-        try process.run()
-
-        // Bounded wait so a hung script fails instead of stalling the suite.
-        let deadline = Date().addingTimeInterval(300)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        if process.isRunning {
-            process.terminate()
-        }
-        process.waitUntilExit()
-        let stdoutText = (try? String(contentsOf: out, encoding: .utf8)) ?? "<unreadable>"
-        let stderrText = (try? String(contentsOf: err, encoding: .utf8)) ?? "<unreadable>"
-        return (stdoutText, stderrText, process.terminationStatus)
+        return try runSwiftScript(
+            repoRoot.appendingPathComponent("Tools/m0_capture_report.swift").path,
+            arguments: [log.path],
+            workDir: tempRoot)
     }
 
     func testReportFillsResultDataFromFixtureCapture() throws {
@@ -143,20 +122,16 @@ final class M0CaptureReportTests: XCTestCase {
         // A missing input file: non-zero exit, stderr names the path.
         let missing = repoRoot.appendingPathComponent(
             "Tools/definitely-not-a-capture-\(UUID().uuidString).log").path
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["swift",
-                             repoRoot.appendingPathComponent("Tools/m0_capture_report.swift").path,
-                             missing]
-        let err = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("m0-capture-missing-\(UUID().uuidString)")
-        FileManager.default.createFile(atPath: err.path, contents: nil)
-        process.standardError = try FileHandle(forWritingTo: err)
-        process.standardOutput = nil
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertNotEqual(process.terminationStatus, 0)
-        let stderrText = (try? String(contentsOf: err, encoding: .utf8)) ?? ""
-        XCTAssertTrue(stderrText.contains(missing), stderrText)
+        let workDir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("m0-capture-missing-\(UUID().uuidString)",
+                                    isDirectory: true)
+        try FileManager.default.createDirectory(at: workDir,
+                                                withIntermediateDirectories: true)
+        let result = try runSwiftScript(
+            repoRoot.appendingPathComponent("Tools/m0_capture_report.swift").path,
+            arguments: [missing],
+            workDir: workDir)
+        XCTAssertNotEqual(result.exitCode, 0)
+        XCTAssertTrue(result.stderr.contains(missing), result.stderr)
     }
 }

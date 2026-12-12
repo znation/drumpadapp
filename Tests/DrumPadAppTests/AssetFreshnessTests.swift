@@ -48,12 +48,11 @@ final class AssetFreshnessTests: XCTestCase {
 
     // MARK: - Running a generator from a temp copy
 
-    /// Copies `Tools/<script>` into `<temp>/Tools/<script>` and runs
-    /// `/usr/bin/env swift <copy>`. The script anchors its output to its own
-    /// `#filePath`'s grandparent, so output lands under `<temp>/DrumPad/...`
-    /// and the repo is never written. stdout/stderr redirect to files (the
-    /// deadlock-avoidance pattern from GridSessionStateTrapProbe) rather than
-    /// Pipes. Returns the temp directory.
+    /// Copies `Tools/<script>` into `<temp>/Tools/<script>` and runs it
+    /// through the shared ScriptRunnerTestSupport runner. The script anchors
+    /// its output to its own `#filePath`'s grandparent, so output lands
+    /// under `<temp>/DrumPad/...` and the repo is never written.
+    /// Returns the temp directory.
     private func runGenerator(script: String) throws -> URL {
         let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("AssetFreshness-\(UUID().uuidString)",
@@ -65,34 +64,12 @@ final class AssetFreshnessTests: XCTestCase {
         try FileManager.default.copyItem(
             at: repoRoot.appendingPathComponent("Tools").appendingPathComponent(script),
             to: copy)
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["swift", copy.path]
-        let out = tempRoot.appendingPathComponent(script + ".stdout")
-        let err = tempRoot.appendingPathComponent(script + ".stderr")
-        FileManager.default.createFile(atPath: out.path, contents: nil)
-        FileManager.default.createFile(atPath: err.path, contents: nil)
-        process.standardOutput = try FileHandle(forWritingTo: out)
-        process.standardError = try FileHandle(forWritingTo: err)
-        try process.run()
-
-        // Bounded wait so a hung generator fails instead of stalling the suite.
-        let deadline = Date().addingTimeInterval(300)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        if process.isRunning {
-            process.terminate()
-        }
-        process.waitUntilExit()
-        let stdoutText = (try? String(contentsOf: out, encoding: .utf8)) ?? "<unreadable>"
-        let stderrText = (try? String(contentsOf: err, encoding: .utf8)) ?? "<unreadable>"
+        let result = try runSwiftScript(copy.path, workDir: tempRoot)
         XCTAssertEqual(
-            process.terminationStatus, 0,
-            "\(script) exited with status \(process.terminationStatus);\n"
-                + "stdout: \(stdoutText)\n"
-                + "stderr: \(stderrText)")
+            result.exitCode, 0,
+            "\(script) exited with status \(result.exitCode);\n"
+                + "stdout: \(result.stdout)\n"
+                + "stderr: \(result.stderr)")
         return tempRoot
     }
 
