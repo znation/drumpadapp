@@ -8,7 +8,7 @@
 // helper, the discovery feed helper, the main-actor spin-until poller, the
 // simulated endpoint's fixture name and discovery announcement baseline, the
 // makeState initializer wrapper, the fresh clock+audio state builder, and
-// the audio+haptics strike fixture.
+// the audio+haptics strike fixture, and the injected restart-failure error.
 // Each was a private copy inside every
 // test class; they live here once so the fixtures cannot drift apart.
 
@@ -34,6 +34,13 @@ final class RecordingAudio: PadAudio {
     func replace(pad: Int, samples: [Float]) { replaceCalls.append((pad, samples)) }
     func setOutputMuted(_ muted: Bool) { muteCalls.append(muted) }
 }
+
+/// The error a test injects as an engine-restart failure
+/// (`FakeRestartablePlayback.restartError`, `FakePlayback.restartError`): the
+/// restart seam only carries the error through — its identity is the
+/// injection, never its content — so one shared type stands in for every
+/// "the restart threw" case across the test files.
+struct InjectedRestartFailure: Error {}
 
 /// Counts every `trigger()` call so tests can pin the haptic path
 /// (fires-on-strike, silent-on-discovery). Each test class was a private

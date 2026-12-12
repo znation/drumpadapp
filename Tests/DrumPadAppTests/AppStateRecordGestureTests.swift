@@ -422,7 +422,6 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// — a restart failure reported through the wired hook must never vanish
     /// into silence.
     func testStartEngineWiresRestartFailureHookToDegradeAudio() async throws {
-        struct HookRestartFailure: Error {}
         let kit = try makeKit()
         XCTAssertFalse(kit.state.audioDegraded)
 
@@ -430,7 +429,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         let restartFailure = try XCTUnwrap(recovery.onRestartFailure,
                                            "startEngine must wire the restart-failure hook on a system recovery")
 
-        restartFailure(HookRestartFailure())
+        restartFailure(InjectedRestartFailure())
 
         XCTAssertTrue(kit.state.audioDegraded,
                       "a failed restart reported through the wired hook must flip audioDegraded, not vanish")

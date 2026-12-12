@@ -244,11 +244,10 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     /// failure is never swallowed into signal-free silence — and a restart
     /// that succeeds reports nothing.
     func testFailedRestartReportsThroughOnRestartFailureHook() async {
-        struct RestartFailure: Error {}
         let (playback, recovery) = makeInterruptedObservedPlayback()
         // Set before any restart trigger fires; `restartIfStopped` is the
         // only reader, and the first trigger is below.
-        playback.restartError = RestartFailure()
+        playback.restartError = InjectedRestartFailure()
         let failures = HandlerCounter()
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             recovery.onRestartFailure = { _ in
@@ -281,9 +280,8 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     /// failed restart set, the moment audio is live again — and every
     /// stopped-engine restart on either notification path reports it.
     func testSuccessfulRestartReportsThroughOnRestartSuccessHook() async {
-        struct RestartFailure: Error {}
         let (playback, recovery) = makeInterruptedObservedPlayback()
-        playback.restartError = RestartFailure()
+        playback.restartError = InjectedRestartFailure()
         let failures = HandlerCounter()
         let successes = HandlerCounter()
         recovery.onRestartFailure = { _ in failures.count += 1 }

@@ -295,11 +295,10 @@ final class AppStateLaunchTests: XCTestCase {
         // area shows it and the next foreground return's `retryAudio()` runs
         // the full bring-up. A later successful restart clears the flag —
         // the engine is live again.
-        struct RestartFailure: Error {}
         let fake = FakeRestartablePlayback()
         let state = try AppState(audio: fake)
         XCTAssertFalse(state.audioDegraded)
-        fake.restartError = RestartFailure()
+        fake.restartError = InjectedRestartFailure()
         state.restartAudioIfStopped()
         XCTAssertTrue(state.audioDegraded,
                       "a failed engine restart must flip audioDegraded, not vanish")
