@@ -2,9 +2,10 @@
 // files (moved verbatim from AppStateRecordTests.swift's private fixture
 // block): the fake mic and permission providers, the RecordKit harness and
 // its builder, the gesture steps, the gated-throwing mic, and the shared
-// lost-capture / fresh-gesture assertions. GatedThrowingFakeMic stays
-// distinct from AppStateTestSupport.swift's GatedFakeMic (it throws after
-// the gate opens; that one returns stopResult) — do not merge the two.
+// lost-capture / fresh-gesture assertions. GatedThrowingFakeMic subclasses
+// AppStateTestSupport.swift's GatedFakeMic: the gating mechanics (gate,
+// suspend-first-stop, openFirstStop, stopInFlight/stopCalls) live once in
+// the base; only the post-gate throw differs.
 
 import XCTest
 @testable import DrumPadApp
@@ -178,30 +179,12 @@ func assertFreshGestureArmsAndCommits(_ kit: RecordKit) async {
 /// A mic whose FIRST `stop()` suspends on a gate the test opens AFTER it
 /// starts, then THROWS once the gate opens: models a finalization that
 /// outlives the release call (the user arms a newer gesture during the
-/// stall) and still fails. Later stops return immediately.
+/// stall) and still fails. Later stops return immediately. The gating
+/// mechanics are `GatedFakeMic`'s (inherited); only the post-gate throw
+/// differs.
 @MainActor
-final class GatedThrowingFakeMic: MicCapture, GatedMic {
-    private var suspendFirstStop = true
-    private var gate: CheckedContinuation<Void, Never>?
-    private(set) var stopInFlight = false
-    private(set) var stopCalls = 0
-    func start() throws {}
-    func stop() async throws -> [Float]? {
-        stopCalls += 1
-        if suspendFirstStop {
-            suspendFirstStop = false
-            stopInFlight = true
-            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                gate = cont
-            }
-            stopInFlight = false
-            throw MicCaptureError.unavailable
-        }
-        return [0.5, -0.25]
-    }
-    /// Opens the first stop's gate so it can finish (and throw).
-    func openFirstStop() {
-        gate?.resume()
-        gate = nil
+final class GatedThrowingFakeMic: GatedFakeMic {
+    override func firstStopGateOpened() throws {
+        throw MicCaptureError.unavailable
     }
 }

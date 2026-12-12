@@ -112,7 +112,7 @@ protocol GatedMic: MicCapture {
 /// keeps running. MainActor-isolated so the gate is race-free between the
 /// release task and the test's poll.
 @MainActor
-final class GatedFakeMic: MicCapture, GatedMic {
+class GatedFakeMic: MicCapture, GatedMic {
     private(set) var startCalls = 0
     private(set) var stopCalls = 0
     private(set) var stopInFlight = false
@@ -133,9 +133,15 @@ final class GatedFakeMic: MicCapture, GatedMic {
                 gate = cont
             }
             stopInFlight = false
+            try firstStopGateOpened()
         }
         return stopResult
     }
+
+    /// Runs after the first stop's gate opens, before `stop()` returns
+    /// `stopResult`; subclasses override it to make that finalization throw
+    /// (see `GatedThrowingFakeMic`).
+    func firstStopGateOpened() throws {}
 
     /// Opens the first stop's gate so it can finish.
     func openFirstStop() {
