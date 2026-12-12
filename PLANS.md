@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### docs/privacy-policy.md — the privacy policy the user hosts and App Store Connect reads — quotes the app's shipped mic-prompt wording ("Nothing is saved or shared.", tracking `RootView.micPromptMessage`) and asserts facts about the shipped privacy manifest (§4: `DrumPad/PrivacyInfo.xcprivacy` "declares exactly two" required-reason pairs, UserDefaults/`CA92.1` and System uptime/`35F9.1`) — but no test reads the doc: a wording change that updates `PrivacyPromiseWordingTests`' code-side pin, or a manifest pair added or removed without tripping `ShippingManifestTests`' presence checks, leaves the hosted policy silently false while `swift test` stays green (verified 2026-12-11: grep of `Tests/` finds no test containing "privacy-policy"; no PLANS-DONE twin — the archive's only mention is the support-page authoring plan using this doc as its convention model) (planned 2026-12-11 by the plan role)
 
 **Goal.** A change that would make the hosted privacy policy disagree with the shipped app — the mic-prompt promise's wording, or the privacy manifest's required-reason API set — fails `swift test` naming the doc, so the policy is corrected in the same change instead of staying live on the user's hosted page and in App Store Connect's privacy report.
