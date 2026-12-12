@@ -15,11 +15,7 @@ final class AppStateRemapTests: XCTestCase {
     /// bindings, consumes the strike (no outcome, no playback, no flash),
     /// clears the mode, and a later strike of the bound note flashes the pad.
     func testLearnStrikeBindsNoteToPadPersistsAndConsumesStrike() throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let store = FakeRemapStore()
-        let state = try makeState(clock: clock, audio: audio, remapStore: store)
-        discover(with: state)
+        let (audio, store, _, state) = try makeRemapFixture()
 
         state.startLearning(pad: 4)
         XCTAssertEqual(state.learningPad, 4)
@@ -49,11 +45,7 @@ final class AppStateRemapTests: XCTestCase {
     /// While learning, a velocity-0 release and an out-of-range note leave
     /// the mode armed, play nothing, and never touch the store.
     func testReleaseAndOutOfRangeNoteDoNotBind() throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let store = FakeRemapStore()
-        let state = try makeState(clock: clock, audio: audio, remapStore: store)
-        discover(with: state)
+        let (audio, store, _, state) = try makeRemapFixture()
 
         state.startLearning(pad: 4)
         XCTAssertNil(state.feed(note: 40, velocity: 0))
@@ -73,13 +65,7 @@ final class AppStateRemapTests: XCTestCase {
     /// guards invalid pads, so the test arms the out-of-range pad directly —
     /// the state the `catch` exists to survive.
     func testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing() throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let store = FakeRemapStore()
-        let announcer = RecordingAnnouncer()
-        let state = try makeState(clock: clock, audio: audio, remapStore: store,
-                                  announcer: announcer)
-        discover(with: state)
+        let (audio, store, announcer, state) = try makeRemapFixture()
 
         // An out-of-range armed pad: every learn strike now hits the refused
         // path, because `session.remap(note:toPad:)` rejects pad 99.
@@ -310,11 +296,7 @@ final class AppStateRemapTests: XCTestCase {
     /// binding is written — the only persisted save is the reset's own
     /// empty-bindings write.
     func testStrikeAfterResetWhileLearningTriggersMappedSound() throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let store = FakeRemapStore()
-        let state = try makeState(clock: clock, audio: audio, remapStore: store)
-        discover(with: state)
+        let (audio, store, _, state) = try makeRemapFixture()
 
         state.startLearning(pad: 7)
         state.clearRemap()
@@ -330,4 +312,24 @@ final class AppStateRemapTests: XCTestCase {
         let decoded = try RemapPersistence.decodeBindingData(store.saved[0])
         XCTAssertEqual(decoded, [:], "no learn bind is written after the reset")
     }
+}
+
+/// Builds the bind-path fixture: a fresh `Clock`, `RecordingAudio`,
+/// `FakeRemapStore`, and `RecordingAnnouncer` with a discovered `AppState`
+/// over them — the five-line preamble four of the tests each inlined.
+/// Destructure with
+/// `let (audio, store, announcer, state) = try makeRemapFixture()` (use `_`
+/// for a piece the test never touches again). The remaining tests build
+/// their states differently — no audio seam, a seeded or reused store, or a
+/// store they assert on across relaunches — and keep their own openings.
+@MainActor
+private func makeRemapFixture() throws -> (audio: RecordingAudio, store: FakeRemapStore,
+                                           announcer: RecordingAnnouncer, state: AppState) {
+    let audio = RecordingAudio()
+    let store = FakeRemapStore()
+    let announcer = RecordingAnnouncer()
+    let state = try makeState(clock: Clock(), audio: audio, remapStore: store,
+                              announcer: announcer)
+    discover(with: state)
+    return (audio, store, announcer, state)
 }
