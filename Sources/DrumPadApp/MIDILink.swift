@@ -357,17 +357,23 @@ final class MIDILink {
 
     // MARK: - C callbacks (non-capturing; state arrives via refCon)
 
+    /// Decodes the unretained `MIDILink` from a C callback's `refCon`
+    /// pointer; nil when the pointer is null. The only place callback
+    /// refCons are decoded into a `MIDILink`.
+    private static func link(from refCon: UnsafeMutableRawPointer?) -> MIDILink? {
+        guard let refCon else { return nil }
+        return Unmanaged<MIDILink>.fromOpaque(refCon).takeUnretainedValue()
+    }
+
     private static let notifyCallback: MIDINotifyProc = { _, refCon in
-        guard let refCon else { return }
-        let link = Unmanaged<MIDILink>.fromOpaque(refCon).takeUnretainedValue()
+        guard let link = MIDILink.link(from: refCon) else { return }
         Task { @MainActor in
             link.rescan()
         }
     }
 
     private static let readCallback: MIDIReadProc = { packetList, refCon, srcRefCon in
-        guard let refCon else { return }
-        let link = Unmanaged<MIDILink>.fromOpaque(refCon).takeUnretainedValue()
+        guard let link = MIDILink.link(from: refCon) else { return }
         let identity = srcRefCon.map {
             Unmanaged<SourceIdentity>.fromOpaque($0).takeUnretainedValue()
         }
