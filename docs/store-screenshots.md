@@ -5,8 +5,8 @@
 > Which shots are selected, and their order, are the user's call; this document only
 > grounds each recommended screen in UI the app already ships. The upload pass it
 > feeds is `docs/m5-release.md` §3; the listing text the shots serve is the
-> store-listing text-field draft queued in PLANS.md (written as `store-listing`,
-> not yet in the tree).
+> store-listing text-field draft at `docs/store-listing.md` — a DRAFT the user
+> edits and owns.
 
 ## How to capture
 
@@ -56,8 +56,9 @@ sequencers exist in this app).
 
 ## How the shots serve the listing
 
-The shots back the text fields in the store-listing draft queued in PLANS.md
-(the app name, subtitle, description, keywords) and feed the screenshot fields
+The shots back the text fields in the store-listing draft at
+`docs/store-listing.md` (the app name, subtitle, description, keywords) and feed
+the screenshot fields
 walked in `docs/m5-release.md` §3 (Archive and TestFlight). Capture the list above
 once on the simulator, pick the final shots, and fill the App Store Connect fields
 from those three documents without duplicating each other.
