@@ -106,6 +106,36 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertEqual(RootView.padRecordActionName(recording: true), "Stop recording")
     }
 
+    func testPadFillRoleRecordingWinsOverFlashing() {
+        // A pre-record strike flash still active when the record gesture
+        // arms: the pad turns red immediately, not accent. Recording wins
+        // over flashing, kit presence, and everything else.
+        XCTAssertEqual(RootView.padFillRole(recording: true, flashing: true, hasKitSound: true),
+                       .recording)
+        XCTAssertEqual(RootView.padFillRole(recording: true, flashing: false, hasKitSound: true),
+                       .recording)
+        XCTAssertEqual(RootView.padFillRole(recording: true, flashing: false, hasKitSound: false),
+                       .recording)
+    }
+
+    func testPadFillRoleFlashingWithoutRecording() {
+        // Flashing alone shows the accent color, kit presence irrelevant.
+        XCTAssertEqual(RootView.padFillRole(recording: false, flashing: true, hasKitSound: true),
+                       .flashing)
+        XCTAssertEqual(RootView.padFillRole(recording: false, flashing: true, hasKitSound: false),
+                       .flashing)
+    }
+
+    func testPadFillRoleKitColorVersusNoKitFallback() {
+        // Idle pad: the kit sound's hue when a kit sound exists, the dim
+        // gray defensive fallback when it does not — a swapped branch here
+        // would either swallow a kit pad or light a soundless pad.
+        XCTAssertEqual(RootView.padFillRole(recording: false, flashing: false, hasKitSound: true),
+                       .kitColor)
+        XCTAssertEqual(RootView.padFillRole(recording: false, flashing: false, hasKitSound: false),
+                       .noKitSound)
+    }
+
     func testFlashSwellHonorsReduceMotion() {
         // Motion allowed: the default swell. Reduce Motion: no scale or
         // brightness change — a swapped branch here would re-enable the

@@ -1,7 +1,8 @@
 // RootViewWording.swift — The main screen's pure static wording and
 // formatters: the mic pre-prompt promise, the status-line formatters, the
-// status-area note wording, VoiceOver pad labels and action names, the
-// flash-swell amounts, and the connection-help steps. Kept apart from the
+// status-area note wording, VoiceOver pad labels and action names, the pad
+// fill-role decision, the flash-swell amounts, and the connection-help steps.
+// Kept apart from the
 // view bodies (RootView.swift) so copy edits never touch layout — the same
 // pattern as GrownUpsSheetWording.swift. Names are pinned by
 // Tests/DrumPadAppTests/RootViewStatusTests.swift and
@@ -114,6 +115,28 @@ extension RootView {
         case .disconnected: return "Controller disconnected"
         }
     }
+
+    /// The pad fill-color decision, as a pure static: recording wins first
+    /// (a pre-record strike flash still active turns red the moment the
+    /// record gesture arms), flashing second, then the kit sound's hue, then
+    /// the no-kit fallback. The role → `Color` mapping stays in
+    /// `RootView.padFillColor(_:)`; the precedence is the pinned part
+    /// (`RootViewStatusTests`).
+    static func padFillRole(recording: Bool, flashing: Bool, hasKitSound: Bool) -> PadFillRole {
+        if recording { return .recording }
+        if flashing { return .flashing }
+        return hasKitSound ? .kitColor : .noKitSound
+    }
+}
+
+/// What a pad's fill color encodes: solid red while the pad records, accent
+/// while its strike flash is active, otherwise the kit sound's hue, and dim
+/// gray for a pad with no kit sound (defensive).
+enum PadFillRole {
+    case recording
+    case flashing
+    case kitColor
+    case noKitSound
 }
 
 extension HowToConnectView {

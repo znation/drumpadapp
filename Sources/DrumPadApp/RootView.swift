@@ -260,20 +260,29 @@ struct RootView: View {
     /// Solid red while the pad records (§8's "red pulse" indicator), accent
     /// while flashing, and otherwise the pad's kit-sound color from
     /// `KitPalette` — one stable, distinct hue per sound (PLAN.md §10). A pad
-    /// with no kit sound (defensive) falls back to dim gray.
+    /// with no kit sound (defensive) falls back to dim gray. The precedence
+    /// decision is the pure static `RootView.padFillRole(recording:flashing:
+    /// hasKitSound:)` (pinned by `RootViewStatusTests`); this method only
+    /// maps the role to its color.
     private func padFillColor(_ index: Int) -> Color {
-        if appState.recordingPad == index {
+        let sound = appState.kitSound(forPad: index)
+        switch RootView.padFillRole(recording: appState.recordingPad == index,
+                                    flashing: appState.flashingPads.contains(index),
+                                    hasKitSound: sound != nil) {
+        case .recording:
             return .red
-        }
-        if appState.flashingPads.contains(index) {
+        case .flashing:
             return Color.accentColor
+        case .kitColor:
+            if let sound {
+                return Color(hue: KitPalette.hue(for: sound),
+                             saturation: KitPalette.saturation,
+                             brightness: KitPalette.brightness)
+            }
+            return Color.gray.opacity(0.25)
+        case .noKitSound:
+            return Color.gray.opacity(0.25)
         }
-        if let sound = appState.kitSound(forPad: index) {
-            return Color(hue: KitPalette.hue(for: sound),
-                         saturation: KitPalette.saturation,
-                         brightness: KitPalette.brightness)
-        }
-        return Color.gray.opacity(0.25)
     }
 
     /// The status-area note style, in one place: an orange footnote, rendered

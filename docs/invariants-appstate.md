@@ -206,10 +206,17 @@
   pad with `KitPalette.hue(for:)` (even 1/16 step over `KitSound.allCases`);
   flashing keeps `Color.accentColor`, recording keeps solid red with the countdown read-out
   (`ceil` of `recordingSecondsRemaining`, white bold) centered on the pad while it records — a pure
-  read-out, the view adds no timing logic. Pinned by
+  read-out, the view adds no timing logic. The view-side precedence — recording
+  wins over a still-active strike flash, then flashing, then kit hue, then the
+  gray fallback — is the pure static `RootView.padFillRole(recording:flashing:
+  hasKitSound:)`, which `padFillColor(_:)` only maps to colors.
+  Pinned by
   `testKitSoundForPadFollowsDefaultKit`,
   `testKitSoundForPadNilOutsidePadRange`,
-  `testKitSoundForPadReflectsCustomKitAssignment` (AppStateTests.swift) and
+  `testKitSoundForPadReflectsCustomKitAssignment` (AppStateTests.swift),
+  `testPadFillRoleRecordingWinsOverFlashing`,
+  `testPadFillRoleFlashingWithoutRecording`, and
+  `testPadFillRoleKitColorVersusNoKitFallback` (RootViewStatusTests.swift), and
   the hue contract in `KitPaletteTests.swift`
   (Tests/DrumPadCoreTests).
 - Record lifecycle (`recordPress(pad:)`, `recordRelease()`,
