@@ -42,6 +42,31 @@ final class AppStateTests: XCTestCase {
         XCTAssertNotNil(state)
     }
 
+    /// The session-configuration bound is the documented 10 s
+    /// (`docs/invariants-appseams.md`: "default `AppState.defaultSessionConfigTimeout`
+    /// = 10 s"). The system's activation completion may never fire, and the
+    /// bounded wrapper's timeout is the only thing standing between a hang
+    /// and `launch`'s ProgressView showing forever — a silent change of the
+    /// constant (toward 0, or toward an unbounded-feeling value) alters the
+    /// degrade-to-silence timing without any other test noticing.
+    func testDefaultSessionConfigTimeoutHoldsTheDocumentedBound() {
+        XCTAssertEqual(AppState.defaultSessionConfigTimeout, 10)
+    }
+
+    /// The test-sweep interval is the documented 0.3 s
+    /// (`docs/invariants-app-layer.md`: "`AppState.defaultTestSweepInterval`
+    /// (0.3 s; tests inject a shorter interval …)") and the initializer's
+    /// default argument must wire it through: a real (non-test) `AppState`
+    /// sweeps at the documented cadence, not a literal retyped at the
+    /// init's parameter list. Asserting the constructed value pins both the
+    /// constant and the wiring.
+    func testDefaultTestSweepIntervalWiresIntoTheInitializer() throws {
+        XCTAssertEqual(AppState.defaultTestSweepInterval, 0.3)
+        let state = try AppState()
+        XCTAssertEqual(state.testSweepInterval, 0.3,
+                       "init's default testSweepInterval must be AppState.defaultTestSweepInterval (0.3 s)")
+    }
+
     /// The app target derives the grid's shape from `PadLayout`'s constants
     /// (the single definition), not fresh literals — pin that the definitions
     /// are visible to the app module and hold the 16-pad 4×4 contract.
