@@ -106,7 +106,9 @@
   `SilentHaptics` where CoreHaptics cannot be imported or the hardware
   reports no support — every CoreHaptics reference lives inside
   `#if canImport(CoreHaptics)` in `PadHaptics.swift`, the repo's only file
-  importing it. `RootView` renders flashing pads with a brief scale-up and
+  importing it. Engine-state flags live in the lock-guarded
+  `HapticsEngineFlags` box so CoreHaptics' handler threads and `trigger()`
+  never race. `RootView` renders flashing pads with a brief scale-up and
   brightness lift. Pinned by
   `testMappedStrikeThroughFeedFiresHapticsOnce`,
   `testUnmappedNoteAndNoteOffFireNoHaptics`,
