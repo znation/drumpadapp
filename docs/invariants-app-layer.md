@@ -391,7 +391,8 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   "Nothing is saved or shared."), `HowToConnectView.helpTitle` and its three
   step lines (pair "from inside DrumPad — never pair it in iOS Settings" —
   the Settings recovery step, and the USB-C "works with no setup" fallback; the
-  GrownUpsSheet help button reads `HowToConnectView.helpTitle`), and
+  GrownUpsSheet help button and the main screen's while-disconnected connect-help
+  button both read `HowToConnectView.helpTitle`), and
   `GrownUpsSheet.emptyActivityRow` / `GrownUpsSheet.memoryOnlyLine` (the
   in-memory read-out — recordings "vanish when the app restarts"). The
   "Allow"/"Don't Allow" buttons stay inline (system chrome, not a promise).

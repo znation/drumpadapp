@@ -5,6 +5,48 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### A parent mid-setup cannot reach the "How to connect" help from the main screen: it lives only behind the ⚙️ grown-ups sheet (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+Goal: a grown-up whose first launch finds no pads — the main screen reads "Disconnected —
+Listening for pads… 0/16" (`RootView.statusText`, pinned by `RootViewStatusTests`) — can reach
+the pairing and recovery instructions without knowing to open the ⚙️ sheet. Today
+`HowToConnectView` (Sources/DrumPadApp/RootView.swift) is presented only from
+`GrownUpsSheet.swift`'s Connection-section button via its `showingHelp` `@State`. The brief makes
+setup the parent's job and §13's mitigation is "in-app connect help"; the merged Bluetooth-blocker
+note established that a no-pads-found explanation belongs on the main screen "so a grown-up need
+not open the ⚙️ sheet to learn it". The uncovered case is Bluetooth on but the pad paired in iOS
+Settings (the brief's known connection-breaker) or out of range: the main screen shows "0/16" and
+no path to the recovery steps (`HowToConnectView.stepSettingsRecovery`).
+
+Approach — one RootView edit, no state change:
+
+1. `Sources/DrumPadApp/RootView.swift`: add `@State private var showingConnectionHelp = false`
+   beside `showingGrownUps`; in the status area (after the `statusNote(...)` slots, before the
+   "Hold a pad to record" hint), render a compact plain-style `Button(HowToConnectView.helpTitle)`
+   gated on `appState.connectionStatus != .connected` (`ConnectionStatus`, DrumPadCore — already
+   drives `statusText`/`statusNote`; per the status-mirrors-core invariant, zero AppState work);
+   attach `.sheet(isPresented: $showingConnectionHelp) { HowToConnectView() }` to the root VStack,
+   mirroring the `GrownUpsSheet.swift` presentation pattern. A real `Button` (not a tap gesture on
+   `Text`) keeps the VoiceOver default action operable without an extra `.accessibilityAction`.
+2. Nothing else changes: `HowToConnectView` and its three step statics, the grown-ups sheet's help
+   button, and `RootViewWording` stay byte-unchanged; §10's minimal-chrome contract holds on the
+   playing surface because the button is absent once connected.
+
+Files touched: `Sources/DrumPadApp/RootView.swift`. Docs: `docs/invariants-app-layer.md` (472
+lines, under the cap) only if the implementer extends the VoiceOver/help-button bullet to name the
+second entry point; `docs/invariants-appstate.md` is AT the 700-line cap — never grow it.
+
+Acceptance criteria:
+- With `appState.connectionStatus == .disconnected`, the main screen renders a button whose label
+  is `HowToConnectView.helpTitle`, and activating it presents the same `HowToConnectView` the
+  grown-ups sheet presents — verifiable by reading `RootView.swift` (no host-side SwiftUI tests
+  exist, per docs/invariants.md).
+- With `connectionStatus == .connected`, the button is absent from the view tree.
+- The button is a `Button` with no gesture gate and no extra long-press requirement, so VoiceOver's
+  default double-tap action opens the help.
+- `HowToConnectView`, its step statics, `GrownUpsSheet`'s help button, and `RootViewStatusTests`'
+  assertions are unchanged; `swift build` and `swift test` pass.
+
 ### M0 capture results are assembled by hand: the user runs the capture session `docs/m0-capture.md` documents, then manually reads every `midi event endpoint=… note=… velocity=… pad=…` line off a Console.app export (or `log stream` text) to fill the §5 result template — 16 pads × every preset/bank, plus endpoint names, unmapped notes, and the `midi start refused status=…` anomaly check. The four log-line formats are stable and pinned in `Sources/DrumPadApp/MIDIDiagnostics.swift` (`OSLogMIDIDiagnostics.logEvent/logEndpointAppeared/logEndpointDisappeared/logStartFailure`), and `Tools/` already carries the stdlib-only script precedent (`make_app_icon.swift`, `make_launch_screen.swift`, run via `swift Tools/<script>` from any cwd) — but nothing turns a raw capture into the template: one misread note number per pad is a wrong auto-map hardening input, and the runbook's own caution (the in-app monitor keeps only `MIDIActivityLog.capacity` = 32 events, so long sessions scroll) pushes users to exactly the manual parse this removes (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** `Tools/m0_capture_report.swift`: a stdlib-only script that takes one captured-log text file (a Console.app **File → Save…** export or `log stream` capture, per `docs/m0-capture.md` §3) and prints the M0 result data as markdown on stdout — no hand-reading of log lines.

@@ -20,6 +20,10 @@ struct RootView: View {
     /// connection help, controller activity, and about. Opens only from the ⚙️
     /// button.
     @State private var showingGrownUps = false
+    /// The "How to connect" help, also reachable straight from the main
+    /// screen while no pads are connected — a grown-up mid-setup need not
+    /// open the ⚙️ sheet to find the pairing and recovery steps.
+    @State private var showingConnectionHelp = false
     /// Recording pre-prompt (§8): shown on the first long-press while access
     /// is `.notDetermined`; its confirm button triggers the system request.
     @State private var showingMicPrompt = false
@@ -75,6 +79,16 @@ struct RootView: View {
             // the main screen names why no controller can connect. Own slot —
             // a degraded audio stack and a refused MIDI start can show both.
             statusNote(Self.midiStartFailedNote(midiStartFailed: appState.midiStartFailed))
+            // No pads found: offer the connect help on the main screen itself.
+            // A real Button (not a tap on Text) so VoiceOver's default
+            // double-tap action opens the help; absent once connected, keeping
+            // §10's minimal playing surface.
+            if appState.connectionStatus != .connected {
+                Button(HowToConnectView.helpTitle) { showingConnectionHelp = true }
+                    .buttonStyle(.plain)
+                    .font(.footnote)
+                    .foregroundColor(.accentColor)
+            }
             // Recording is a grown-up gesture with no visible affordance
             // until it happens; the hint keeps it discoverable without
             // putting any control within a child's reach.
@@ -222,6 +236,9 @@ struct RootView: View {
             appState.stopTestSweep()
         }) {
             GrownUpsSheet(appState: appState)
+        }
+        .sheet(isPresented: $showingConnectionHelp) {
+            HowToConnectView()
         }
         .alert(Self.micPromptTitle, isPresented: $showingMicPrompt) {
             Button("Allow") {
