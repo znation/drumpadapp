@@ -97,6 +97,20 @@ final class AppStateLaunchTests: XCTestCase {
         return error
     }
 
+    /// Builds the degraded-launch fixture shared by the degraded-audio pins:
+    /// a session fake that throws on configure, launched through
+    /// `AppState.launch` so the state keeps `SilentAudio` and sets
+    /// `audioDegraded`. Returns the fake (for configure-call pins and for
+    /// tests that flip `shouldThrow` back) and the degraded state.
+    /// Tests that pin the HEALTHY launch (no `shouldThrow`) build their own
+    /// fake — the healthy path asserts `audioDegraded` stays false.
+    private func makeDegradedAudioLaunch() async throws -> (fake: FakeAudioSessionConfig, state: AppState) {
+        let fake = FakeAudioSessionConfig()
+        fake.shouldThrow = true
+        let state = try await AppState.launch(audioSession: fake)
+        return (fake, state)
+    }
+
     func testLaunchCapturesOutOfRangeSampleRateAsFailure() async {
         // 0 is below VoicePool.minSampleRate. The default kit validates
         // first, so the surfaced error is the pool's — documented as
@@ -352,9 +366,7 @@ final class AppStateLaunchTests: XCTestCase {
     func testLaunchWithFailingAudioSessionStillProducesUsableSilentState() async throws {
         // A session failure degrades to `SilentAudio` through the same catch
         // the engine failure uses: no trap, the grid still renders state.
-        let fake = FakeAudioSessionConfig()
-        fake.shouldThrow = true
-        let state = try await AppState.launch(audioSession: fake)
+        let (fake, state) = try await makeDegradedAudioLaunch()
         XCTAssertEqual(fake.configureCalls, 1)
         for note in 1...16 {
             state.feed(note: note, velocity: 100) // discovery
@@ -375,9 +387,7 @@ final class AppStateLaunchTests: XCTestCase {
         // still throws on retry, so the state stays degraded — the pin is
         // that retryAudio actually invokes the seam again; deleting the
         // audioRetry assignment in launch's catch would leave it at 1.
-        let fake = FakeAudioSessionConfig()
-        fake.shouldThrow = true
-        let state = try await AppState.launch(audioSession: fake)
+        let (fake, state) = try await makeDegradedAudioLaunch()
         XCTAssertTrue(state.audioDegraded)
         XCTAssertEqual(fake.configureCalls, 1)
         await state.retryAudio()
@@ -425,9 +435,7 @@ final class AppStateLaunchTests: XCTestCase {
         // 2026-12-11): a session failure must flip `audioDegraded` so the
         // status area can show "Audio unavailable" — without it the user
         // cannot tell a broken audio stack from a muted one.
-        let fake = FakeAudioSessionConfig()
-        fake.shouldThrow = true
-        let state = try await AppState.launch(audioSession: fake)
+        let (_, state) = try await makeDegradedAudioLaunch()
         XCTAssertTrue(state.audioDegraded,
                       "a degraded launch must mark the state so the status area can surface it")
     }
@@ -454,9 +462,7 @@ final class AppStateLaunchTests: XCTestCase {
         // The retry half: once the session recovers, `retryAudio()` re-runs
         // the bring-up, installs the started engine over `SilentAudio`, and
         // clears the flag so the note disappears.
-        let fake = FakeAudioSessionConfig()
-        fake.shouldThrow = true
-        let state = try await AppState.launch(audioSession: fake)
+        let (fake, state) = try await makeDegradedAudioLaunch()
         XCTAssertTrue(state.audioDegraded)
         fake.shouldThrow = false
         await state.retryAudio()
@@ -472,9 +478,7 @@ final class AppStateLaunchTests: XCTestCase {
         // A retry that fails again keeps the degraded state (and its note)
         // for the next foreground return — it never clears the flag on a
         // failure, and never traps.
-        let fake = FakeAudioSessionConfig()
-        fake.shouldThrow = true
-        let state = try await AppState.launch(audioSession: fake)
+        let (fake, state) = try await makeDegradedAudioLaunch()
         await state.retryAudio()
         XCTAssertTrue(state.audioDegraded,
                       "a failed retry must stay degraded, not silently pretend recovery")
