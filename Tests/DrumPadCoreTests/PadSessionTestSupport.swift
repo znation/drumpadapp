@@ -61,6 +61,20 @@ func makeMappedSession() throws -> (PadSession, Clock) {
     return (session, clock)
 }
 
+/// Builds a mapped session with both endpoints live and, at clock time
+/// 1.0, pads 0 and 3 flashing from mapped strikes of notes 1 and 4 on
+/// `endpoint`; asserts the preamble state before returning it.
+func makeMappedSessionWithFlashingPads() throws -> (PadSession, Clock) {
+    let (session, clock) = try makeMappedSession()
+    XCTAssertTrue(session.endpointAppeared(endpoint))
+    XCTAssertFalse(session.endpointAppeared(endpointB))
+    clock.time = 1.0
+    _ = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
+    _ = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+    XCTAssertEqual(session.flashingPads, [0, 3])
+    return (session, clock)
+}
+
 /// Arms recording on pad 3 (long-press + threshold tick) and asserts
 /// the session is recording. Use in tests that need an active recording
 /// without caring about the arm transition's return value.

@@ -296,15 +296,7 @@ final class PadSessionEndpointTests: XCTestCase {
     // MARK: - Disconnect panic
 
     func testDisconnectPanicsGridImmediately() throws {
-        let (session, clock) = try makeMappedSession()
-        XCTAssertTrue(session.endpointAppeared(endpoint))
-        XCTAssertFalse(session.endpointAppeared(endpointB))
-
-        // Strike notes 1 and 4 → pads 0 and 3 flash.
-        clock.time = 1.0
-        _ = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
-        _ = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
-        XCTAssertEqual(session.flashingPads, [0, 3])
+        let (session, _) = try makeMappedSessionWithFlashingPads()
 
         // Removing the non-last endpoint keeps the session connected and the
         // flashes untouched; the panic fires only on the flip to disconnected.
@@ -348,14 +340,7 @@ final class PadSessionEndpointTests: XCTestCase {
     }
 
     func testNonLastEndpointDisappearanceDoesNotPanic() throws {
-        let (session, clock) = try makeMappedSession()
-        XCTAssertTrue(session.endpointAppeared(endpoint))
-        XCTAssertFalse(session.endpointAppeared(endpointB))
-
-        clock.time = 1.0
-        _ = session.handle(PadEvent(note: 1, velocity: 100), from: endpoint)
-        _ = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
-        XCTAssertEqual(session.flashingPads, [0, 3])
+        let (session, _) = try makeMappedSessionWithFlashingPads()
 
         // Disappearing the first of two endpoints does not disconnect, and
         // the flashes survive.
