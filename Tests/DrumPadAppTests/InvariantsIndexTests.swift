@@ -9,8 +9,9 @@ import Foundation
 import XCTest
 
 /// The invariants corpus cap: every `docs/invariants*.md` file stays under this many
-/// lines. The corpus's largest file (invariants-app-layer.md) lands ~473, so the cap leaves
-/// growth room while still failing drift back toward one oversized file.
+/// lines. The largest file today is the index itself (invariants.md) at ~670, close to the
+/// cap; the per-subsystem files are far smaller. The cap fails drift back toward one
+/// one-sitting-unreadable file.
 private let invariantsFileLineCap = 700
 
 /// The index file's name, relative to `docs/`; the file that carries the `## Index` section.
