@@ -593,7 +593,8 @@ section title lives in exactly one file across the set, and every file stays und
   (pinned by
   `testCaptureStartFailureEndsGestureWithoutCommit` below). A THROWN `mic.stop()` (finalization
   failed — not "nothing recorded"; the real `AVMicCapture` backend throws this for every
-  read-back failure — missing, corrupt, empty, or unconvertible capture file, never returning
+  read-back failure — missing, corrupt, empty, truncated mid-data, or unconvertible capture
+  file, never returning
   nil, which the gesture would discard silently) also ends the gesture with no commit but
   is reported: `AppState.lastCaptureFailed` is set via the gesture's
   `onCaptureFailure` callback, cleared when a new gesture arms or a later

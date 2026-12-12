@@ -231,6 +231,25 @@ final class MicCaptureTests: XCTestCase {
                                                deletes: "the corrupt file is deleted too")
     }
 
+    /// A capture file truncated mid-data — the header declares more frames
+    /// than the file holds (finalization never completed, or the writer died
+    /// mid-write) — throws `.finalizationFailed`: the frames that do read
+    /// back are a SHORT capture, and committing them would silently replace
+    /// the pad's sound with a snippet of the child's recording.
+    func testTruncatedCaptureFileThrowsAndDeletesFile() throws {
+        // 24,000 frames of float32 mono ≈ 96 KB of data; halving the file
+        // is guaranteed to cut into the data (a CAF header is far smaller).
+        let url = try writeTempFile(Array(repeating: Float(0.5), count: 24_000))
+        let size = try FileManager.default
+            .attributesOfItem(atPath: url.path)[.size] as! Int
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(size / 2))
+        try handle.close()
+
+        assertFinalizationFailedAndDeletesFile(url, targetSampleRate: 48_000,
+                                               deletes: "the truncated file is deleted too")
+    }
+
     func testUnavailableErrorDescriptionNamesCauseAndFix() {
         // The text is the contract: naming the cause and where to fix it,
         // matching the LocalizedError convention of the core error enums

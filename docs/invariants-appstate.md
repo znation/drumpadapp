@@ -273,15 +273,18 @@
   Bluetooth headset can force the input route to 8/16 kHz), so
   `AVMicCapture.samples(from:targetSampleRate:)` resamples through
   `AVAudioConverter`'s streaming API and the cap counts session-rate
-  samples. Every read-back failure (missing, corrupt, empty, or
-  unconvertible file) THROWS `MicCaptureError.finalizationFailed` — never
+  samples. Every read-back failure (missing, corrupt, empty, truncated
+  mid-data — a read that stops before the file's declared `framePosition`
+  end — or unconvertible file) THROWS
+  `MicCaptureError.finalizationFailed` — never
   returns nil — because the gesture discards a nil `stop()` result silently
   ("nothing recorded"): a lost capture must be reported, and a throw from
   `stop()` raises `AppState.lastCaptureFailed` (nothing wrong-speed is ever
   committed either way; pinned by
   `testSamplesConvertFromAForeignRateToTheTargetRate`,
-  `testConversionFailureThrowsAndDeletesFile`, and
-  `testCorruptCaptureFileThrowsAndDeletesFile` in
+  `testConversionFailureThrowsAndDeletesFile`,
+  `testCorruptCaptureFileThrowsAndDeletesFile`, and
+  `testTruncatedCaptureFileThrowsAndDeletesFile` in
   Tests/DrumPadAppTests/MicCaptureTests.swift). `AVMicCapture.stop()` polls for the finalized file with
   `Task.sleep` under a monotonic (system-uptime) 2 s bound — never
   `Thread.sleep`, never the wall clock — and generates the capture file URL

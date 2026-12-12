@@ -200,7 +200,8 @@ final class AVMicCapture: MicCapture {
     /// Reads a recorded file back to mono `[Float]` samples converted to
     /// `targetSampleRate`, and deletes the file. THROWS
     /// `MicCaptureError.finalizationFailed` when the file is missing,
-    /// unreadable, holds no frames, or cannot be converted: every nil
+    /// unreadable, holds no frames, is truncated mid-data, or cannot be
+    /// converted: every nil
     /// outcome here is a LOST capture, and `stop()`'s gesture caller reports
     /// a throw while it would silently discard a nil. The read-back is
     /// converted to the session's rate BEFORE any caller's max-duration cap,
@@ -320,6 +321,15 @@ final class AVMicCapture: MicCapture {
             // the capture. A failure before any frame arrived is nil.
             if samples.isEmpty { return nil }
         }
+        // A read that stopped BEFORE the file's declared end means the file
+        // was truncated mid-write (finalization never completed, or the
+        // writer died mid-write): the frames present are a SHORT capture,
+        // and committing them would silently swap the pad's sound for a
+        // snippet of the recording. Report nil — the throwing caller turns
+        // that into `.finalizationFailed`, the other into its nil contract.
+        // On a clean full read every frame is consumed, so position equals
+        // length here.
+        if file.framePosition < file.length { return nil }
         return samples
     }
 }
