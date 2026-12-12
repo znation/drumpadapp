@@ -23,10 +23,9 @@
   "Reset remap" row (`AppState.clearRemap()`) is gated by the same long-press,
   since erasing the persisted bindings is a destructive persisted change, and
   the "Restore pad sounds" row (`AppState.restorePadSounds()`) carries the same
-  gate — it persists nothing but discards the session's recordings.
-  Pinned by
-  `testKitNameDefaultsToDefaultKitNameAndForwardsArgument`
-  (AppStateTests.swift) and the `name` tests in KitAssignmentTests.swift.
+  gate — it persists nothing but discards the session's recordings. Pinned by
+  `testKitNameDefaultsToDefaultKitNameAndForwardsArgument` (AppStateTests.swift)
+  and the `name` tests in KitAssignmentTests.swift.
 - `appVersion` is fixed for a state's life and defaults to
   `AppVersion.summary()` (Sources/DrumPadApp/AppVersion.swift): the bundle's
   `CFBundleShortVersionString` when
@@ -50,8 +49,8 @@
   `endpointAppeared` before routing the event, so discovery feeds return nil
   while a mapped strike returns the outcome; `tickFlashExpiry()` advances the
   grid to the injected clock. The `@Published` mirrors (`isMapped`,
-  `remapLooksStale`,
-  `flashingPads`, `connectionStatus`, `connectedControllerName`) refresh on both seams, assigning only
+  `remapLooksStale`, `flashingPads`, `connectionStatus`,
+  `connectedControllerName`) refresh on both seams, assigning only
   the mirrors whose value actually changed so unchanged events (note-offs)
   never notify the view. Pinned by
   `testFreshStateReportsDisconnectedAndNotMapped`,
@@ -98,8 +97,7 @@
   (PadSessionStrikeTests.swift) for the core seam, and by `AppStateStrikeTests`
   (AppStateStrikeTests.swift) for the app-layer wrapper: a tap plays at full
   gain, flashes, and fires haptics before auto-map completes, leaves the activity log and
-  connection state untouched, and a nil outcome (out-of-range pad, release)
-  plays nothing.
+  connection state untouched, and a nil outcome (out-of-range pad, release) plays nothing.
 - Haptics seam: a mapped strike fires the injected `PadHaptics.trigger()`
   exactly when audio plays, on both `feed` and `midiData`; discovery feeds,
   unmapped notes, and note-offs never fire it. `init`'s `haptics:` parameter
@@ -211,16 +209,14 @@
   read-out, the view adds no timing logic. The view-side precedence — recording
   wins over a still-active strike flash, then flashing, then kit hue, then the
   gray fallback — is the pure static `RootView.padFillRole(recording:flashing:
-  hasKitSound:)`, which `padFillColor(_:)` only maps to colors.
-  Pinned by
+  hasKitSound:)`, which `padFillColor(_:)` only maps to colors. Pinned by
   `testKitSoundForPadFollowsDefaultKit`,
   `testKitSoundForPadNilOutsidePadRange`,
   `testKitSoundForPadReflectsCustomKitAssignment` (AppStateTests.swift),
   `testPadFillRoleRecordingWinsOverFlashing`,
   `testPadFillRoleFlashingWithoutRecording`, and
   `testPadFillRoleKitColorVersusNoKitFallback` (RootViewStatusTests.swift), and
-  the hue contract in `KitPaletteTests.swift`
-  (Tests/DrumPadCoreTests).
+  the hue contract in `KitPaletteTests.swift` (Tests/DrumPadCoreTests).
 - Record lifecycle (`recordPress(pad:)`, `recordRelease()`,
   `tickRecordGesture()`): drives `PadSession`'s record gesture against the
   injected `MicCapture` seam, with `recordingPad` as the `@Published` mirror
@@ -419,13 +415,13 @@
   Pinned by `testLearnStrikeBindsNoteToPadPersistsAndConsumesStrike`,
   `testReleaseAndOutOfRangeNoteDoNotBind`, `testRelaunchRestoresSavedBindings`,
   `testStopLearningRestoresNormalTriggering`,
-  `testStartLearningIgnoresOutOfRangePad`
-  (Tests/DrumPadAppTests/AppStateRemapTests.swift),
-  `testRecordPressWhileLearningIsRefused`,
-  `testLearnModeSurvivesRefusedGestureThenBindsNormally`
-  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift), and
+  `testStartLearningIgnoresOutOfRangePad`,
+  `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing`,
   `testUserDefaultsRemapStoreRoundTrip`, and `testNoRemapStorePersistsNothing`
-  (Tests/DrumPadAppTests/AppStateRemapTests.swift).
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift); the refused-gesture cases
+  `testRecordPressWhileLearningIsRefused` and
+  `testLearnModeSurvivesRefusedGestureThenBindsNormally` are in
+  Tests/DrumPadAppTests/AppStateRecordGestureTests.swift.
 - `AppState.clearRemap()` erases the manual bindings: it calls
   `PadSession.clearRemap()` (auto-map re-derived from the collected note stream), persists the
   now-empty bindings through the same `RemapStore.save` path learn-mode uses, and refreshes the
@@ -670,8 +666,7 @@
   double-start). A restart that throws is reported, not swallowed:
   `restartAudioIfStopped()` logs the stage and flips `audioDegraded` (a
   successful restart clears it), so the failure is visible and retryable.
-  Pinned by
-  `testRestartAudioIfStoppedForwardsToRestartableBackend`,
+  Pinned by `testRestartAudioIfStoppedForwardsToRestartableBackend`,
   `testRestartAudioIfStoppedIsSafeNoOpOnSilentBackend`,
   `testRestartAudioIfStoppedMarksDegradedWhenRestartThrows`,
   `testSceneBecameActiveRearmsAudioEngineAfterSuccess`, and

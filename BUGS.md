@@ -8,19 +8,6 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
-- docs/invariants-appstate.md exceeds the 700-line cap at main's tip, so the suite is red on every run (found by the coverage role 2026-12-11)
-  **Symptom:** `swift test` fails `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` —
-  "docs/invariants-appstate.md is 702 lines; the cap is 700" — at tip 6d33331; every other test passes.
-  **Reproduce:** run `swift test` on a clean tree at 6d33331 (or `wc -l docs/invariants-appstate.md`).
-  **Suspected cause:** the improve run's commit 047aba6 grew the file 699 → 702 (net +5/−2); its
-  VERIFIED claimed the cap test passed at 699 after compressing its addition, which the committed file
-  contradicts. Fix is small: compress the doc by ≥3 lines (merge-related prose or duplicated detail);
-  when doing so, the remap learn-mode bullet (~line 405) may cite the new
-  `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` (Tests/DrumPadAppTests/AppStateRemapTests.swift)
-  as the pin for its "a remap throw leaves the mode armed and plays nothing" guarantee, previously
-  untested. Independently found by the feature role on 2026-12-11 (their duplicate entry consolidated
-  into this one at review time).
-
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
   **Needs review 2026-12-09 by director: the diff rule is harness-side — verified no diff-rule logic,
   gate config, or repo knob exists in this repo, and both cited commits (8ac01ab1: BUGS-FIXED.md +8 /
@@ -52,3 +39,27 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
 
 ## Fixed
+
+- docs/invariants-appstate.md exceeds the 700-line cap at main's tip, so the suite is red on every run (found by the coverage role 2026-12-11) — fixed 2026-12-11 by the bugfix role
+  **Symptom:** `swift test` fails `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` —
+  "docs/invariants-appstate.md is 702 lines; the cap is 700" — at tip 6d33331; every other test passes.
+  **Reproduce:** run `swift test` on a clean tree at 6d33331 (or `wc -l docs/invariants-appstate.md`).
+  **Suspected cause:** the improve run's commit 047aba6 grew the file 699 → 702 (net +5/−2); its
+  VERIFIED claimed the cap test passed at 699 after compressing its addition, which the committed file
+  contradicts. Fix is small: compress the doc by ≥3 lines (merge-related prose or duplicated detail);
+  when doing so, the remap learn-mode bullet (~line 405) may cite the new
+  `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` (Tests/DrumPadAppTests/AppStateRemapTests.swift)
+  as the pin for its "a remap throw leaves the mode armed and plays nothing" guarantee, previously
+  untested.
+  **Fix:** reflowed the doc's pinned-by enumerations (no guarantee text removed) 702 → 696 lines and
+  cited `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` in the remap learn-mode bullet, as
+  the suspected cause suggested.
+  **Validation gap:** none — the existing suite reproduced and confirmed it:
+  `testEveryInvariantsFileStaysUnderTheLineCap` failed "docs/invariants-appstate.md is 702 lines; the
+  cap is 700" on a clean tree before the fix and passed at 696 after.
+
+- `swift test` red on main: `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` fails — docs/invariants-appstate.md is 702 lines vs the 700 cap (047aba6b grew the file from 699 to 702 lines; observed on a clean worktree of main's tip 6d333314 on 2026-12-11). Trim or split the file to get under the cap (found by the feature role 2026-12-11) — fixed 2026-12-11 by the bugfix role
+  **Note:** duplicate report of the coverage role's entry for the same cap failure; closed by the
+  same compression (702 → 696 lines).
+  **Validation gap:** none — same reproduction and confirmation as the duplicate entry: the cap test
+  failed at 702 before the fix and passed at 696 after.
