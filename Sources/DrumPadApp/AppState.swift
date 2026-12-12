@@ -101,7 +101,7 @@ final class AppState: ObservableObject {
     /// True when a `MIDILink.start()` attempt was refused by CoreMIDI (the
     /// client or its input port): the link is inert, so no controller can
     /// connect and the status reads the same zero-signal state as every
-    /// connection problem. Set through `noteMIDIStartFailure()` (the hook
+    /// connection problem. Set through `noteMIDIStartFailure(status:)` (the hook
     /// `AppStateLaunch` wires into `MIDILink.onStartFailure` before the
     /// launch-time `start()`), named by the grown-ups sheet's Connection
     /// row (`GrownUpsSheet.midiStartFailedRow`), and retried on every

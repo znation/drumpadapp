@@ -62,7 +62,7 @@ final class AppStateLaunch: ObservableObject {
                 // `midiStartFailed` (the sheet names it, the next
                 // foreground return retries it) rather than vanish into
                 // the same zero-signal state as every connection problem.
-                link.onStartFailure = { _ in state.noteMIDIStartFailure() }
+                link.onStartFailure = { status in state.noteMIDIStartFailure(status: status) }
                 state.midiRetry = { [weak link] in
                     guard let link else { return false }
                     link.start()

@@ -2,8 +2,9 @@
 // seam: every decoded event fed through `midiData` mirrors to the injected
 // `MIDIDiagnostics` with the same endpoint-name/note/velocity/outcome-pad
 // values the activity monitor records, endpoint appearance/removal mirror
-// one call each, the seam does not depend on endpoint lifecycle state, and
-// the default `SilentMIDIDiagnostics` changes no observable behavior.
+// one call each, a refused MIDI start mirrors its OSStatus, the seam does not
+// depend on endpoint lifecycle state, and the default `SilentMIDIDiagnostics`
+// changes no observable behavior.
 
 import XCTest
 @testable import DrumPadApp
@@ -13,6 +14,7 @@ final class RecordingMIDIDiagnostics: MIDIDiagnostics {
     private(set) var events: [(endpointName: String, note: Int, velocity: Int, pad: Int?)] = []
     private(set) var appeared: [(id: String, name: String)] = []
     private(set) var disappeared: [String] = []
+    private(set) var startFailures: [Int] = []
 
     func logEvent(endpointName: String, note: Int, velocity: Int, pad: Int?) {
         events.append((endpointName, note, velocity, pad))
@@ -24,6 +26,10 @@ final class RecordingMIDIDiagnostics: MIDIDiagnostics {
 
     func logEndpointDisappeared(id: String) {
         disappeared.append(id)
+    }
+
+    func logStartFailure(status: Int) {
+        startFailures.append(status)
     }
 }
 
@@ -95,6 +101,26 @@ final class MIDIDiagnosticsTests: XCTestCase {
         log.logEvent(endpointName: "SMC-PAD", note: 6, velocity: 0, pad: nil)
         log.logEndpointAppeared(id: "smc", name: "SMC-PAD")
         log.logEndpointDisappeared(id: "smc")
+        log.logStartFailure(status: 42)
+    }
+
+    /// Acceptance 3 (cont.): a refused MIDI start mirrors its OSStatus:
+    /// `noteMIDIStartFailure(status:)` raises the start-failed flag and
+    /// records one start-failure call carrying the refused call's status, so
+    /// a capture session can name the cause of an inert link. The hook fires
+    /// on every failed attempt (including retries), so each attempt mirrors
+    /// once while the flag stays raised.
+    func testRefusedMIDISetMirrorsStatusToDiagnostics() throws {
+        let diagnostics = RecordingMIDIDiagnostics()
+        let state = try makeState(clock: Clock(), midiDiagnostics: diagnostics)
+        XCTAssertFalse(state.midiStartFailed)
+        state.noteMIDIStartFailure(status: 42) // any non-noErr refusal
+        XCTAssertTrue(state.midiStartFailed)
+        XCTAssertEqual(diagnostics.startFailures, [42])
+        state.noteMIDIStartFailure(status: 43) // a second refused attempt
+        XCTAssertTrue(state.midiStartFailed, "the flag stays raised across attempts")
+        XCTAssertEqual(diagnostics.startFailures, [42, 43],
+                       "every refused attempt mirrors its own status")
     }
 
     /// Acceptance 3: the default construction (no `midiDiagnostics`

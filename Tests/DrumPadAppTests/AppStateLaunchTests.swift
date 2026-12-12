@@ -208,8 +208,8 @@ final class AppStateLaunchTests: XCTestCase {
 
         // (a) Flag set + retry succeeds: the transition clears the flag.
         var retryCalls = 0
-        state.noteMIDIStartFailure()
-        state.noteMIDIStartFailure() // idempotent: the hook fires per attempt
+        state.noteMIDIStartFailure(status: 42)
+        state.noteMIDIStartFailure(status: 42) // idempotent: the hook fires per attempt
         XCTAssertTrue(state.midiStartFailed)
         state.midiRetry = {
             retryCalls += 1
@@ -222,14 +222,14 @@ final class AppStateLaunchTests: XCTestCase {
 
         // (b) Flag set + retry refused again: the flag survives the
         // transition for the next foreground return.
-        state.noteMIDIStartFailure()
+        state.noteMIDIStartFailure(status: 42)
         state.midiRetry = { false }
         launch.sceneBecameActive()
         XCTAssertTrue(state.midiStartFailed,
                       "a refused retry must stay flagged, not silently pretend recovery")
 
         // (c) Flag unset: the retry closure is never called.
-        state.noteMIDIStartFailure()
+        state.noteMIDIStartFailure(status: 42)
         state.midiRetry = { true }
         launch.sceneBecameActive()
         XCTAssertFalse(state.midiStartFailed) // cleared by the successful retry
@@ -262,7 +262,7 @@ final class AppStateLaunchTests: XCTestCase {
         // a host that allows it clears the flag (start() is idempotent on a
         // live link, isLive true).
         let linkLive = !state.midiStartFailed
-        state.noteMIDIStartFailure()
+        state.noteMIDIStartFailure(status: 42)
         launch.sceneBecameActive()
         XCTAssertEqual(state.midiStartFailed, !linkLive,
                        "the launch-wired retry must clear the flag only when the link is live")

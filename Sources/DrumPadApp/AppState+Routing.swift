@@ -12,9 +12,12 @@ import DrumPadCore
 extension AppState {
     /// Reports a refused `MIDILink.start()` attempt: raises
     /// `midiStartFailed` (idempotent — the hook fires on every failed
-    /// attempt, including retries).
-    func noteMIDIStartFailure() {
+    /// attempt, including retries), and mirrors the refused call's
+    /// `OSStatus` to the diagnostics seam so a capture session can name the
+    /// cause of the inert link.
+    func noteMIDIStartFailure(status: Int) {
         midiStartFailed = true
+        midiDiagnostics.logStartFailure(status: status)
     }
 
     /// Retries a failed MIDI link start on foreground return: a no-op

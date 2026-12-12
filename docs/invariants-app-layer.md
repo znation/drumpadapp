@@ -311,14 +311,18 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   `testSyncOnlyPublishesWhenMirroredStateChanges` in AppStateTests.swift,
   which now expects exactly one notification per event — the activity-log
   mirror.
-- Every decoded MIDI event and every endpoint appearance/removal mirrors to
-  os_log (subsystem `com.drumpad.DrumPadApp`, category `MIDI`) through the
-  injected `MIDIDiagnostics` seam (`Sources/DrumPadApp/MIDIDiagnostics.swift`,
+- Every decoded MIDI event, every endpoint appearance/removal, and every
+  refused MIDI startup (`AppState.noteMIDIStartFailure(status:)`, carrying
+  the refused call's OSStatus) mirrors to os_log (subsystem
+  `com.drumpad.DrumPadApp`, category `MIDI`; events `.debug`, endpoint
+  changes `.info`, refused startups `.error`) through the injected
+  `MIDIDiagnostics` seam (`Sources/DrumPadApp/MIDIDiagnostics.swift`,
   `SilentMIDIDiagnostics` default, `OSLogMIDIDiagnostics` from `launch`),
   while the sheet's Controller activity monitor stays capped, newest-first,
   and in-memory. Pinned by
   Tests/DrumPadAppTests/MIDIDiagnosticsTests.swift (event mirror fields,
-  endpoint lifecycle calls, event-after-disappearance, default silence, and
+  endpoint lifecycle calls, event-after-disappearance, refused-startup
+  status mirror with the start-failed flag, default silence, and
   the `OSLogMIDIDiagnostics` backend completing every seam call). The
   backend's log output itself is not observable to unit tests; the pin is
   that its availability-guarded bodies run without trapping.

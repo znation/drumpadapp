@@ -123,8 +123,9 @@ final class MIDILink {
     /// the link up (client or input-port creation refused) — the report
     /// half of the failure contract: without it a refused start leaves the
     /// same zero-signal state as every connection problem and nothing in
-    /// the app names the cause. `AppState.noteMIDIStartFailure()` is the
-    /// consumer; the flag it raises drives the grown-ups sheet's row and
+    /// the app names the cause. `AppState.noteMIDIStartFailure(status:)` is
+    /// the consumer (it also mirrors the status to the diagnostics seam);
+    /// the flag it raises drives the grown-ups sheet's row and
     /// the foreground retry (`AppState.retryMIDILink`). Fires on every
     /// failed attempt (the retry may fail again); `start()` is
     /// synchronous on the main actor, so the call is direct.
