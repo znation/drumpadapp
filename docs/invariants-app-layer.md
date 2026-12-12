@@ -141,7 +141,12 @@
   state; additive metadata only — strike, learn-retarget, record gestures,
   and flash are
   unchanged. Pinned by `testPadLabelMatchesVisibleNumberOverlay`
-  (`RootViewStatusTests.swift`).
+  (`RootViewStatusTests.swift`). The 1-based convention itself has a single
+  definition — `PadDisplay.number(of:)` (`PadDisplay.swift`) — and no other
+  `Sources/DrumPadApp/` source holds pad-display `+ 1` arithmetic outside
+  comments, so a convention change lands on every surface at once: pinned by
+  `PadDisplayTests.testNoPadDisplayArithmeticOutsideTheSingleDefinition`
+  (source scan).
 - A pad holding a session recording also carries a visible marker on the
   main-screen grid: for each index in `AppState.recordedPads`, `RootView`
   overlays a 10×10 pt `Color.white` filled circle with a 1 pt
