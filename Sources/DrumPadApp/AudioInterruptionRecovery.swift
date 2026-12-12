@@ -65,8 +65,9 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
         static let shouldResume = 1 // AVAudioSessionInterruptionOptionShouldResume
     }
 
-    /// A began interruption's abort hook (set by `AppState.launch` on the
-    /// system instance): runs on the main actor when an interruption BEGINS,
+    /// A began interruption's abort hook (wired on the system instance by
+    /// `AudioBringUp.startEngine`, the bring-up path `AppState.launch` runs):
+    /// runs on the main actor when an interruption BEGINS,
     /// so an in-flight record gesture the system interrupted ends through
     /// the pinned abort path instead of committing the truncated capture.
     /// `@Sendable` because the notification path genuinely sends the hook
@@ -75,7 +76,7 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     /// hosts; the `AudioInterruptionRecovering` protocol stays unchanged.
     var onInterruptionBegan: (@MainActor @Sendable () async -> Void)?
 
-    /// A failed playback restart's report hook (set by `AppState.startEngine`
+    /// A failed playback restart's report hook (set by `AudioBringUp.startEngine`
     /// on the system instance, like `onInterruptionBegan`): runs on the main
     /// actor when an ended interruption or a route change stopped the engine
     /// and the restart threw, so the failure is logged and surfaced instead
@@ -84,7 +85,7 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     var onRestartFailure: (@MainActor @Sendable (any Error) -> Void)?
 
     /// The success counterpart of `onRestartFailure` (set by
-    /// `AppState.startEngine` on the system instance, like its failure
+    /// `AudioBringUp.startEngine` on the system instance, like its failure
     /// half): runs on the main actor when a notification-path restart brings
     /// the engine back, so the app layer clears `audioDegraded` — the flag a
     /// failed restart set — the moment audio is live again, not only on the

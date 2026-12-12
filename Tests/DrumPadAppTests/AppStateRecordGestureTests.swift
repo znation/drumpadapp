@@ -378,7 +378,8 @@ final class AppStateRecordGestureTests: XCTestCase {
     }
 
     /// The audio-interruption abort: a BEGAN interruption handler (wired in
-    /// `AppState.launch`) calls the same `abortRecordGesture()` path, so the
+    /// `AudioBringUp.startEngine`, the bring-up path `AppState.launch` runs)
+    /// calls the same `abortRecordGesture()` path, so the
     /// armed capture is discarded exactly like the shipped background abort —
     /// and a fresh long-press on another pad arms and commits normally
     /// afterwards. The launch wiring itself stays host-untested like the
@@ -405,7 +406,8 @@ final class AppStateRecordGestureTests: XCTestCase {
     }
 
     /// The wiring half of the interruption guarantee, which lives in
-    /// `AppState.startEngine`: when the recovery object is a
+    /// `AudioBringUp.startEngine` (the body `AppState.startEngine` forwards
+    /// to): when the recovery object is a
     /// `SystemAudioInterruptionRecovery`, startEngine must attach its
     /// `onInterruptionBegan` hook to this state's `abortRecordGesture()`.
     /// Firing the wired hook (what an iOS BEGAN interruption does) discards
@@ -461,7 +463,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     }
 
     /// The success half of the restart-hook wiring in
-    /// `AppState.startEngine`: the failure hook flips `audioDegraded` like
+    /// `AudioBringUp.startEngine`: the failure hook flips `audioDegraded` like
     /// any other audio failure, and the success hook clears it when a
     /// notification-path restart brings the engine back — so a recovered
     /// restart never leaves a stale "Audio unavailable" note until the next
