@@ -34,6 +34,22 @@ struct DrumPadApp: App {
     }
 }
 
+/// Attaches a scene-phase change handler with the app's availability floor:
+/// below macOS 14 / iOS 17 no observer attaches at all (the shipping app is
+/// iOS 17+; the macOS floor is a dev-only convenience) — the same fallback
+/// `RecordAbort`, `SweepStop`, and `ScreenAwakeRearm` each document.
+private extension View {
+    @ViewBuilder
+    func observingScenePhase(_ scenePhase: ScenePhase,
+                             _ handler: @escaping (ScenePhase) -> Void) -> some View {
+        if #available(macOS 14, iOS 17, *) {
+            onChange(of: scenePhase) { _, newPhase in handler(newPhase) }
+        } else {
+            self
+        }
+    }
+}
+
 /// Aborts an in-flight record gesture on one scene-phase transition,
 /// parameterized by the phase that triggers it. The app attaches it twice:
 ///
@@ -63,12 +79,8 @@ private struct RecordAbort: ViewModifier {
     let phase: ScenePhase
 
     func body(content: Content) -> some View {
-        if #available(macOS 14, iOS 17, *) {
-            content.onChange(of: scenePhase) { _, newPhase in
-                abortIfPhase(newPhase)
-            }
-        } else {
-            content
+        content.observingScenePhase(scenePhase) { newPhase in
+            abortIfPhase(newPhase)
         }
     }
 
@@ -100,14 +112,10 @@ private struct SweepStop: ViewModifier {
     let scenePhase: ScenePhase
 
     func body(content: Content) -> some View {
-        if #available(macOS 14, iOS 17, *) {
-            content.onChange(of: scenePhase) { _, newPhase in
-                guard newPhase == .background else { return }
-                guard case .success(let appState) = launch.result else { return }
-                appState.stopTestSweep()
-            }
-        } else {
-            content
+        content.observingScenePhase(scenePhase) { newPhase in
+            guard newPhase == .background else { return }
+            guard case .success(let appState) = launch.result else { return }
+            appState.stopTestSweep()
         }
     }
 }
@@ -126,13 +134,9 @@ private struct ScreenAwakeRearm: ViewModifier {
     let scenePhase: ScenePhase
 
     func body(content: Content) -> some View {
-        if #available(macOS 14, iOS 17, *) {
-            content.onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
-                launch.sceneBecameActive()
-            }
-        } else {
-            content
+        content.observingScenePhase(scenePhase) { phase in
+            guard phase == .active else { return }
+            launch.sceneBecameActive()
         }
     }
 }
