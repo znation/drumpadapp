@@ -121,14 +121,16 @@ final class CIWorkflowTests: XCTestCase {
             .joined(separator: " ")
     }
 
-    /// The fenced command block in `docs/ios-app.md` that follows the
-    /// "also builds headlessly:" prose, normalized; nil when the docs file,
-    /// the prose, or a fenced block after it is missing.
-    private func documentedHeadlessBuildCommand() -> String? {
-        guard let text = try? readRepoText("docs/ios-app.md") else { return nil }
+    /// The fenced command block in `path` that follows the `prose` anchor,
+    /// normalized; nil when the file, the prose, or a fenced block after it
+    /// is missing.
+    private func fencedCommandAfterProse(
+        in path: String, prose: String
+    ) -> String? {
+        guard let text = try? readRepoText(path) else { return nil }
         let lines = text.split(whereSeparator: \.isNewline).map(String.init)
         guard let proseIndex = lines.firstIndex(where: {
-            $0.contains("also builds headlessly:")
+            $0.contains(prose)
         }) else { return nil }
         guard let openIndex = lines[(proseIndex + 1)...].firstIndex(where: {
             $0.trimmingCharacters(in: .whitespaces).hasPrefix("```")
@@ -140,103 +142,71 @@ final class CIWorkflowTests: XCTestCase {
         }
         guard !block.isEmpty else { return nil }
         return normalizedCommand(block.joined(separator: "\n"))
+    }
+
+    /// The headless Xcode build command documented in `docReference` is
+    /// identical to the one CI runs: the workflow's `xcodebuild` `run:`
+    /// line and the fenced block after the `prose` anchor are normalized
+    /// the same way (continuations joined, whitespace collapsed) and
+    /// compared, so editing either side without the other turns
+    /// `swift test` red — the docs a human follows stay the gate CI
+    /// actually enforces. Failures report at the calling test.
+    private func assertHeadlessBuildMatchesCi(
+        docPath: String,
+        docReference: String,
+        prose: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let xcodeRunLines = codeLines(try loadWorkflowText())
+            .filter { $0.contains("run:") && $0.contains("xcodebuild") }
+        XCTAssertEqual(xcodeRunLines.count, 1,
+                       "CI: exactly one `run:` line may carry `xcodebuild`; "
+                        + "found \(xcodeRunLines.count)",
+                       file: file, line: line)
+        let ciCommand = try XCTUnwrap(
+            xcodeRunLines.first.flatMap { line -> String? in
+                guard let colon = line.range(of: "run:") else { return nil }
+                return normalizedCommand(
+                    String(line[colon.upperBound...])
+                        .trimmingCharacters(in: .whitespaces))
+            },
+            "CI: the `xcodebuild` `run:` line must strip its `run: ` prefix "
+                + "to a command", file: file, line: line)
+        let docsCommand = try XCTUnwrap(
+            fencedCommandAfterProse(in: docPath, prose: prose),
+            "docs: \(docReference) must carry a fenced command block "
+                + "following the \"\(prose)\" prose", file: file, line: line)
+        XCTAssertTrue(docsCommand.contains("xcodebuild"),
+                      "docs: the fenced block after \"\(prose)\" must be "
+                        + "the xcodebuild command; found \(docsCommand)",
+                      file: file, line: line)
+        XCTAssertEqual(ciCommand, docsCommand,
+                       "CI: the headless build command documented in "
+                            + "\(docReference) must be identical to the one "
+                            + "CI runs; workflow run: line = \(ciCommand); "
+                            + "docs block = \(docsCommand)",
+                       file: file, line: line)
     }
 
     /// The headless Xcode build command a human copies out of
-    /// `docs/ios-app.md` is identical to the one CI runs: the workflow's
-    /// `xcodebuild` `run:` line and the fenced docs block are normalized
-    /// the same way (continuations joined, whitespace collapsed) and
-    /// compared, so editing either side without the other turns
-    /// `swift test` red — the runbook a human follows stays the gate CI
-    /// actually enforces.
+    /// `docs/ios-app.md` is identical to the one CI runs.
     func testDocumentedHeadlessBuildMatchesCi() throws {
-        let xcodeRunLines = codeLines(try loadWorkflowText())
-            .filter { $0.contains("run:") && $0.contains("xcodebuild") }
-        XCTAssertEqual(xcodeRunLines.count, 1,
-                       "CI: exactly one `run:` line may carry `xcodebuild`; "
-                        + "found \(xcodeRunLines.count)")
-        let ciCommand = try XCTUnwrap(
-            xcodeRunLines.first.flatMap { line -> String? in
-                guard let colon = line.range(of: "run:") else { return nil }
-                return normalizedCommand(
-                    String(line[colon.upperBound...])
-                        .trimmingCharacters(in: .whitespaces))
-            },
-            "CI: the `xcodebuild` `run:` line must strip its `run: ` prefix "
-                + "to a command")
-        let docsCommand = try XCTUnwrap(
-            documentedHeadlessBuildCommand(),
-            "docs: docs/ios-app.md must carry a fenced command block "
-                + "following the \"also builds headlessly:\" prose")
-        XCTAssertTrue(docsCommand.contains("xcodebuild"),
-                      "docs: the fenced block after \"also builds "
-                          + "headlessly:\" must be the xcodebuild command; "
-                          + "found \(docsCommand)")
-        XCTAssertEqual(ciCommand, docsCommand,
-                       "CI: the headless build command documented in "
-                            + "docs/ios-app.md must be identical to the one "
-                            + "CI runs; workflow run: line = \(ciCommand); "
-                            + "docs block = \(docsCommand)")
-    }
-
-    /// The fenced command block in `docs/m5-release.md` §2 that follows the
-    /// "Headless Xcode build, exactly as" prose, normalized; nil when the
-    /// docs file, the prose, or a fenced block after it is missing. Shaped
-    /// like `documentedHeadlessBuildCommand()` with the path and prose
-    /// anchor swapped.
-    private func m5RunbookHeadlessBuildCommand() -> String? {
-        guard let text = try? readRepoText("docs/m5-release.md") else { return nil }
-        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
-        guard let proseIndex = lines.firstIndex(where: {
-            $0.contains("Headless Xcode build, exactly as")
-        }) else { return nil }
-        guard let openIndex = lines[(proseIndex + 1)...].firstIndex(where: {
-            $0.trimmingCharacters(in: .whitespaces).hasPrefix("```")
-        }) else { return nil }
-        var block: [String] = []
-        for line in lines[(openIndex + 1)...] {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { break }
-            block.append(line)
-        }
-        guard !block.isEmpty else { return nil }
-        return normalizedCommand(block.joined(separator: "\n"))
+        try assertHeadlessBuildMatchesCi(
+            docPath: "docs/ios-app.md",
+            docReference: "docs/ios-app.md",
+            prose: "also builds headlessly:",
+            file: #filePath, line: #line)
     }
 
     /// The headless Xcode build command the M5 shipping runbook tells a
-    /// human to run is identical to the one CI runs: the workflow's
-    /// `xcodebuild` `run:` line and the runbook's fenced §2 block are
-    /// normalized the same way (continuations joined, whitespace collapsed)
-    /// and compared, so editing either side without the other turns
-    /// `swift test` red — the shipping pass a human follows at submission
-    /// stays the gate CI actually enforces.
+    /// human to run is identical to the one CI runs.
     func testM5RunbookHeadlessBuildMatchesCi() throws {
-        let xcodeRunLines = codeLines(try loadWorkflowText())
-            .filter { $0.contains("run:") && $0.contains("xcodebuild") }
-        XCTAssertEqual(xcodeRunLines.count, 1,
-                       "CI: exactly one `run:` line may carry `xcodebuild`; "
-                        + "found \(xcodeRunLines.count)")
-        let ciCommand = try XCTUnwrap(
-            xcodeRunLines.first.flatMap { line -> String? in
-                guard let colon = line.range(of: "run:") else { return nil }
-                return normalizedCommand(
-                    String(line[colon.upperBound...])
-                        .trimmingCharacters(in: .whitespaces))
-            },
-            "CI: the `xcodebuild` `run:` line must strip its `run: ` prefix "
-                + "to a command")
-        let docsCommand = try XCTUnwrap(
-            m5RunbookHeadlessBuildCommand(),
-            "docs: docs/m5-release.md §2 must carry a fenced command block "
-                + "following the \"Headless Xcode build, exactly as\" prose")
-        XCTAssertTrue(docsCommand.contains("xcodebuild"),
-                      "docs: the fenced block after \"Headless Xcode build, "
-                          + "exactly as\" must be the xcodebuild command; "
-                          + "found \(docsCommand)")
-        XCTAssertEqual(ciCommand, docsCommand,
-                       "CI: the headless build command in docs/m5-release.md "
-                            + "§2 must be identical to the one CI runs; "
-                            + "workflow run: line = \(ciCommand); "
-                            + "docs block = \(docsCommand)")
+        try assertHeadlessBuildMatchesCi(
+            docPath: "docs/m5-release.md",
+            docReference: "docs/m5-release.md §2",
+            prose: "Headless Xcode build, exactly as",
+            file: #filePath, line: #line)
     }
 
     /// Both triggers fire: a `push` restricted to the `main` branch and a
