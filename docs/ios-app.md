@@ -74,6 +74,9 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   on-device-only settings, and the manifest's two required-reason API uses. The user
   fills in the date/contact placeholders and hosts it; the M5 runbook
   (`docs/m5-release.md`) walks the submission that needs the URL.
+- `docs/store-screenshots.md` — the draft App Store screenshot capture runbook: the
+  landscape simulator capture path, the recommended screens grounded in shipped UI,
+  and how the shots feed the store-listing listing text queued in PLANS.md.
 - `docs/licenses.md` — the app's licensing/provenance record: every shipped
   artifact class and the commands that re-verify it.
 - `docs/m5-release.md` — the M5 shipping runbook: versioning, pre-flight, archive/TestFlight,
