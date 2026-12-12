@@ -75,7 +75,8 @@ func makeState(clock: Clock,
 
 /// Builds an `AppState` over a fresh `Clock` and `RecordingAudio` and
 /// returns all three: the clock+audio+makeState fixture preamble the
-/// echo-guard, record-capture, remap, and sweep tests each inlined.
+/// echo-guard, record-capture, remap, sweep, audio-seam, and
+/// MIDI-diagnostics tests each inlined.
 /// Destructure with
 /// `let (clock, audio, state) = try makeClockAudioState()` (or `_` for a
 /// piece the test never touches again).

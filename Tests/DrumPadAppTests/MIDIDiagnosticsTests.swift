@@ -128,8 +128,7 @@ final class MIDIDiagnosticsTests: XCTestCase {
     /// strike still plays, flashes, and records, exactly as before the seam
     /// existed.
     func testDefaultDiagnosticsKeepsBehaviorUnchanged() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
         XCTAssertNotNil(state.feed(note: 5, velocity: 100))
         XCTAssertEqual(audio.calls.count, 1)
@@ -145,8 +144,7 @@ final class MIDIDiagnosticsTests: XCTestCase {
     /// contract ("never touches routing, playback, or the activity log") —
     /// the activity log stays empty.
     func testDefaultSilentBackendCompletesStartFailure() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         XCTAssertFalse(state.midiStartFailed)
         state.noteMIDIStartFailure(status: -50) // any non-noErr refusal
         XCTAssertTrue(state.midiStartFailed)

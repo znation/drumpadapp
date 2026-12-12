@@ -188,8 +188,7 @@ final class AppStateTests: XCTestCase {
     // MARK: - Audio seam (plan part 3/5)
 
     func testMappedStrikePlaysPadAtVelocityMappedGain() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
         XCTAssertEqual(audio.calls.count, 0, "discovery feeds record no playback")
 
@@ -209,8 +208,7 @@ final class AppStateTests: XCTestCase {
     }
 
     func testUnmappedNoteAndReleaseRecordNoPlayback() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
 
         // Note 50 was never observed: unmapped, no outcome, no playback.
@@ -269,8 +267,7 @@ final class AppStateTests: XCTestCase {
     func testDefaultHapticsKeepsExistingBehaviorUnchanged() throws {
         // Constructing without the haptics parameter must behave exactly as
         // before the seam existed: mapped strikes still play and flash.
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
         XCTAssertNotNil(state.feed(note: 5, velocity: 127))
         XCTAssertEqual(audio.calls.count, 1)
@@ -295,8 +292,7 @@ final class AppStateTests: XCTestCase {
     }
 
     func testMidiDataPlaysMappedStrikesThroughAudio() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         // Discovery feeds must stay silent.
         state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
                        bytes: noteOnBytes(Array(1...16)))
@@ -336,8 +332,7 @@ final class AppStateTests: XCTestCase {
     }
 
     func testInterleavedEndpointsKeepSeparateParserState() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         // Discovery via smc: notes 1…16 map in order (note k → pad k-1).
         state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
                        bytes: noteOnBytes(Array(1...16)))
@@ -368,8 +363,7 @@ final class AppStateTests: XCTestCase {
     }
 
     func testEndpointDisappearanceDropsItsParserState() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         state.midiData(endpointID: "smc", endpointName: "SMC-PAD",
                        bytes: noteOnBytes(Array(1...16)))
         // A severed stream leaves a partial message behind; the endpoint
@@ -403,8 +397,7 @@ final class AppStateTests: XCTestCase {
     }
 
     func testSetMasterVolumeHalvesStrikeGainExactly() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
 
         // Baseline: velocity 127 triggers gain 1.0 (0.3 + 0.7·126/126),
@@ -434,8 +427,7 @@ final class AppStateTests: XCTestCase {
     }
 
     func testVolumeZeroStillFlashesPadsAndPlaysSilence() throws {
-        let audio = RecordingAudio()
-        let state = try makeState(clock: Clock(), audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
         state.setMasterVolume(0)
         // Core semantics at volume 0: the strike still flashes its pad and
