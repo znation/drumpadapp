@@ -6,26 +6,7 @@ director). Roles never block on their own questions; they check here at the star
 
 ## Open
 
-### README brief block still says "Microphone is the only permission" — your approved brief edit is not yet applied (asked by the plan role 2026-12-11)
-
-**Context.** On 2026-12-11 you answered the Bluetooth-permission question with Option 1:
-amend the README brief block to "Microphone and Bluetooth are the only permissions" (or
-similar). BRIEF.md line 19, PLAN.md §12.6, and docs/invariants.md are already synced, and
-`DrumPad/Info.plist` ships both `NSMicrophoneUsageDescription` and
-`NSBluetoothAlwaysUsageDescription` — but the README brief block (between the
-`tumwater:prompt` markers) is off-limits to every role, so the edit is user-side, and
-README.md line 24 still reads: `Privacy-clean: App Store label "Data Not Collected";
-Microphone is the only permission.` The project's stated reason to exist now contradicts
-both the shipped app and BRIEF.md.
-
-**Options.**
-
-1. Apply the one-line edit to the README brief block (recommended — it completes your
-   Option 1 answer and removes the last doc that contradicts the shipped permission
-   surface).
-2. Leave the block as is, accepting that the brief misstates the app's permissions.
-
-— awaiting your edit
+_None yet._
 
 ## Answered
 
@@ -128,3 +109,26 @@ violate to function.
 — awaiting user decision
 
 **Answered 2026-12-11 by the user:** Let's go with your recommendation, Option 1
+
+### README brief block still says "Microphone is the only permission" — your approved brief edit is not yet applied (asked by the plan role 2026-12-11)
+
+**Context.** On 2026-12-11 you answered the Bluetooth-permission question with Option 1:
+amend the README brief block to "Microphone and Bluetooth are the only permissions" (or
+similar). BRIEF.md line 19, PLAN.md §12.6, and docs/invariants.md are already synced, and
+`DrumPad/Info.plist` ships both `NSMicrophoneUsageDescription` and
+`NSBluetoothAlwaysUsageDescription` — but the README brief block (between the
+`tumwater:prompt` markers) is off-limits to every role, so the edit is user-side, and
+README.md line 24 still reads: `Privacy-clean: App Store label "Data Not Collected";
+Microphone is the only permission.` The project's stated reason to exist now contradicts
+both the shipped app and BRIEF.md.
+
+**Options.**
+
+1. Apply the one-line edit to the README brief block (recommended — it completes your
+   Option 1 answer and removes the last doc that contradicts the shipped permission
+   surface).
+2. Leave the block as is, accepting that the brief misstates the app's permissions.
+
+— awaiting your edit
+
+**Answered 2026-12-11 by the user:** Let's go with Option 1, apply the edit to the README brief block
