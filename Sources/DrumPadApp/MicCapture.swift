@@ -14,9 +14,10 @@ enum MicCaptureError: Error {
     /// The backend cannot record (no microphone permission or hardware).
     case unavailable
     /// A started capture could not be finalized into samples: its file is
-    /// missing, unreadable, holds no frames, or cannot be converted to the
-    /// session's rate. The capture is LOST — distinct from "nothing was
-    /// recorded", which the gesture discards silently.
+    /// missing, unreadable, holds no frames, is truncated mid-data, or
+    /// cannot be converted to the session's rate. The capture is LOST —
+    /// distinct from "nothing was recorded", which the gesture discards
+    /// silently.
     case finalizationFailed
 }
 
@@ -186,7 +187,9 @@ final class AVMicCapture: MicCapture {
 
     /// Reads a recorded file back to mono `[Float]` samples through
     /// `AVAudioFile` (any source format converts to float), deletes the file,
-    /// and returns nil when the file is missing or holds no frames.
+    /// and returns nil when the file is missing, unreadable, holds no frames,
+    /// or is truncated mid-data (a read that stops before the file's declared
+    /// `framePosition` end).
     /// `nonisolated`: a pure file read that touches no capture state, so
     /// tests (off the main actor) can call it synchronously.
     nonisolated static func samples(from fileURL: URL) -> [Float]? {
