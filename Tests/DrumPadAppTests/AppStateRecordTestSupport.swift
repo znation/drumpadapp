@@ -218,6 +218,20 @@ func assertLostCaptureEndsWithoutCommit(_ kit: RecordKit,
     return outcome
 }
 
+/// The shared "armed capture discarded" assertion block of the abort tests:
+/// after a gesture is aborted (disconnect, interruption, or wired hook), the
+/// mirror and countdown clear, the mic stops exactly once, and nothing is
+/// committed to the audio seam. Callers keep their extra pins (connection
+/// status, fresh-gesture commit) around this call.
+@MainActor
+func assertArmedCaptureDiscarded(_ kit: RecordKit) {
+    XCTAssertNil(kit.state.recordingPad, "the mirror clears")
+    XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
+    XCTAssertEqual(kit.mic.stopCalls, 1, "the capture stops exactly once")
+    XCTAssertTrue(kit.audio.replaceCalls.isEmpty, "the capture is never committed as an override")
+    XCTAssertTrue(kit.audio.calls.isEmpty)
+}
+
 /// The "session not poisoned" half of the abort tests: after an aborted
 /// gesture, a fresh long-press on pad 4 arms and commits normally — arms
 /// on tick, starts the second capture, and the release replaces pad 4's

@@ -151,12 +151,7 @@ final class AppStateRecordGestureTests: XCTestCase {
 
         await kit.state.abortRecordGesture()
 
-        XCTAssertNil(kit.state.recordingPad, "the mirror clears on abort")
-        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears on abort")
-        XCTAssertEqual(kit.mic.stopCalls, 1, "the armed capture is stopped exactly once")
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "the half-captured buffer is discarded, never committed as an override")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
+        assertArmedCaptureDiscarded(kit)
         // The session is not left recording: a later tick must not resurrect
         // the countdown, and the pad keeps its kit sound.
         await kit.state.tickRecordGesture()
@@ -295,13 +290,8 @@ final class AppStateRecordGestureTests: XCTestCase {
 
         await kit.state.midiEndpointDisappeared(id: "simulated").value
 
-        XCTAssertNil(kit.state.recordingPad, "the mirror clears on the disconnect abort")
-        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
+        assertArmedCaptureDiscarded(kit)
         XCTAssertEqual(kit.state.connectionStatus, .disconnected)
-        XCTAssertEqual(kit.mic.stopCalls, 1, "the armed capture is stopped exactly once")
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "the half-captured buffer is discarded, never committed as an override")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
 
         // A fresh long-press arms and commits: the session is not poisoned.
         await longPress(kit)
@@ -358,12 +348,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         // The path the interruption handler invokes: discard, never commit.
         await kit.state.abortRecordGesture()
 
-        XCTAssertNil(kit.state.recordingPad, "the mirror clears")
-        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
-        XCTAssertEqual(kit.mic.stopCalls, 1, "the interrupted capture stops exactly once")
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "the truncated capture is never committed as an override")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
+        assertArmedCaptureDiscarded(kit)
 
         // A fresh long-press on another pad arms and commits normally: the
         // interruption abort left the session unpoisoned.
@@ -406,12 +391,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         // The wired hook fires the pinned abort: discard, never commit.
         await began()
 
-        XCTAssertNil(kit.state.recordingPad, "the mirror clears")
-        XCTAssertNil(kit.state.recordingSecondsRemaining, "the countdown clears")
-        XCTAssertEqual(kit.mic.stopCalls, 1, "the interrupted capture stops exactly once")
-        XCTAssertTrue(kit.audio.replaceCalls.isEmpty,
-                      "the truncated capture is never committed as an override")
-        XCTAssertTrue(kit.audio.calls.isEmpty)
+        assertArmedCaptureDiscarded(kit)
     }
 
     /// The restart-failure wiring half of the same `startEngine` guarantee:
