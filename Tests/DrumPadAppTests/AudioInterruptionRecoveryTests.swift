@@ -67,7 +67,6 @@ private final class HandlerCounter {
 /// `counter` — a test that awaits the report twice counts two.
 @MainActor
 private func awaitHookReport(
-    on recovery: SystemAudioInterruptionRecovery,
     counter: HandlerCounter,
     install: (@escaping @MainActor () -> Void) -> Void,
     trigger: () -> Void
@@ -217,7 +216,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     func testInterruptionBeganInvokesHandlerOnceAndRestartsNothing() async {
         let (playback, recovery) = makeInterruptedObservedPlayback()
         let counter = HandlerCounter()
-        await awaitHookReport(on: recovery, counter: counter,
+        await awaitHookReport(counter: counter,
                               install: { resume in recovery.onInterruptionBegan = { resume() } },
                               trigger: { recovery.handleInterruption(userInfo: beganPayload()) })
         XCTAssertEqual(counter.count, 1, "the began handler must fire exactly once")
@@ -268,13 +267,13 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         // only reader, and the first trigger is below.
         playback.restartError = InjectedRestartFailure()
         let failures = HandlerCounter()
-        await awaitHookReport(on: recovery, counter: failures,
+        await awaitHookReport(counter: failures,
                               install: { resume in recovery.onRestartFailure = { _ in resume() } },
                               trigger: { recovery.handleConfigurationChange() })
         XCTAssertEqual(failures.count, 1, "the failed restart must report once")
         XCTAssertFalse(playback.isRunning, "a failed restart leaves the engine stopped")
         // The ended-interruption path reports too.
-        await awaitHookReport(on: recovery, counter: failures,
+        await awaitHookReport(counter: failures,
                               install: { resume in recovery.onRestartFailure = { _ in resume() } },
                               trigger: { recovery.handleInterruption(
                                   userInfo: endedPayload(shouldResume: true)) })
@@ -300,7 +299,7 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         recovery.onRestartSuccess = { successes.count += 1 }
         // The failed restart reports failure only (the hook fires through a
         // main-actor Task, so await its report); the engine stays stopped.
-        await awaitHookReport(on: recovery, counter: failures,
+        await awaitHookReport(counter: failures,
                               install: { resume in recovery.onRestartFailure = { _ in resume() } },
                               trigger: { recovery.handleConfigurationChange() })
         XCTAssertEqual(failures.count, 1)
@@ -310,14 +309,14 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         // live again, so the app layer's degrade flag has its clearing
         // signal without waiting for a foreground return.
         playback.restartError = nil
-        await awaitHookReport(on: recovery, counter: successes,
+        await awaitHookReport(counter: successes,
                               install: { resume in recovery.onRestartSuccess = { resume() } },
                               trigger: { recovery.handleConfigurationChange() })
         XCTAssertEqual(successes.count, 1)
         XCTAssertTrue(playback.isRunning, "the successful restart brings the engine back")
         XCTAssertEqual(failures.count, 1, "a successful restart reports no failure")
         // The ended-interruption path reports success too.
-        await awaitHookReport(on: recovery, counter: successes,
+        await awaitHookReport(counter: successes,
                               install: { resume in recovery.onRestartSuccess = { resume() } },
                               trigger: { recovery.handleInterruption(
                                   userInfo: endedPayload(shouldResume: true)) })
