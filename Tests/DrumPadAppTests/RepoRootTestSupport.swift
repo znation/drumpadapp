@@ -108,6 +108,27 @@ func assertRepoFileExists(_ relativePath: String, _ message: String) {
         message)
 }
 
+/// Shared tail of the cited-path grounding pins: fails when the collected
+/// citation list is empty (naming `emptyMessage`), then asserts every cited
+/// path exists via `assertRepoFileExists`, failing with `pathMessage(path)`.
+/// The four cited-path pins (`StoreDocGroundingTests`,
+/// `M5RunbookGroundingTests`, `LicensesDocGroundingTests`,
+/// `StoreScreenshotsGroundingTests`) each carried a copy of the guard and
+/// existence loop; the tail lives here once so a pin cannot lose the
+/// non-empty assertion or drift in how it walks the list. The caller owns
+/// the citation filter (each doc's citation format differs) and both failure
+/// messages.
+func assertCitedPathsExist(
+    _ citedPaths: [String],
+    emptyMessage: String,
+    pathMessage: (String) -> String
+) {
+    XCTAssertFalse(citedPaths.isEmpty, emptyMessage)
+    for path in citedPaths {
+        assertRepoFileExists(path, pathMessage(path))
+    }
+}
+
 /// Pins a grounding doc's (cited file, anchor) table in both directions:
 /// every anchor must still be a substring of its cited file (a rename inside
 /// the file fails) AND the doc must still cite every cited path (deleting or

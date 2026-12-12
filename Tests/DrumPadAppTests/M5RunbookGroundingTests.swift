@@ -51,17 +51,17 @@ final class M5RunbookGroundingTests: XCTestCase {
                 citedPaths.append(segment)
             }
         }
-        XCTAssertFalse(
-            citedPaths.isEmpty,
-            "docs/m5-release.md cites no Sources/…swift paths — the citation "
-                + "format the pin checks changed.")
-        for path in citedPaths {
-            assertRepoFileExists(path, """
+        assertCitedPathsExist(
+            citedPaths,
+            emptyMessage: "docs/m5-release.md cites no Sources/…swift paths — the citation "
+                + "format the pin checks changed.",
+            pathMessage: { path in
+                """
                 docs/m5-release.md cites \(path), which does not exist at \
                 the repo root — the file was renamed or removed; correct the \
                 runbook to cite its successor.
-                """)
-        }
+                """
+            })
     }
 
     /// Every symbol/test citation in the runbook's table must still resolve:

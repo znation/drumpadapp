@@ -37,20 +37,20 @@ final class StoreScreenshotsGroundingTests: XCTestCase {
                 citedPaths.append(token)
             }
         }
-        XCTAssertFalse(
-            citedPaths.isEmpty,
-            """
-            docs/store-screenshots.md cites no backtick-quoted .swift, \
-            .plist, or .md paths — the citation format the pin checks \
-            changed; correct the test.
-            """)
-        for path in citedPaths {
-            assertRepoFileExists(path, """
+        assertCitedPathsExist(
+            citedPaths,
+            emptyMessage: """
+                docs/store-screenshots.md cites no backtick-quoted .swift, \
+                .plist, or .md paths — the citation format the pin checks \
+                changed; correct the test.
+                """,
+            pathMessage: { path in
+                """
                 docs/store-screenshots.md cites \(path), which does not \
                 exist at the repo root — the file was renamed or moved; \
                 correct the runbook to cite its successor.
-                """)
-        }
+                """
+            })
     }
 
     /// Test B — the (cited file, anchor) table: for each pair, the anchor

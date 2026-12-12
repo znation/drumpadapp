@@ -47,20 +47,20 @@ final class LicensesDocGroundingTests: XCTestCase {
                 }
             }
         }
-        XCTAssertFalse(
-            citedPaths.isEmpty,
-            """
-            docs/licenses.md cites no backtick-quoted .swift, .md, .plist, \
-            or .xcprivacy paths — the citation format the pin checks changed; \
-            correct the test.
-            """)
-        for path in citedPaths {
-            assertRepoFileExists(path, """
+        assertCitedPathsExist(
+            citedPaths,
+            emptyMessage: """
+                docs/licenses.md cites no backtick-quoted .swift, .md, .plist, \
+                or .xcprivacy paths — the citation format the pin checks \
+                changed; correct the test.
+                """,
+            pathMessage: { path in
+                """
                 docs/licenses.md cites \(path), which does not exist at the \
                 repo root — the file was renamed or moved; correct the \
                 provenance record to cite its successor.
-                """)
-        }
+                """
+            })
     }
 
     /// The doc's current §3 Expected module list, as a hardcoded table:

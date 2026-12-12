@@ -111,16 +111,16 @@ final class StoreDocGroundingTests: XCTestCase {
                 citedPaths.append(segment)
             }
         }
-        XCTAssertFalse(
-            citedPaths.isEmpty,
-            "docs/app-review-notes.md cites no Sources/…swift or DrumPad/Info.plist paths — the citation format the pin checks changed.")
-        for path in citedPaths {
-            assertRepoFileExists(path, """
+        assertCitedPathsExist(
+            citedPaths,
+            emptyMessage: "docs/app-review-notes.md cites no Sources/…swift or DrumPad/Info.plist paths — the citation format the pin checks changed.",
+            pathMessage: { path in
+                """
                 docs/app-review-notes.md cites \(path), which does not exist \
                 at the repo root — the file was renamed or removed; correct \
                 the notes to cite its successor.
-                """)
-        }
+                """
+            })
         let rootView = try readRepoText("Sources/DrumPadApp/RootView.swift")
         XCTAssertTrue(
             rootView.contains("onTapGesture"),
