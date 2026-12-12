@@ -32,7 +32,7 @@ section title lives in exactly one file across the set, and every file stays und
 - RecordingGesture (Sources/DrumPadApp/RecordingGesture.swift)
 - [RootView + GrownUpsSheet + DrumPadApp + AppStateLaunch (Sources/DrumPadApp/RootView.swift, RootViewWording.swift, GrownUpsSheet.swift, GrownUpsSheetWording.swift, DrumPadApp.swift, AppStateLaunch.swift)](invariants-app-layer.md)
 - App persistence seams (Sources/DrumPadApp/RemapStore.swift, VolumeStore.swift, HapticsStore.swift)
-- Coverage index (every source file, 2026-12-09 sweep)
+- Coverage index (every source file)
 
 ## Error descriptions (all six DrumPadCore error enums, plus the app-layer mic error)
 
@@ -642,7 +642,7 @@ section title lives in exactly one file across the set, and every file stays und
   remap-persistence, master-volume, and haptics-gate bullets above
   (Tests/DrumPadAppTests/AppStateRemapTests.swift, AppStateVolumeTests.swift, AppStateHapticsTests.swift).
 
-## Coverage index (every source file, 2026-12-09 sweep)
+## Coverage index (every source file)
 
 Every file under `Sources/DrumPadCore/` and `Sources/DrumPadApp/` is named
 somewhere above: Error descriptions (PadErrors.swift), RecordingSession
@@ -667,4 +667,13 @@ SynthSampleRate, SplitMix64, PadLayout, ConnectionTracker, MIDIService,
 DiscoveryState, PortSelection, KitAssignment, KitPalette, RemapPersistence,
 RecordingGesture, RootView, GrownUpsSheet, MIDIActivityLog
 (MIDIActivityLog.swift), DrumPadApp (their own sections
-above).
+above). The remaining app-module files are named here: KitSound
+(KitSound.swift), MIDINote (MIDINote.swift),
+AccessibilityAnnouncer (AccessibilityAnnouncer.swift),
+AppStateLaunch (AppStateLaunch.swift), AppVersion
+(AppVersion.swift), GrownUpsSheetWording
+(GrownUpsSheetWording.swift), PadPressTracker
+(PadPressTracker.swift), RecordPromptGate
+(RecordPromptGate.swift), and RootViewWording
+(RootViewWording.swift). CoverageIndexTests pins this list: a source
+file the section does not name fails the test.
