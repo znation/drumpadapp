@@ -608,14 +608,15 @@ section title lives in exactly one file across the set, and every file stays und
   a background abort's discarded capture never flags (nothing was lost).
   Pinned by
   `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
-  `testReleaseBeforeThresholdCancelsWithoutCapture`,
-  `testAutoCapStopsAndCommitsWithoutRelease`,
+  `testReleaseBeforeThresholdCancelsWithoutCapture`, and
+  `testAutoCapStopsAndCommitsWithoutRelease`
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift); by
   `testCaptureStartFailureEndsGestureWithoutCommit`,
   `testOversizedCaptureBufferEndsGestureWithoutCommit`,
   `testNonFiniteCaptureBufferEndsGestureWithoutCommit`,
   `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
   `testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`,
-  `testRejectedLateCommitRepublishesTheNewerPadAndKeepsTheFlag`,
+  `testRejectedLateCommitRepublishesTheNewerPadAndKeepsTheFlag`, and
   `testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure`
   (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift) and at the session by
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`

@@ -167,11 +167,13 @@
   `testLearnBindAnnouncesOnceAndDisarmsSilently`,
   `testLearnVelocityZeroReleaseAnnouncesNothing`, and
   `testLearnBindEchoAnnouncesOnlyOnce`,
-  `testRecordArmAndCommitAnnouncePads`, and the capture-failure
+  `testRecordArmAndCommitAnnouncePads`
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift), the capture-failure
   announcement cases `testCaptureStartFailureEndsGestureWithoutCommit`,
   `testThrowingCaptureStopEndsGestureAndFlagsTheFailure`,
   `testOversizedCaptureBufferEndsGestureWithoutCommit`, and
-  `testNonFiniteCaptureBufferEndsGestureWithoutCommit`, and the abort-announcement cases
+  `testNonFiniteCaptureBufferEndsGestureWithoutCommit`
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift), and the abort-announcement cases
   `testAbortAnnouncesDiscardedPad`,
   `testPendingCandidateAbortAnnouncesNothing`,
   `testIdleAbortAnnouncesNothing`,
@@ -307,17 +309,19 @@
   `testTooShortReleaseDiscardsCaptureWithoutCommit` and
   `testReleaseAfterMinimumDurationCommits` (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift).
   Pinned by `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
-  `testReleaseBeforeThresholdCancelsWithoutCapture`,
-  `testAutoCapStopsAndCommitsWithoutRelease`,
+  `testReleaseBeforeThresholdCancelsWithoutCapture`, and
+  `testAutoCapStopsAndCommitsWithoutRelease`
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift);
   `testCaptureStartFailureEndsGestureWithoutCommit`,
   `testNilCaptureResultKeepsKitSound`,
   `testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller`,
-  `testSilentAudioNeedsNoReplaceImplementation`,
   `testOversizedCaptureBufferEndsGestureWithoutCommit`, and
   `testNonFiniteCaptureBufferEndsGestureWithoutCommit` (a captured buffer the
   pool rejects — over the 8 s cap or non-finite — ends the gesture with the
   mirror cleared, no audio swap, and the pad keeping its kit sound)
-  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift). The gesture logic itself
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift); and
+  `testSilentAudioNeedsNoReplaceImplementation`
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift). The gesture logic itself
   lives in `Sources/DrumPadApp/RecordingGesture.swift`; `AppState`'s record
   methods forward to it, and the `recordingPad`/override-commit wiring
   callbacks keep the published mirror and audio swap on `AppState`.
@@ -368,7 +372,8 @@
   `testNotDeterminedPressStartsNothingUntilPrePromptGrant`,
   `testNotDeterminedWithDeniedRequestStaysBlocked`,
   `testGrantedProviderRunsThePartOneLifecycleUnchanged`,
-  `testPermissionStatusMirrorsTheInjectedProvider`,
+  `testPermissionStatusMirrorsTheInjectedProvider`
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift),
   `testAVMicCaptureStopWithoutStartReturnsNil`,
   `testUnavailableMicCaptureStartThrowsAndStopReturnsNil`,
   `testDefaultMicBackendEndsGestureWithoutCommit`
@@ -411,7 +416,8 @@
   Pinned by `testLearnStrikeBindsNoteToPadPersistsAndConsumesStrike`,
   `testReleaseAndOutOfRangeNoteDoNotBind`, `testRelaunchRestoresSavedBindings`,
   `testStopLearningRestoresNormalTriggering`,
-  `testStartLearningIgnoresOutOfRangePad`,
+  `testStartLearningIgnoresOutOfRangePad`
+  (Tests/DrumPadAppTests/AppStateRemapTests.swift),
   `testRecordPressWhileLearningIsRefused`,
   `testLearnModeSurvivesRefusedGestureThenBindsNormally`
   (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift), and

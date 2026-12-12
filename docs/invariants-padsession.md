@@ -95,7 +95,8 @@
   no re-discovery; `EndpointNoteStore.connections()` still returns the full
   history for mapper feeding.
   Pinned by: `testStrikeFromDisappearedEndpointReturnsNil`,
-  `testReappearedEndpointReArmsTriggeringWithoutRediscovery`,
+  `testReappearedEndpointReArmsTriggeringWithoutRediscovery`
+  (Tests/DrumPadCoreTests/PadSessionStrikeTests.swift), and
   `testDisappearedEndpointStopsTriggeringUntilItReappears`
   (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
