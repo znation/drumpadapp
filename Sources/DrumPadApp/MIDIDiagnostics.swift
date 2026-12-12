@@ -47,8 +47,8 @@ struct SilentMIDIDiagnostics: MIDIDiagnostics {
 /// endpoint names are not user content — the same subsystem the audio-failure
 /// log uses, so "Data Not Collected" still holds). `os.Logger` needs macOS
 /// 14 / iOS 17; below that floor nothing is logged, exactly like
-/// `AppState.logAudioFailure` (the same availability floor keeps `swift
-/// build` green on older hosts).
+/// `AudioBringUp.logAudioFailure` (the same availability floor keeps
+/// `swift build` green on older hosts).
 struct OSLogMIDIDiagnostics: MIDIDiagnostics {
     func logEvent(endpointName: String, note: Int, velocity: Int, pad: Int?) {
         if #available(macOS 14, iOS 17, *) {
