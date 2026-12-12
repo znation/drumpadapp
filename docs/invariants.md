@@ -308,6 +308,16 @@ section title lives in exactly one file across the set, and every file stays und
   creation disposes nothing (no client exists) and requests no port. Pinned
   by `MIDILinkStartTests` (port-failure disposes + retry rebuilds;
   client-failure disposes nothing, no port requested).
+- The two C callbacks `start()` installs decode their refCons through the one
+  shared `link(from:)` helper: the notify callback hops to the main actor and
+  runs `rescan()` (CoreMIDI's only topology-change signal — the Bluetooth
+  reconnect path), the read callback decodes the connection's
+  `SourceIdentity` refCon and delivers the packet list under that identity,
+  and a null refCon is a no-op in both (the guard is the only thing between
+  CoreMIDI and a decode of a null pointer). Pinned by `MIDILinkTests` (the
+  installed procs fired through the backend seam: notify triggers one more
+  enumeration; read delivers under the decoded identity's name and maps;
+  null refCons schedule nothing).
 - A refused `MIDILink.start()` is reported, not swallowed: `start()` fires
   `onStartFailure` with the refused call's `OSStatus` on both failure paths
   (before returning; the client ref stays 0, so the link stays inert and

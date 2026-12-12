@@ -6,7 +6,11 @@
 // non-nil SourceIdentity's id/name reach the seam (readCallback passes one
 // per connected source) and that nil falls back to the "unknown" /
 // "MIDI source" defaults. Delivery lands on the main actor via a Task, so
-// each test awaits the observable effect through a Combine sink.
+// each test awaits the observable effect through a Combine sink. The final
+// section fires the C callbacks `start()` installs — captured through the
+// backend seam — the way CoreMIDI does: the notify callback's rescan hop,
+// the read callback's refCon decode + identity pass-through, and null-refCon
+// silence.
 
 import Combine
 import CoreMIDI
@@ -293,5 +297,148 @@ final class MIDILinkTests: XCTestCase {
             MIDILink.rawBytes(packetList: list, packetListBytes: stride),
             [0x90, 1, 100],
             "the repaired count must still extract its packet bytes")
+    }
+
+    // MARK: - The installed C callbacks (fired as CoreMIDI fires them)
+
+    /// Records the C callbacks and refCons `start()` installs, plus every
+    /// `sourceCount` call, so a test can fire the callbacks the way CoreMIDI
+    /// does and observe the work they schedule.
+    private final class CallbackRecorder {
+        var notify: MIDINotifyProc?
+        var notifyRefCon: UnsafeMutableRawPointer?
+        var read: MIDIReadProc?
+        var readRefCon: UnsafeMutableRawPointer?
+        var sourceCountCalls = 0
+        /// Fired on every `sourceCount` call once set; nil during
+        /// `start()`'s own rescan, so only a post-`start()` enumeration
+        /// trips it.
+        var onSourceCount: (() -> Void)?
+    }
+
+    /// A backend that captures the procs `start()` installs instead of
+    /// discarding them (the start tests' fake does), and counts enumerations.
+    private func makeCallbackBackend(_ recorder: CallbackRecorder) -> MIDILinkBackend {
+        MIDILinkBackend(
+            createClient: { notify, refCon in
+                recorder.notify = notify
+                recorder.notifyRefCon = refCon
+                return (noErr, 0xBEEF)
+            },
+            createPort: { _, read, refCon in
+                recorder.read = read
+                recorder.readRefCon = refCon
+                return (noErr, 0x1234)
+            },
+            disposeClient: { _ in },
+            sourceCount: {
+                recorder.sourceCountCalls += 1
+                recorder.onSourceCount?()
+                return 0
+            },
+            source: { _ in nil },
+            stringProperty: { _, _ in nil },
+            connectSource: { _, _, _ in noErr },
+            disconnectSource: { _, _ in noErr },
+            releaseSourceIdentity: { _ in }
+        )
+    }
+
+    /// A zeroed `MIDINotification` for the notify callback's ignored first
+    /// argument (the callback reads only the refCon): CoreMIDI always hands
+    /// a real message pointer, and the Swift import is non-optional.
+    private func withNotification<R>(_ body: (UnsafePointer<MIDINotification>) -> R) -> R {
+        let size = MemoryLayout<MIDINotification>.stride
+        let buffer = UnsafeMutableRawPointer.allocate(
+            byteCount: size, alignment: MemoryLayout<MIDINotification>.alignment)
+        buffer.initializeMemory(as: UInt8.self, repeating: 0, count: size)
+        defer { buffer.deallocate() }
+        return body(buffer.assumingMemoryBound(to: MIDINotification.self))
+    }
+
+    /// The notify callback `start()` installs is CoreMIDI's only signal that
+    /// the topology changed (a Bluetooth pad powered on or off): firing it
+    /// with the installed refCon must decode the link through `link(from:)`,
+    /// hop to the main actor, and run `rescan()` — observed as one more
+    /// `sourceCount` call than `start()`'s own rescan made. This pins the
+    /// whole reconnect chain host-side: refCon in, decode, hop, enumeration.
+    func testNotifyCallbackRescansThroughTheInstalledRefCon() async throws {
+        let state = try makeState(clock: Clock())
+        let recorder = CallbackRecorder()
+        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
+        link.start()
+        let notify = try XCTUnwrap(recorder.notify,
+                                  "start() must install a notify callback")
+        let refCon = try XCTUnwrap(recorder.notifyRefCon)
+        let callsAfterStart = recorder.sourceCountCalls
+        XCTAssertEqual(callsAfterStart, 1, "start() ends with one rescan")
+        // Fire the proc; the rescan it schedules lands on the main actor,
+        // so await the extra enumeration instead of polling.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            recorder.onSourceCount = { continuation.resume() }
+            withNotification { notify($0, refCon) } // the message itself is ignored
+        }
+        XCTAssertEqual(recorder.sourceCountCalls, callsAfterStart + 1,
+                       "the notify callback's main-actor hop ran rescan()")
+    }
+
+    /// The read callback `start()` installs receives each packet list with
+    /// the connection's refCon: firing it must decode the link (client
+    /// refCon) and the `SourceIdentity` (source refCon, +1 retained exactly
+    /// as `rescan()` hands CoreMIDI), and deliver the list's bytes under
+    /// that identity. A callback that dropped `srcRefCon` would deliver
+    /// under the "MIDI source" default; one that mis-decoded either refCon
+    /// would crash or deliver nothing.
+    func testReadCallbackDeliversBytesUnderTheDecodedSourceIdentity() async throws {
+        let state = try makeState(clock: Clock())
+        let recorder = CallbackRecorder()
+        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
+        link.start()
+        let read = try XCTUnwrap(recorder.read, "start() must install a read callback")
+        let refCon = try XCTUnwrap(recorder.readRefCon)
+        // The identity +1 retained, exactly as rescan() hands the connection
+        // refCon to CoreMIDI; the callback's unretained decode must not
+        // consume it (the test balances the +1 on the connection's behalf).
+        let identityRefCon = Unmanaged
+            .passRetained(SourceIdentity(id: "smc-1", name: "SMC-PAD"))
+            .toOpaque()
+        defer { Unmanaged<SourceIdentity>.fromOpaque(identityRefCon).release() }
+        let buffer = makePacketList([noteOnBytes(Array(1...16))])
+        defer { buffer.deallocate() }
+        read(buffer.assumingMemoryBound(to: MIDIPacketList.self), refCon, identityRefCon)
+        await awaitStatus(state)
+        // The decoded identity's name — not the nil fallback — is the
+        // endpoint name the session registered, and the 16-note discovery
+        // stream mapped through the callback's delivery.
+        XCTAssertEqual(state.connectedControllerName, "SMC-PAD")
+        XCTAssertTrue(state.isMapped)
+    }
+
+    /// A null refCon — a callback fired for a disposed client, or before
+    /// `start()` installed the link — must be a safe no-op in BOTH
+    /// callbacks: no rescan, no delivery, no crash. The guard in
+    /// `link(from:)` is the only thing between CoreMIDI and a decode of a
+    /// null pointer.
+    func testCallbacksWithNullRefConsAreSafeNoOps() async throws {
+        let state = try makeState(clock: Clock())
+        let recorder = CallbackRecorder()
+        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
+        link.start()
+        let notify = try XCTUnwrap(recorder.notify)
+        let read = try XCTUnwrap(recorder.read)
+        let callsAfterStart = recorder.sourceCountCalls
+        withNotification { notify($0, nil) }
+        let buffer = makePacketList([noteOnBytes([1])])
+        defer { buffer.deallocate() }
+        read(buffer.assumingMemoryBound(to: MIDIPacketList.self), nil, nil)
+        // Give any wrongly-scheduled Task its main-actor turn, then assert
+        // silence: no extra enumeration, no seam event, status unmoved.
+        await Task.yield()
+        await Task.yield()
+        XCTAssertEqual(recorder.sourceCountCalls, callsAfterStart,
+                       "a null refCon must not schedule a rescan")
+        XCTAssertTrue(state.midiActivity.isEmpty,
+                      "a null refCon must not schedule a delivery")
+        XCTAssertEqual(state.connectionStatus, .disconnected)
     }
 }
