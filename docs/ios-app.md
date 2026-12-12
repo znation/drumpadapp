@@ -76,7 +76,18 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   (`docs/m5-release.md`) walks the submission that needs the URL.
 - `docs/store-screenshots.md` — the draft App Store screenshot capture runbook: the
   landscape simulator capture path, the recommended screens grounded in shipped UI,
-  and how the shots feed the store-listing listing text queued in PLANS.md.
+  and how the shots feed the store-listing text fields drafted in
+  `docs/store-listing.md`.
+- `docs/store-listing.md` — the DRAFT App Store listing metadata: name, subtitle,
+  and description field candidates drafted from the shipped posture, which the user
+  edits and pastes into App Store Connect during the M5 pass
+  (`docs/m5-release.md`).
+- `docs/support-page.md` — the DRAFT App Store support-page copy for the Support URL
+  field: the user fills in the contact, hosts the page, and pastes the URL into App
+  Store Connect during the M5 pass.
+- `docs/app-review-notes.md` — the DRAFT App Store Connect "Notes for Review" copy,
+  whose claims each name the shipping symbol they ground in, ready for the user to
+  edit and paste during the M5 pass.
 - `docs/licenses.md` — the app's licensing/provenance record: every shipped
   artifact class and the commands that re-verify it.
 - `docs/m5-release.md` — the M5 shipping runbook: versioning, pre-flight, archive/TestFlight,
