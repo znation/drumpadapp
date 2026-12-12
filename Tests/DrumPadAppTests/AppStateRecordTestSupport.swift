@@ -117,6 +117,19 @@ func longPress(_ kit: RecordKit) async {
     await kit.state.tickRecordGesture()
 }
 
+/// Presses pad 3 at t=0 and ticks 0.3 s in — below the 0.6 s long-press
+/// threshold — then pins the pending state: `recordingPad` is still nil and
+/// no capture started. The shared precondition the release/abort tests run
+/// when their subject acts on a gesture that never armed.
+@MainActor
+func pendingPressOnPad3(_ kit: RecordKit) async {
+    kit.clock.time = 0
+    await kit.state.recordPress(pad: 3)
+    kit.clock.time = 0.3
+    await kit.state.tickRecordGesture()
+    XCTAssertNil(kit.state.recordingPad, "0.3 s is below the 0.6 s threshold")
+}
+
 /// Long-presses pad 3 until the gesture arms, then pins the armed state:
 /// the mirror shows pad 3 and the mic started exactly once. The shared
 /// precondition the record gesture/state tests run before their own subject

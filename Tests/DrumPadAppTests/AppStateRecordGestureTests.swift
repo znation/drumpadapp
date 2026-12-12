@@ -132,11 +132,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     func testReleaseBeforeThresholdCancelsWithoutCapture() async throws {
         let kit = try makeKit()
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.3
-        await kit.state.tickRecordGesture()
-        XCTAssertNil(kit.state.recordingPad, "0.3 s is below the 0.6 s threshold")
+        await pendingPressOnPad3(kit)
         await kit.state.recordRelease()
 
         XCTAssertNil(kit.state.recordingPad)
@@ -172,11 +168,7 @@ final class AppStateRecordGestureTests: XCTestCase {
 
     func testAbortClearsPendingCandidateWithoutPoisoningTheSession() async throws {
         let kit = try makeKit()
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.3
-        await kit.state.tickRecordGesture()
-        XCTAssertNil(kit.state.recordingPad, "0.3 s is below the 0.6 s threshold")
+        await pendingPressOnPad3(kit)
 
         await kit.state.abortRecordGesture()
 
@@ -239,11 +231,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     func testPendingCandidateAbortAnnouncesNothing() async throws {
         let (kit, announcer) = try makeAnnouncingKit()
 
-        kit.clock.time = 0
-        await kit.state.recordPress(pad: 3)
-        kit.clock.time = 0.3
-        await kit.state.tickRecordGesture()
-        XCTAssertNil(kit.state.recordingPad, "0.3 s is below the 0.6 s threshold")
+        await pendingPressOnPad3(kit)
 
         await kit.state.abortRecordGesture()
 
