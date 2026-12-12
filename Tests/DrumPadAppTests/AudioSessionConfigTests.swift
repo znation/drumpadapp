@@ -9,7 +9,7 @@ import XCTest
 /// Test fake: a session configuration that never completes on its own — the
 /// hang the bounded wrapper exists for. The sleep is cooperative
 /// (cancellable), so a cancelled configuration task ends promptly.
-private final class HangingAudioSessionConfig: AudioSessionConfiguring {
+private final class HangingAudioSessionConfig: AudioSessionConfiguring, @unchecked Sendable {
     private(set) var wasCancelled = false
 
     func configureForPlayRecord() async throws {
@@ -82,7 +82,7 @@ final class AudioSessionConfigTests: XCTestCase {
         // propagates its OWN error, not the timeout's — the caller logs the
         // real failure stage.
         struct Boom: Error {}
-        final class ThrowingConfig: AudioSessionConfiguring {
+        final class ThrowingConfig: AudioSessionConfiguring, @unchecked Sendable {
             func configureForPlayRecord() async throws { throw Boom() }
         }
         do {
@@ -92,6 +92,18 @@ final class AudioSessionConfigTests: XCTestCase {
             XCTAssertTrue(error is Boom,
                           "a fast configuration failure must surface as itself, not a timeout")
         }
+    }
+
+    /// Compile-time pin: the protocol is `Sendable`, so the existential may
+    /// cross into the bounded wrapper's configuration `Task` without a
+    /// sending-race warning. The `any Sendable` upcast below fails to
+    /// COMPILE if the protocol ever drops the `Sendable` requirement — an
+    /// `any AudioSessionConfiguring` that does not refine `Sendable` cannot
+    /// upcast.
+    func testProtocolIsSendable() {
+        let config: any AudioSessionConfiguring = NoAudioSessionConfig()
+        let sendable: any Sendable = config
+        XCTAssertNotNil(sendable)
     }
 
     func testTimeoutErrorDescriptionNamesTheBound() {

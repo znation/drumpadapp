@@ -9,7 +9,7 @@ import XCTest
 
 /// Test fake: records that the audio session was configured, or throws on
 /// demand to prove launch degrades to silence.
-private final class FakeAudioSessionConfig: AudioSessionConfiguring {
+private final class FakeAudioSessionConfig: AudioSessionConfiguring, @unchecked Sendable {
     private(set) var configureCalls = 0
     var shouldThrow = false
     struct FakeError: Error {}
@@ -24,7 +24,7 @@ private final class FakeAudioSessionConfig: AudioSessionConfiguring {
 /// launch hang the session-configuration bound exists for. The sleep is
 /// cooperative (cancellable), so a cancelled configuration task ends
 /// promptly.
-private final class HangingAudioSessionConfig: AudioSessionConfiguring {
+private final class HangingAudioSessionConfig: AudioSessionConfiguring, @unchecked Sendable {
     func configureForPlayRecord() async throws {
         try await Task.sleep(nanoseconds: 3_600_000_000_000) // an hour
     }

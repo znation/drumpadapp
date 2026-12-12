@@ -9,7 +9,11 @@
 import Foundation
 
 /// Configures the shared audio session for simultaneous playback and record.
-protocol AudioSessionConfiguring {
+/// `Sendable`: the bounded wrapper (`configureForPlayRecord(boundedBy:)`)
+/// runs a configuration inside a detached `Task`, so the existential crosses
+/// isolation boundaries — backends are stateless (or test doubles guarded
+/// to main-actor use, marked `@unchecked Sendable`).
+protocol AudioSessionConfiguring: Sendable {
     /// Puts the session in play-and-record and activates it, awaiting the
     /// system's asynchronous activation so the main thread never blocks on
     /// audio hardware. Throws when the system refuses; the caller degrades

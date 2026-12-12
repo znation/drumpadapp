@@ -599,6 +599,10 @@
   timeout resolves (resolve-before-cancel, so a cooperative configuration's
   `CancellationError` can never win the race). A parked system completion
   leaks one suspended task per attempt — the price of not waiting on it.
+  The protocol refines `Sendable` — the bounded wrapper runs the
+  configuration inside a `Task`, so the existential crosses isolation
+  boundaries (backends are stateless; test doubles are main-actor-guarded,
+  `@unchecked Sendable`). Pinned compile-time by `testProtocolIsSendable`.
   Pinned by `testBoundedConfigureThrowsTimeoutWhenTheConfigurationHangs`,
   `testBoundedConfigurePropagatesTheConfigurationError`,
   `testTimeoutErrorDescriptionNamesTheBound` (Tests/DrumPadAppTests/AudioSessionConfigTests.swift)
