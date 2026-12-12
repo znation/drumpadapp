@@ -71,7 +71,7 @@ section title lives in exactly one file across the set, and every file stays und
   Pinned by: `testPadDownWithOutOfRangePadIsIgnored`, `testPadDownWithNegativePadIsIgnored`,
   `testInvalidPadDuringRecordingDoesNotStopIt` (Tests/DrumPadCoreTests/RecordingSessionTests.swift);
   also through `PadSession.record(pad:at:)`'s delegating wrapper by
-  `testRecordAndRecordTickWithInvalidPadReturnNil` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  `testRecordAndRecordTickWithInvalidPadReturnNil` (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - `commit(_:forPad:to:)` ends the recording (state returns to `.idle`) regardless of the commit
   outcome — including when the pool rejects the pad (out-of-range, positive or negative) or the
@@ -100,7 +100,7 @@ section title lives in exactly one file across the set, and every file stays und
   `recordingRemainingSeconds(now:)`. Pinned by: `testRecordingRemainingNilWhenIdleAndWhenCandidatePending`,
   `testRecordingRemainingCountsDownFromTheAutoCap`, `testRecordingRemainingNilAfterManualStop`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift) and `testRecordingRemainingSecondsPublicSurface`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 ## VoicePool (16-voice playback pool)
 
@@ -204,7 +204,7 @@ section title lives in exactly one file across the set, and every file stays und
   itself stays hidden), and `AppState` mirrors it through `sync()`'s changed-value guard.
   Pinned by: `testObservedNoteCountTracksDistinctNotesAndCapsAtPadCount`
   (Tests/DrumPadCoreTests/PadMapperTests.swift), `testAutoMapObservedCountTracksDiscoveryStrikes`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift), `testAutoMapObservedCountMirrorsDiscoveryProgress`
+  (Tests/DrumPadCoreTests/PadSessionStrikeTests.swift), `testAutoMapObservedCountMirrorsDiscoveryProgress`
   and `testClearRemapWithEmptyNoteStoreStaysUnmapped`
   (Tests/DrumPadAppTests/).
 
@@ -607,7 +607,7 @@ section title lives in exactly one file across the set, and every file stays und
   `testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag`,
   `testRejectedLateCommitRepublishesTheNewerPadAndKeepsTheFlag`,
   `testAbortWithThrowingFinalizationDoesNotFlagACaptureFailure`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift) and at the session by
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift) and at the session by
   `testLongPressThresholdBoundary`, `testAutoCapStopsRecording`
   (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 

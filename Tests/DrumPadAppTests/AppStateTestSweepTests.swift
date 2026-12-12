@@ -19,7 +19,7 @@ import XCTest
 /// Minimal mic that lets the record gesture arm: `start()` succeeds and
 /// `stop()` returns a short buffer. The sweep tests only need
 /// `recordingPad` to become non-nil — not a real capture — so the record
-/// harness stays private to AppStateRecordTests.
+/// harness (AppStateRecordTestSupport.swift) does not fit here.
 private final class ArmedTestMic: MicCapture {
     func start() throws {}
     func stop() async throws -> [Float]? { [0.1] }

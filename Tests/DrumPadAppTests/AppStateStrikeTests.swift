@@ -4,7 +4,7 @@
 // strike bypasses the hardware pipeline: it plays and flashes without
 // discovery, and — because it never routes through `routeStrike` — it leaves
 // the MIDI activity log and connection state untouched. The core
-// `PadSession.strike` is pinned by PadSessionTests; these tests pin the
+// `PadSession.strike` is pinned by PadSessionStrikeTests; these tests pin the
 // AppState wrapper's wiring (playStrike + sync) and its bypass contract.
 
 import XCTest

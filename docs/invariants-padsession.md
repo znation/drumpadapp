@@ -11,7 +11,7 @@
   session behind. A valid rate plus a complete 0–15 mapping behaves exactly as before.
   Pinned by: `testInvalidSampleRateThrows`, `testZeroSampleRateThrowsPoolSampleRateError`,
   `testSampleRateAbovePoolMaximumThrows`, `testKitMappingWithPadIndex16ThrowsPadOutOfRange`,
-  `testKitMappingWithFifteenEntriesThrowsIncomplete` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  `testKitMappingWithFifteenEntriesThrowsIncomplete` (Tests/DrumPadCoreTests/PadSessionVoiceTests.swift).
 
 - The session only triggers a pad after the mapper is fully mapped (all 16 distinct notes seen).
   The event that completes mapping returns `nil`; only subsequent events route.
@@ -20,7 +20,7 @@
   occupy a distinct-note slot, complete the auto-map, or push an endpoint
   across PortSelector's 16-distinct-note qualification. Pinned by:
   `testZeroConfigFlow`, `testReleaseOnlyStreamDoesNotCompleteMapping`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift) and
+  (Tests/DrumPadCoreTests/PadSessionStrikeTests.swift) and
   `storeIgnoresReleasesTowardQualificationCount`,
   `collectorIgnoresVelocityZeroReleases`,
   `releaseOnlyStreamCreatesEmptyCollectorThatNeverQualifies`
@@ -52,7 +52,7 @@
   `testObservationsOutsideMIDIRangeAreIgnoredForMapping`,
   `testBoundaryNotesZeroAnd127AreValidStrikes` (Tests/DrumPadCoreTests/PadMapperTests.swift),
   `testMappedSessionIgnoresOutOfRangeStrikesWithoutResidue`,
-  `testDiscoveryIgnoresOutOfRangeStrikesTowardMapping` (Tests/DrumPadCoreTests/PadSessionTests.swift), and
+  `testDiscoveryIgnoresOutOfRangeStrikesTowardMapping` (Tests/DrumPadCoreTests/PadSessionStrikeTests.swift), and
   `testIsPadNoteRejectsNotesOutsideMIDIRange` (Tests/DrumPadCoreTests/PortSelectionTests.swift).
 
 - Events from non-selected endpoints never trigger. Qualification is the pad-range
@@ -76,7 +76,7 @@
   Pinned by: `testMultiPortOnlySelectedTrigger`, `testMergedFallbackMultiPort`,
   `testEndpointCrossingQualificationAfterMappingJoinsGate`,
   `testEndpointWithOutOfRangeNotesNeverQualifies`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift), and
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift), and
   `testSelectPrefersPadRangePortOverOutOfRangeJunkPort`,
   `testMixedPadPlusExtraSetStillQualifiesAndJunkPortIsExcluded`,
   `testScatteredAnchorThatDoesNotFillRangeFallsBackToAll`,
@@ -97,14 +97,14 @@
   Pinned by: `testStrikeFromDisappearedEndpointReturnsNil`,
   `testReappearedEndpointReArmsTriggeringWithoutRediscovery`,
   `testDisappearedEndpointStopsTriggeringUntilItReappears`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
 - Velocity-0 releases are dropped before port selection runs: a release never
   routes, even from an endpoint that is not currently selected and even for a
   note that is not a pad note in the selection's note set — ordinary note-ups
   do no selection work and can never trigger a pad.
   Pinned by: `testReleaseOfMappedNoteFromNonSelectedEndpointReturnsNil`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionFlashTests.swift).
 
 - Bank-switch recovery is evidence-based: a trigger failure on a note that
   passed the gate (the mapper holds no binding) accumulates that note as
@@ -120,7 +120,7 @@
   Pinned by: `testSixteenDistinctUnmappedStrikesRemapWithoutRelaunch`,
   `testStrayUnmappedStrikesFromTwoEndpointsNeverRemap`,
   `testManualBindingsBlockBankSwitchRemap`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRemapTests.swift).
 
 - Stale-remap read-out: while the mapper holds manual bindings, failed
   strikes accumulate per-endpoint `staleRemapEvidence` instead of
@@ -134,7 +134,7 @@
   `testFifteenUnmappedStrikesLeaveStaleFlagDown`,
   `testSuccessfulTriggerClearsStaleEvidence`,
   `testClearRemapClearsStaleFlag`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRemapTests.swift).
 
 - `VoicePool.voice(forPad:)` accepts every index in 0–15: pad 15 (the range's last valid index)
   returns its override or kit voice, and 16 returns nil — the missing-voice and out-of-range
@@ -144,13 +144,13 @@
 
 - `VoicePool.hasOverride(pad:)` returns false for indices outside 0–15 and true only when a
   session override is set; `clearOverrides()` resets all.
-  Pinned by: `testHasOverrideAccessor` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  Pinned by: `testHasOverrideAccessor` (Tests/DrumPadCoreTests/PadSessionVoiceTests.swift).
 
 - `PadSession.isFlashing(pad:)` returns true only while that pad's flash has not expired;
   an index outside 0–15 is never flashing — the query is false before, during, and after any
   flash, because the grid only ever holds real pads.
   Pinned by: `testIsFlashingWithOutOfRangePadIsAlwaysFalse`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - `masterVolume` starts at `1.0` and multiplies every strike's outcome gain exactly once, at the
   session outcome; `setMasterVolume` accepts only `PadSession.volumeRange` (`0.0...1.0` — the
@@ -163,7 +163,7 @@
   `testSetMasterVolumeOutOfRangeThrowsAndKeepsPreviousValue`,
   `testVolumeRangeIsTheSingleVolumeBoundaryDefinition`,
   `testMasterVolumeSurvivesUnmappedNoteAndRelease`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionVolumeTests.swift).
 - At the app level, master-volume persistence is an injectable seam like `RemapStore`:
   `VolumeStore` (`load`/`save`), the real `UserDefaultsVolumeStore` (suite `"drumpadapp"`,
   key `"masterVolume"`, storing the `Double` directly), and `NoVolumeStore` (nil load,
@@ -211,13 +211,13 @@
   Pinned by: `testRecordGestureArmsAndSuppressesRecordingPadStrikes`,
   `testCommitRecordingMakesPadPlayOverride`, `testAutoCapStopsRecordingAndPadPlaysKitVoice`,
   `testCommitRecordingWithInvalidBufferThrowsAndKeepsKitVoice`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - `commitRecording(_:forPad:)` ends the gesture regardless of the pad it names, and the override
   lands on the pad the commit named — not the pad that was recording. A commit naming a different
   pad leaves the recording pad on its kit voice and gives the named pad its override.
   Pinned by: `testCommitForDifferentPadEndsGestureAndOverridesNamedPad`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - `applyRecordingOverride(_:forPad:)` installs the override through the pool's validation WITHOUT
   touching gesture state, and `recordingPad` reports the pad currently recording (nil otherwise).
@@ -228,23 +228,23 @@
   raises `AppState.lastCaptureFailed` — the grown-ups sheet's pinned capture-failed row then
   reports the lost recording — while a later successful commit clears the stale flag. Pinned by:
   `testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift),
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift),
   `testQuietCaptureBufferEndsGestureWithoutCommitAndReports`,
   `testOversizedCaptureBufferEndsGestureWithoutCommit`,
   `testNonFiniteCaptureBufferEndsGestureWithoutCommit`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift), and at the core by
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift), and at the core by
   `testRecordingPadReportsTheArmedPadAndNilWhenIdle`,
   `testApplyRecordingOverrideDuringRecordingInstallsOverrideWithoutEndingGesture`,
   `testApplyRecordingOverrideWithInvalidBufferThrowsAndKeepsGestureAlive`, and
   `testApplyRecordingOverrideWithOutOfRangePadThrowsAndChangesNothing`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - `resetOverrides()` clears all voice-pool overrides, restoring every pad to its kit default.
   Recording state, mapping, master volume, and flash state are untouched. A reset on a session
   with no overrides is a no-op: subsequent strikes return identical outcomes.
   Pinned by: `testResetOverridesRestoresKitDefault`, `testResetOverridesOnCleanSessionIsNoOp`,
   `testResetOverridesLeavesUnrelatedStateIntact`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - `recordedPads()` returns the pads holding a voice-pool override, ascending — the read-only
   answer to "which pads did this session record?" (an override swaps the buffer, not the
@@ -253,16 +253,16 @@
   mirror the record gesture's `onOverrideCommit` callback refreshes so the grown-ups-sheet row
   updates at commit time, not at the next strike. Pinned by:
   `testRecordedPadsListsOverridePadsAscending`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift) and
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift) and
   `testRecordedPadsMirrorFollowsCommitsAndRestore`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift).
 
 - A successful commit (manual release, auto-cap, or late commit) auditions the committed pad
   once by calling `PadAudio.play(pad:gain:)` with the session master volume after `replace`
   swaps the buffer, so the record gesture ends with audible confirmation.  The audition is
   silent in tests and previews (`SilentAudio.play` is a no-op).  Pinned by:
   `testCommitAuditionsTheRecordedSoundOnceAtMasterVolume`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift).
 
 ## PadSession endpoint lifecycle
 
@@ -271,11 +271,11 @@
   endpoint returns `false`, and `endpointDisappeared(id:)` returns `false` while
   one endpoint remains and `true` for the last removal (status `.disconnected` again).
   Pinned by: `testConnectionStatusFlipsOnEndpointLifecycle`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
 - `endpointDisappeared(id:)` with an unknown id returns `false`, changes nothing,
   and a following strike still routes normally. Pinned by:
-  `testUnknownEndpointDisappearanceIsNoOp` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  `testUnknownEndpointDisappearanceIsNoOp` (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
 - The flip to disconnected panics the grid: when the last registered endpoint
   disappears, `endpointDisappeared(id:)` returns `true` and every flash is
@@ -285,14 +285,14 @@
   Pinned by: `testDisconnectPanicsGridImmediately`,
   `testNonLastEndpointDisappearanceDoesNotPanic`,
   `testReconnectDoesNotReFlashAfterPanic`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
 - Discovery history survives a transient disconnect: after an endpoint
   disappears and re-appears, strikes of previously discovered notes still return
   outcomes whose pad/gain/note/`voiceIsOverride` match the same strike on a
   session that never disconnected. Pinned by:
   `testDiscoveryHistorySurvivesTransientDisconnect`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
 - A vanished endpoint stops participating: `endpointDisappeared(id:)` marks
   the endpoint's collector dormant — kept in the note store, so its notes
@@ -302,7 +302,7 @@
   strikes resume normally. Pinned by:
   `testEndpointDisappearanceDropsItsCollectorFromSelection`,
   `testRepeatedEndpointCyclesKeepSelectionBounded`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift) and
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift) and
   `removeDropsCollectorSoItsNotesLeaveSelection`,
   `removeOfUnknownIdIsNoOp`,
   `repeatedRemoveAfterReappearanceKeepsCollectorCountBounded`
@@ -314,7 +314,7 @@
   arming, `.stopped(pad:, reason: .tooShort)` for an accidental micro-recording
   released too soon, and nil with no gesture; `isRecording` is false
   afterwards. Pinned by: `testReleaseCancelsPendingCandidateAndStopsRecording`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRecordTests.swift).
 
 - After merged-fallback discovery (notes split across two endpoints, 16 distinct
   in union, neither qualifying alone), a strike of a discovery note routes
@@ -324,7 +324,7 @@
   (flashes cleared) and switches its triggering off — a strike from it returns
   nil until the endpoint reappears and its stored notes re-arm the gate. Pinned by:
   `testDisappearedEndpointStopsTriggeringUntilItReappears`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionEndpointTests.swift).
 
 ## PadSession remap persistence
 
@@ -334,7 +334,7 @@
   malformed data. Pinned by: `testRemapRoutesStruckNoteToNewPad`,
   `testRemapRejectionsDoNotChangeBindings`, `testSavedBindingsRoundTripsEmptyWhenNeverRemapped`,
   `testRestoreSavedBindingsAppliesPersistedBindingsAndRejectsGarbage`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRemapTests.swift).
 
 - A fresh session built with `savedBindings: Data` routes strikes according to the persisted
   bindings after auto-map completes. Garbage data behaves like `nil` (no remap applied) and is
@@ -343,7 +343,7 @@
   `testCorruptSavedBindingsAreRejectedAndClearedAtLaunch`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift),
   `testRelaunchRestoresRemapFromSavedBindings`,
-  `testGarbageSavedBindingsBehavesLikeNil` (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  `testGarbageSavedBindingsBehavesLikeNil` (Tests/DrumPadCoreTests/PadSessionRemapTests.swift).
 
 - `clearRemap()` resets the mapper to its freshly-constructed state (no bindings, no observed
   notes, `isMapped` false) and immediately re-feeds the collected note stream, so auto-map
@@ -352,5 +352,5 @@
   built from those bytes comes up on pure auto-map. Pinned by:
   `testClearRemapErasesBindingsAndRelaunchComesUpOnAutoMap`,
   `testClearRemapReCompletesAutoMapImmediatelyFromCollectedNotes`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionRemapTests.swift).
 

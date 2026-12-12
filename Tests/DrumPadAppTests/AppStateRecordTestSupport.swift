@@ -1,0 +1,207 @@
+// AppStateRecordTestSupport.swift — Fixtures shared by the AppStateRecord* test
+// files (moved verbatim from AppStateRecordTests.swift's private fixture
+// block): the fake mic and permission providers, the RecordKit harness and
+// its builder, the gesture steps, the gated-throwing mic, and the shared
+// lost-capture / fresh-gesture assertions. GatedThrowingFakeMic stays
+// distinct from AppStateTestSupport.swift's GatedFakeMic (it throws after
+// the gate opens; that one returns stopResult) — do not merge the two.
+
+import XCTest
+@testable import DrumPadApp
+@testable import DrumPadCore
+
+/// Fake mic: counts start/stop calls, can fail to start, and returns a
+/// canned buffer (or nil) from stop.
+@MainActor
+final class FakeMic: MicCapture {
+    private(set) var startCalls = 0
+    private(set) var stopCalls = 0
+    var startError: Error?
+    var stopError: Error?
+    var stopResult: [Float]? = [0.5, -0.25]
+    func start() throws {
+        startCalls += 1
+        if let startError { throw startError }
+    }
+    func stop() async throws -> [Float]? {
+        stopCalls += 1
+        if let stopError { throw stopError }
+        return stopResult
+    }
+}
+
+/// Fake permission provider: fixed status, and `request` flips the status
+/// to the canned grant result and reports it to the completion.
+@MainActor
+final class FakePermission: MicPermissionProvider {
+    var status: MicPermission
+    private(set) var requestCalls = 0
+    var grantResult = true
+    init(status: MicPermission) { self.status = status }
+    func request(completion: @escaping (Bool) -> Void) {
+        requestCalls += 1
+        if grantResult { status = .granted }
+        completion(grantResult)
+    }
+}
+
+/// A standard record test's harness: the driven clock, the counting fake
+/// mic, the recording audio seam, and a discovered `AppState` wired to
+/// all three. Tests needing a different mic backend (e.g.
+/// `GatedThrowingFakeMic`) build their state with `makeState` directly.
+@MainActor
+struct RecordKit {
+    let clock: Clock
+    let mic: FakeMic
+    let audio: RecordingAudio
+    let state: AppState
+    let announcer: AccessibilityAnnouncer
+}
+
+/// Builds a `RecordKit` over `makeState` + `discover`, with the default
+/// (granted) permission backend unless one is given.
+@MainActor
+func makeKit(permission: MicPermissionProvider = GrantedMicPermissionProvider(),
+                     remapStore: RemapStore = NoRemapStore(),
+                     announcer: AccessibilityAnnouncer = SilentAnnouncer())
+        throws -> RecordKit {
+    let clock = Clock()
+    let mic = FakeMic()
+    let audio = RecordingAudio()
+    let state = try makeState(clock: clock, audio: audio, mic: mic, permission: permission,
+                              remapStore: remapStore, announcer: announcer)
+    discover(with: state)
+    return RecordKit(clock: clock, mic: mic, audio: audio, state: state, announcer: announcer)
+}
+
+/// Performs the record gesture's long-press on pad 3: presses at t=0
+/// and ticks at the 0.6 s long-press threshold
+/// (`RecordingSession.longPressThreshold`). Whether the recording arms
+/// depends on the permission gate — a denied or undetermined press never
+/// reaches the session, so nothing arms.
+@MainActor
+func longPress(_ kit: RecordKit) async {
+    kit.clock.time = 0
+    await kit.state.recordPress(pad: 3)
+    kit.clock.time = 0.6
+    await kit.state.tickRecordGesture()
+}
+
+/// Advances the clock past `RecordingSession.minimumRecordingDuration`
+/// (0.5 s; the gesture armed at 0.6 s, so 1.2 s clears the floor with
+/// margin) and ends the gesture with a manual release — the shared
+/// "release that commits" step the record tests each perform once.
+@MainActor
+func releasePastMinimumDuration(_ kit: RecordKit) async {
+    kit.clock.time = 1.2
+    await kit.state.recordRelease()
+}
+
+/// Long-presses pad 3 (note 4) until the gesture arms, asserts the mirror
+/// shows pad 3, then advances the clock past the minimum-duration floor —
+/// WITHOUT releasing. The gated-mic tests need the release to suspend
+/// inside the mic's first `stop()`, so the caller controls when the
+/// release runs.
+@MainActor
+func armPad3PastFloor(_ state: AppState, _ clock: Clock) async {
+    clock.time = 0
+    await state.recordPress(pad: 3)
+    clock.time = 0.6
+    await state.tickRecordGesture()
+    XCTAssertEqual(state.recordingPad, 3)
+    clock.time = 1.2  // release clock past the minimum-duration floor
+}
+
+/// Runs `recordRelease()` in its own task and spins until the gated mic's
+/// first stop suspends on its gate, then returns the release task so the
+/// caller can observe the stall window while the test's actor keeps
+/// running and decide when to open the gate. Returns nil (after failing
+/// the test) if the spin budget runs out first: the gate would still be
+/// unopened, and the caller's `openFirstStop` / `await release.value`
+/// pair would then park forever — the suite hang spinUntil's budget
+/// exists to prevent.
+@MainActor
+func suspendGatedRelease(_ state: AppState,
+                                 mic: some GatedMic) async -> Task<Void, Never>? {
+    let release = Task { @MainActor in await state.recordRelease() }
+    await spinUntil({ mic.stopInFlight })
+    guard mic.stopInFlight else {
+        XCTFail("the gated mic's stop never started within the spin budget")
+        return nil
+    }
+    return release
+}
+
+/// Pins the shared "lost capture" contract for a gesture whose commit was
+/// rejected or failed: the mirror clears, the mic stopped exactly once,
+/// nothing reaches the audio seam, the loss is reported through
+/// `lastCaptureFailed` (never swallowed), and the pad keeps its kit voice
+/// (one strike, not an override). `rejects`/`reports` carry each test's
+/// own wording for the seam and flag pins; the caller keeps its extra pins
+/// (the failed-recording announcement, the pad number, any supersede
+/// flow) and receives the strike outcome for them.
+@discardableResult
+@MainActor
+func assertLostCaptureEndsWithoutCommit(_ kit: RecordKit,
+                                                rejects: String,
+                                                reports: String) -> PadSessionOutcome? {
+    XCTAssertNil(kit.state.recordingPad, "the gesture ends even when the commit fails")
+    XCTAssertEqual(kit.mic.stopCalls, 1)
+    XCTAssertTrue(kit.audio.replaceCalls.isEmpty, rejects)
+    XCTAssertTrue(kit.audio.calls.isEmpty)
+    XCTAssertTrue(kit.state.lastCaptureFailed, reports)
+    let outcome = kit.state.feed(note: 4, velocity: 100)
+    XCTAssertEqual(outcome?.voiceIsOverride, false)
+    return outcome
+}
+
+/// The "session not poisoned" half of the abort tests: after an aborted
+/// gesture, a fresh long-press on pad 4 arms and commits normally — arms
+/// on tick, starts the second capture, and the release replaces pad 4's
+/// voice exactly once. `testForegroundReentry…` keeps its extra
+/// samples/audition pins after this call; the pending-candidate and
+/// disconnect abort tests stay inline — they re-arm pad 3, a different
+/// contract.
+@MainActor
+func assertFreshGestureArmsAndCommits(_ kit: RecordKit) async {
+    kit.clock.time = 1.0
+    await kit.state.recordPress(pad: 4)
+    kit.clock.time = 1.6
+    await kit.state.tickRecordGesture()
+    XCTAssertEqual(kit.state.recordingPad, 4)
+    XCTAssertEqual(kit.mic.startCalls, 2)
+    kit.clock.time = 2.2  // release clock past the minimum-duration floor
+    await kit.state.recordRelease()
+    XCTAssertEqual(kit.audio.replaceCalls.count, 1)
+    XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
+}
+/// A mic whose FIRST `stop()` suspends on a gate the test opens AFTER it
+/// starts, then THROWS once the gate opens: models a finalization that
+/// outlives the release call (the user arms a newer gesture during the
+/// stall) and still fails. Later stops return immediately.
+@MainActor
+final class GatedThrowingFakeMic: MicCapture, GatedMic {
+    private var suspendFirstStop = true
+    private var gate: CheckedContinuation<Void, Never>?
+    private(set) var stopInFlight = false
+    private(set) var stopCalls = 0
+    func start() throws {}
+    func stop() async throws -> [Float]? {
+        stopCalls += 1
+        if suspendFirstStop {
+            suspendFirstStop = false
+            stopInFlight = true
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                gate = cont
+            }
+            stopInFlight = false
+            throw MicCaptureError.unavailable
+        }
+        return [0.5, -0.25]
+    }
+    /// Opens the first stop's gate so it can finish (and throw).
+    func openFirstStop() {
+        gate?.resume()
+        gate = nil
+    }
+}

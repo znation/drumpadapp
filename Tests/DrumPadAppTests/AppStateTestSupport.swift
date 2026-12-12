@@ -1,5 +1,6 @@
 // AppStateTestSupport.swift — Fixtures shared by the AppState test files
-// (AppStateTests, AppStateStrikeTests, AppStateRecordTests,
+// (AppStateTests, AppStateStrikeTests, AppStateRecordGestureTests,
+// AppStateRecordCaptureTests, AppStateRecordStateTests,
 // AppStateRemapTests, AppStateVolumeTests, AppStateAnnounceTests,
 // AppStateLaunchTests, AppStateTestSweepTests, AudioSessionConfigTests): the
 // controllable clock, the call-recording audio seam, the haptics spy, the

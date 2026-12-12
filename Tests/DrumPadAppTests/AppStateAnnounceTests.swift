@@ -4,9 +4,9 @@
 // reset, the auto-map completion flip, the MIDI connection connect/disconnect
 // flips, the exact wording of
 // every announcement, and the no-op paths that must announce nothing. The
-// record-gesture announcements (arm/commit) live in AppStateRecordTests.swift,
-// whose private harness (FakeMic/RecordKit/longPress) drives the recording
-// session.
+// record-gesture announcements (arm/commit) live in AppStateRecordGestureTests.swift,
+// driven by the shared recording harness (FakeMic/RecordKit/longPress in
+// AppStateRecordTestSupport.swift).
 
 import XCTest
 @testable import DrumPadApp

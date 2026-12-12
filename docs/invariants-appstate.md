@@ -95,7 +95,7 @@
   plays at gain 1.0 — the same level as a physical strike. Suppressed for the pad
   being recorded, like `handle`. Pinned by
   `testStrikePlaysWithoutMappingAndSuppressesRecordingPad`
-  (PadSessionTests.swift) for the core seam, and by `AppStateStrikeTests`
+  (PadSessionStrikeTests.swift) for the core seam, and by `AppStateStrikeTests`
   (AppStateStrikeTests.swift) for the app-layer wrapper: a tap plays at full
   gain, flashes, and fires haptics before auto-map completes, leaves the activity log and
   connection state untouched, and a nil outcome (out-of-range pad, release)
@@ -177,10 +177,10 @@
   `testIdleAbortAnnouncesNothing`,
   `testDisconnectAbortAnnouncesDisconnectedAndAbortedPad`, and
   `testDisconnectWithNoGestureAnnouncesOnlyDisconnected`
-  (AppStateRecordTests.swift), and the restore-announcement cases
+  (AppStateRecordGestureTests.swift), and the restore-announcement cases
   `testRestorePadSoundsAnnouncesWhenRecordingsRevert` and
   `testRestorePadSoundsWithoutRecordingsAnnouncesNothing`
-  (AppStateRecordTests.swift).
+  (AppStateRecordStateTests.swift).
 - `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
   (now `public private(set)`), refreshed by `init` and every `sync()`;
   `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`
@@ -298,7 +298,7 @@
   lost recording), and the Recorded-pads mirror never sees the micro-recording.
   The auto-cap path is never `.tooShort`. Pinned by
   `testTooShortReleaseDiscardsCaptureWithoutCommit` and
-  `testReleaseAfterMinimumDurationCommits` (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  `testReleaseAfterMinimumDurationCommits` (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift).
   Pinned by `testArmThenReleaseCommitsNormalizedOverrideAndSwapsAudio`,
   `testReleaseBeforeThresholdCancelsWithoutCapture`,
   `testAutoCapStopsAndCommitsWithoutRelease`,
@@ -310,7 +310,7 @@
   `testNonFiniteCaptureBufferEndsGestureWithoutCommit` (a captured buffer the
   pool rejects — over the 8 s cap or non-finite — ends the gesture with the
   mirror cleared, no audio swap, and the pad keeping its kit sound)
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift). The gesture logic itself
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift). The gesture logic itself
   lives in `Sources/DrumPadApp/RecordingGesture.swift`; `AppState`'s record
   methods forward to it, and the `recordingPad`/override-commit wiring
   callbacks keep the published mirror and audio swap on `AppState`.
@@ -323,7 +323,7 @@
   renders at the pre-recording gain with `voiceIsOverride == false`),
   `testRestorePadSoundsWithoutRecordingsChangesNothing`, and
   `testRestorePadSoundsPreservesRemapVolumeAndFlash`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift).
 - Mic permission seam: `AppState.recordPress(pad:)` no-ops unless the injected
   `MicPermissionProvider` reports `.granted`, so a denied or undetermined access
   state never arms the gesture or starts capture. `launch` attaches the real
@@ -365,7 +365,7 @@
   `testAVMicCaptureStopWithoutStartReturnsNil`,
   `testUnavailableMicCaptureStartThrowsAndStopReturnsNil`,
   `testDefaultMicBackendEndsGestureWithoutCommit`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift),
+  (Tests/DrumPadAppTests/AppStateRecordCaptureTests.swift),
   `testDragEndingBeforeTheAnswerDiscardsTheDeferredPress`,
   `testAnswerWithLiveDragPressesThePendingPad`, and
   `testPromptShowsOnlyOnce`
@@ -407,7 +407,7 @@
   `testStartLearningIgnoresOutOfRangePad`,
   `testRecordPressWhileLearningIsRefused`,
   `testLearnModeSurvivesRefusedGestureThenBindsNormally`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift), and
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift), and
   `testUserDefaultsRemapStoreRoundTrip`, and `testNoRemapStorePersistsNothing`
   (Tests/DrumPadAppTests/AppStateRemapTests.swift).
 - `AppState.clearRemap()` erases the manual bindings: it calls
@@ -431,7 +431,7 @@
   It is the app's only route to the rendered buffers; `VoicePool` stays pure
   Foundation. Pinned by
   `testVoiceBufferReturnsKitBufferForMappedPadsAndNilOutsideRange`
-  (Tests/DrumPadCoreTests/PadSessionTests.swift).
+  (Tests/DrumPadCoreTests/PadSessionVoiceTests.swift).
 - Every non-nil `PadSessionOutcome` from `AppState.feed` plays through the
   injected `PadAudio` (`audio.play(pad:gain:)`, gain already master-scaled);
   discovery feeds, unmapped notes, and velocity-0 releases record no call.
@@ -504,7 +504,7 @@
   Pinned by `testRecordGestureMutesOutputWhileArmedAndUnmutesOnRelease`,
   `testCaptureStartFailureEndsGestureWithOutputUnmuted`, and
   `testPlainStrikesNeverMuteOutput`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift) and
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift) and
   `testSetOutputMutedFlipsIsOutputMutedBeforeStart`
   (Tests/DrumPadAppTests/AudioPlaybackTests.swift).
   (added by the feature role 2026-12-11)
@@ -541,7 +541,7 @@
   `startEngine` attaching the hook to a `SystemAudioInterruptionRecovery`
   so a BEGAN interruption aborts the in-flight gesture — is pinned by
   `testStartEngineWiresInterruptionBeganHookToAbortRecordGesture`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift); the restart-failure
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift); the restart-failure
   wiring half — firing the hook startEngine attaches flips
   `audioDegraded` — is pinned by
   `testStartEngineWiresRestartFailureHookToDegradeAudio` in the same file. `AppState.launch` wires the recovery

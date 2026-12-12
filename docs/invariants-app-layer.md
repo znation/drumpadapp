@@ -166,7 +166,7 @@
   double-tap (strike / learning retarget) and all touch gestures are
   unchanged; the named action is additive rotor metadata. Wording pinned by
   `testPadRecordActionNameFollowsRecordingState` (`RootViewStatusTests.swift`);
-  the arm/stop contracts it calls are pinned by `AppStateRecordTests` and
+  the arm/stop contracts it calls are pinned by `AppStateRecordGestureTests` and
   `RecordPromptGateTests`.
 - The struck-pad swell honors Reduce Motion: `RootView.flashSwell(reduceMotion:)`
   yields scale 1.05 / brightness 0.12 with motion allowed and 1.0 / 0.0 under
@@ -181,7 +181,7 @@
   in-memory only, same harmlessness class as reading About: no gate. Recording changes no
   routing or playback behavior. Pinned by `testRecordedPadsRowWording` and
   `testRecordedPadsMirrorFollowsCommitsAndRestore`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordStateTests.swift).
 - The Recordings section's blocked-state row renders above the recorded-pads
   row only when microphone access is denied, via pure static wording through
   `GrownUpsSheet.recordingBlockedRow(permission:)`: for `.denied`, the exact
@@ -361,7 +361,7 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   `testAbortClearsPendingCandidateWithoutPoisoningTheSession`,
   `testAbortOnIdleSessionIsANoOp`, and
   `testForegroundReentryAbortAfterAbortedGestureIsSafeAndFreshGestureCommits`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift). An audio interruption
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift). An audio interruption
   (Siri, a call, an alarm) ends the gesture through the same path: the
   began-interruption handler `AppState.launch` sets on the system recovery
   (weak state capture) calls `abortRecordGesture()`, pinned at the gesture
@@ -380,7 +380,7 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   `testDisconnectAbortDiscardsArmedCaptureAndFreshGestureCommits`,
   `testDisconnectWithNoGestureArmsChangesNothing`, and
   `testEndpointLossWithAnotherEndpointKeepsArmedGestureRunning`
-  (Tests/DrumPadAppTests/AppStateRecordTests.swift).
+  (Tests/DrumPadAppTests/AppStateRecordGestureTests.swift).
 - The user-facing privacy and hardware promises are pure statics on the
   views so a quiet copy edit cannot weaken them: `RootView.micPromptTitle`
   and `RootView.micPromptMessage` (the mic pre-prompt alert, which must keep

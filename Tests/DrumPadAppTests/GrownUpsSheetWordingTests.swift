@@ -3,7 +3,7 @@
 // tests): the Remap row's title toggle and the Connection section's
 // read-out. Same static-formatter precedent as `GrownUpsSheet.activityRow`
 // (MIDIActivityLogTests) and `GrownUpsSheet.recordedPadsRow`
-// (AppStateRecordTests); the long-press gating itself is device-verified.
+// (AppStateRecordStateTests); the long-press gating itself is device-verified.
 
 import XCTest
 @testable import DrumPadApp
