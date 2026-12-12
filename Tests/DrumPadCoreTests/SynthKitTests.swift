@@ -265,6 +265,30 @@ final class SynthKitTests: XCTestCase {
             "Snare early segment (missing noise burst)")
     }
 
+    /// Renders `sound` at 48 kHz, estimates the dominant frequency of the
+    /// first `analysisWindowSecs` seconds via zero-crossing counting, and
+    /// asserts it is within `toleranceHz` of `expectedHz`. Shared by the
+    /// per-sound tonal-frequency tests.
+    private func assertDominantFrequency(
+        _ sound: KitSound,
+        name: String,
+        expectedHz: Double,
+        toleranceHz: Double,
+        analysisWindowSecs: Double,
+        noteHint: String? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let sr = 48000.0
+        let buffer = try renderAt48k(sound)
+        let analysisEnd = Int(analysisWindowSecs * sr)
+        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
+        let hint = noteHint.map { " (\($0))" } ?? ""
+        XCTAssertLessThan(abs(freq - expectedHz), toleranceHz,
+            "\(name) dominant frequency \(freq) Hz, expected ~\(expectedHz) Hz\(hint)",
+            file: file, line: line)
+    }
+
     /// Measures the early and late segment mean frequencies of a rendered
     /// sweep (48 kHz) and asserts its direction: the late mean below the
     /// early mean when descending, above it when ascending. The bounds on
@@ -341,24 +365,14 @@ final class SynthKitTests: XCTestCase {
 
     func testXylophoneDominantFrequency() throws {
         // Xylophone contract: a C5 tone at 523.25 Hz.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.xylophone)
-        // Analyze the first 50 ms (before the fade-out region).
-        let analysisEnd = Int(0.05 * sr)
-        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
-        XCTAssertLessThan(abs(freq - 523.25), 40.0,
-            "Xylophone dominant frequency \(freq) Hz, expected ~523.25 Hz (C5)")
+        try assertDominantFrequency(.xylophone, name: "Xylophone",
+            expectedHz: 523.25, toleranceHz: 40.0, analysisWindowSecs: 0.05, noteHint: "C5")
     }
 
     func testRimDominantFrequency() throws {
         // Rim contract: a short 800 Hz click tone.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.rim)
-        // Analyze the first 10 ms (the tone decays fast: exp(-80t)).
-        let analysisEnd = Int(0.01 * sr)
-        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
-        XCTAssertLessThan(abs(freq - 800.0), 100.0,
-            "Rim dominant frequency \(freq) Hz, expected ~800 Hz")
+        try assertDominantFrequency(.rim, name: "Rim",
+            expectedHz: 800.0, toleranceHz: 100.0, analysisWindowSecs: 0.01)
     }
 
     func testBubblePopSweepsUpward() throws {
@@ -383,26 +397,16 @@ final class SynthKitTests: XCTestCase {
 
     func testToyPianoDominantFrequency() throws {
         // Toy Piano contract: an A4 tone at 440 Hz.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.toyPiano)
-        // Analyze the first 50 ms (before the fade-out region).
-        let analysisEnd = Int(0.05 * sr)
-        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
-        XCTAssertLessThan(abs(freq - 440.0), 30.0,
-            "Toy Piano dominant frequency \(freq) Hz, expected ~440 Hz (A4)")
+        try assertDominantFrequency(.toyPiano, name: "Toy Piano",
+            expectedHz: 440.0, toleranceHz: 30.0, analysisWindowSecs: 0.05, noteHint: "A4")
     }
 
     func testMarimbaDominantFrequency() throws {
         // Marimba contract: C4 fundamental (261.63 Hz) plus 2nd and 3rd
         // harmonics; the fundamental dominates, so zero-crossing counting
         // still measures ~261.63 Hz.
-        let sr = 48000.0
-        let buffer = try renderAt48k(.marimba)
-        // Analyze the first 50 ms (before the fade-out region).
-        let analysisEnd = Int(0.05 * sr)
-        let freq = estimatedFrequency(buffer, from: 0, to: analysisEnd, sampleRate: sr)
-        XCTAssertLessThan(abs(freq - 261.63), 30.0,
-            "Marimba dominant frequency \(freq) Hz, expected ~261.63 Hz (C4)")
+        try assertDominantFrequency(.marimba, name: "Marimba",
+            expectedHz: 261.63, toleranceHz: 30.0, analysisWindowSecs: 0.05, noteHint: "C4")
     }
 
     func testAnimalBlipSweepsUpward() throws {
