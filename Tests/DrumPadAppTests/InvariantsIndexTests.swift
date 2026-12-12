@@ -132,10 +132,9 @@ final class InvariantsIndexTests: XCTestCase {
     /// grow back into one-sitting-unreadable territory.
     func testEveryInvariantsFileStaysUnderTheLineCap() throws {
         for fileName in try invariantsFileNames() {
-            let lineCount = try readRepoText("docs/\(fileName)")
-                .split(separator: "\n", omittingEmptySubsequences: false).count
-            XCTAssertLessThan(lineCount, invariantsFileLineCap,
-                              "docs/\(fileName) is \(lineCount) lines; the cap is "
+            let lines = lineCount(of: try readRepoText("docs/\(fileName)"))
+            XCTAssertLessThan(lines, invariantsFileLineCap,
+                              "docs/\(fileName) is \(lines) lines; the cap is "
                                 + "\(invariantsFileLineCap)")
         }
     }

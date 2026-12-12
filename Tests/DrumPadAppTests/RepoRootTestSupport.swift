@@ -25,3 +25,15 @@ func readRepoText(_ relativePath: String) throws -> String {
     try String(contentsOf: repoRoot.appendingPathComponent(relativePath),
                encoding: .utf8)
 }
+
+/// Counts the lines of a checked-in file's text: the number of `\n` characters,
+/// plus one more when the text ends in an unfinished last line. The trailing
+/// newline that terminates a file is not a line of its own, so a 700-line file
+/// counts as 700 — the line-cap guards (`SourceSizePolicyTests`,
+/// `InvariantsIndexTests`) measure the lines a human sees, not an off-by-one
+/// inflated count. Empty text counts as 0.
+func lineCount(of text: String) -> Int {
+    if text.isEmpty { return 0 }
+    return text.split(separator: "\n", omittingEmptySubsequences: false).count
+        - (text.hasSuffix("\n") ? 1 : 0)
+}

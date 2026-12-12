@@ -15,6 +15,8 @@ final class SourceSizePolicyTests: XCTestCase {
     /// The per-file line cap. Matches the invariants-corpus bound
     /// (`InvariantsIndexTests.invariantsFileLineCap`): a file at or under
     /// the cap passes; one line over fails, naming the file and count.
+    /// Counts via the shared `lineCount(of:)` helper, so a file's
+    /// terminating newline never counts as an extra line.
     private let sourceFileLineCap = 700
 
     /// Every `.swift` file under `Sources/DrumPadApp/` and
@@ -34,10 +36,12 @@ final class SourceSizePolicyTests: XCTestCase {
             for case let url as URL in enumerator where url.pathExtension == "swift" {
                 checked += 1
                 let text = try String(contentsOf: url, encoding: .utf8)
-                let lineCount = text.split(separator: "\n", omittingEmptySubsequences: false).count
-                if lineCount > sourceFileLineCap {
+                // Trailing-newline-safe count (shared helper): a file exactly at
+                // the cap passes, as this test's contract says.
+                let lines = lineCount(of: text)
+                if lines > sourceFileLineCap {
                     let relative = url.path.replacingOccurrences(of: repoRoot.path + "/", with: "")
-                    offenders.append("\(relative): \(lineCount) lines")
+                    offenders.append("\(relative): \(lines) lines")
                 }
             }
         }
