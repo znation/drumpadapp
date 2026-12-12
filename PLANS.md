@@ -7,13 +7,14 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-### Clear the repo's last strict-concurrency warnings: Sendable MIDIEndpointInfo, @MainActor haptics seam, @MainActor @Sendable mic-permission completion (planned 2026-12-11 by the plan role)
+### Clear the repo's last strict-concurrency warnings: Sendable MIDIEndpointInfo, haptics-seam Sendable fix (delivered), @MainActor @Sendable mic-permission completion (planned 2026-12-11 by the plan role)
 
-Goal: a full `swift build --build-tests` emits zero `warning:` lines. Today it emits five unique
-strict-concurrency warnings — `Sources/DrumPadApp/MicPermission.swift:57` (non-Sendable `completion`
-captured in `AVAudioApplication.requestRecordPermission`'s `@Sendable` closure),
-`Sources/DrumPadApp/PadHaptics.swift:80` (non-Sendable `SystemHaptics?` captured in `engine.start`'s
-`@Sendable` completion), and three in `Tests/DrumPadCoreTests/PadSessionTestSupport.swift` (global
+Goal: a full `swift build --build-tests` emits zero `warning:` lines. At planning time it emitted
+five unique strict-concurrency warnings — `Sources/DrumPadApp/MicPermission.swift:57`
+(non-Sendable `completion` captured in `AVAudioApplication.requestRecordPermission`'s `@Sendable`
+closure), `Sources/DrumPadApp/PadHaptics.swift:80` (non-Sendable `SystemHaptics?` captured in
+`engine.start`'s `@Sendable` completion — **cleared 2026-12-11, see item 2**), and three in
+`Tests/DrumPadCoreTests/PadSessionTestSupport.swift` (global
 `let endpoint`/`endpointB` of non-Sendable `MIDIEndpointInfo`, plus the accompanying
 `@preconcurrency` import note). Each is an error in the Swift 6 language mode; every target already
 builds with `-strict-concurrency=complete`, and `PackageSettingsTests`/`StrictConcurrencyManifestTests`
@@ -25,19 +26,21 @@ Approach — one theme (the last Sendable-capture uncleanliness), three fixes, a
    It is immutable — three stored `let`s of `String`/`String`/`Bool`, all Sendable — so the
    conformance is trivially correct and clears all three PadSessionTestSupport warnings at the root
    (that file needs no edit).
-2. `Sources/DrumPadApp/PadHaptics.swift`: mark the `PadHaptics` protocol, `SystemHaptics`, and
-   `launchDefaultHaptics()` `@MainActor` — every real call site is already main-actor: the sole
-   `trigger()` call is `AppState+Routing.swift`'s strike path (`@MainActor AppState`), and
-   `launchDefaultHaptics()` is called only from `AppState.init`. Move the three CoreHaptics handler
-   bodies (`resetHandler`, `stoppedHandler`, and the `engine.start` completion inside `trigger()`)
-   behind `Task { @MainActor in ... }` hops — the `AudioInterruptionRecovery.swift` precedent — so
-   the `[weak self]` captures inside the SDK's `@Sendable` closures are legal (@MainActor classes are
-   implicitly Sendable on this toolchain, verified by `swiftc -typecheck` probe) and the state
-   mutation stays on the main actor. `SilentHaptics` and the test spy `HapticsSpy`
-   (`Tests/DrumPadAppTests/AppStateTestSupport.swift`) stay nonisolated — a nonisolated witness
-   satisfies a @MainActor protocol requirement (verified by probe). On-device behavior note: engine
-   state updates become one main-actor hop later; no test constructs `SystemHaptics` (grep-verified),
-   so this is compile-verified only.
+2. `Sources/DrumPadApp/PadHaptics.swift`: **delivered 2026-12-11 (improve run #44) via a different
+   approach than drafted below — do not apply the @MainActor plan now; the warning is gone.** The
+   `PadHaptics.swift:80` warning was fixed by extracting the `engineStarted`/`engineFailed` vars
+   into a lock-guarded `@unchecked Sendable` `HapticsEngineFlags` box (NSLock, `FirstResolver`
+   precedent in `AudioSessionConfig.swift`) that the `resetHandler`/`stoppedHandler`/`engine.start`
+   closures capture instead of `self` — no `@MainActor` annotations, no `Task { @MainActor in }`
+   hops. Shipped with `Tests/DrumPadAppTests/HapticsFlagsTests.swift` (box lives outside
+   `#if canImport(CoreHaptics)` so the tests run on every host) and a two-line note in
+   `docs/invariants-appstate.md` (file now 696 lines, still under the 700-line
+   `InvariantsIndexTests` cap — the "do not grow it" guardrail below applied to the planned
+   annotation-level work, not to this). `SilentHaptics` and `HapticsSpy` remain nonisolated and
+   the degrade-to-silent contract is unchanged. (Original plan, superseded: mark the `PadHaptics`
+   protocol, `SystemHaptics`, and `launchDefaultHaptics()` `@MainActor` and move the three
+   CoreHaptics handler bodies behind `Task { @MainActor in ... }` hops per the
+   `AudioInterruptionRecovery.swift` precedent.)
 3. `Sources/DrumPadApp/MicPermission.swift`: change `MicPermissionProvider.request` to
    `@MainActor func request(completion: @escaping @MainActor @Sendable (Bool) -> Void)`. The
    `@MainActor @Sendable` shape is what lets RootView's alert closure keep mutating the `@State`
@@ -73,8 +76,10 @@ Acceptance criteria:
 - The mic-prompt "Allow" path still answers the gate and presses the deferred pad only while the
   originating drag is live — verifiable by reading `RootView.swift` (no host-side SwiftUI tests
   exist); `AppStateRecordStateTests`' granted/denied assertions still pass.
-- `SilentHaptics` and `HapticsSpy` remain nonisolated; `PadHaptics.swift`'s `#if canImport(CoreHaptics)`
-  seam structure and the degrade-to-silent contract are unchanged.
+- `SilentHaptics` and `HapticsSpy` remain nonisolated; the degrade-to-silent contract is
+  unchanged. (The `#if canImport(CoreHaptics)` seam structure gained the nonisolated
+  `HapticsEngineFlags` box when item 2 landed 2026-12-11 — that addition is the delivered form
+  of item 2, not a regression.)
 
 ### A parent mid-setup cannot reach the "How to connect" help from the main screen: it lives only behind the ⚙️ grown-ups sheet (planned 2026-12-11 by the plan role)
 
