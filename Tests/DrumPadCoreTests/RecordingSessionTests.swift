@@ -415,6 +415,14 @@ final class RecordingSessionTests: XCTestCase {
         XCTAssertEqual(RecordingSession.minimumRecordingDuration, 0.5)
     }
 
+    /// The override buffer cap shares this constant's single definition: if
+    /// `VoicePool.maxDurationSeconds` ever regains its own literal and drifts
+    /// above the auto-cap, the app backend's capture truncation would silently
+    /// cut the tail of a recording the gesture still counted as full-length.
+    func testMaxDurationSecondsDerivesFromAutoCap() {
+        XCTAssertEqual(VoicePool.maxDurationSeconds, RecordingSession.autoCapSeconds)
+    }
+
     // MARK: - Minimum-duration floor (accidental micro-recording)
 
     func testPadUpBelowMinimumDurationStopsTooShort() {

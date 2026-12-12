@@ -49,7 +49,11 @@ final class RecordingSession {
     /// Long-press threshold in seconds (PLAN.md §8).
     static let longPressThreshold: Double = 0.6
 
-    /// Auto-cap duration in seconds (PLAN.md §8).
+    /// Auto-cap duration in seconds (PLAN.md §8): the single definition of the
+    /// 8-second recording limit. `VoicePool.maxDurationSeconds` — the override
+    /// buffer cap the pool accepts and the app backend truncates captures to —
+    /// derives from it, so the gesture's stop and the buffer's cap cannot drift
+    /// apart and silently truncate a full-length recording.
     static let autoCapSeconds: Double = 8.0
 
     /// Minimum recording duration in seconds: a manual stop (release or

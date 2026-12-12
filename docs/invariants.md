@@ -112,14 +112,19 @@ section title lives in exactly one file across the set, and every file stays und
   Pinned by: `testInitThrowsForOutOfRangePadKey`, `testInitThrowsForNegativePadKey`,
   `testInitAcceptsEmptyAssignment` (Tests/DrumPadCoreTests/VoicePoolTests.swift).
 
-- The override buffer cap is `Int(8.0 * sampleRate)` — the 8-second product
-  truncated to whole samples, not rounded: a buffer of exactly that many samples
-  is accepted and one sample more is rejected with `.bufferTooLong(samples:cap:)`
-  carrying the truncated cap. Pinned at 48000 Hz (exact product) by
-  `testSetOverrideThrowsBufferTooLong` / `testSetOverrideAcceptsExactlyEightSeconds`,
-  and at a rate with a fractional product (44100.1 Hz → 352800.8 → cap 352800)
-  by `testBufferCapTruncatesFractionalEightSecondProduct`
-  (Tests/DrumPadCoreTests/VoicePoolTests.swift).
+- The override buffer cap is `Int(8.0 * sampleRate)` — `VoicePool.maxDurationSeconds`
+  derives from `RecordingSession.autoCapSeconds`, the single definition of the
+  8-second product limit (PLAN.md §8), so the gesture's auto-cap and the buffer
+  cap cannot drift — truncated to whole samples, not rounded: a buffer of exactly
+  that many samples is accepted and one sample more is rejected with
+  `.bufferTooLong(samples:cap:)` carrying the truncated cap. Pinned at 48000 Hz
+  (exact product) by `testSetOverrideThrowsBufferTooLong` /
+  `testSetOverrideAcceptsExactlyEightSeconds`, and at a rate with a fractional
+  product (44100.1 Hz → 352800.8 → cap 352800) by
+  `testBufferCapTruncatesFractionalEightSecondProduct`
+  (Tests/DrumPadCoreTests/VoicePoolTests.swift); the shared definition is pinned
+  by `testMaxDurationSecondsDerivesFromAutoCap`
+  (Tests/DrumPadCoreTests/RecordingSessionTests.swift).
 
 - `setOverride` rejects any buffer holding a non-finite sample (NaN or ±inf)
   with `.nonFiniteSample(index:)` naming the first offending index, leaving the

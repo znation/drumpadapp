@@ -62,10 +62,15 @@ public final class VoicePool {
     /// child's voice or a strike sound at toy distance peaks far above it.
     public static let quietPeakThreshold: Double = 0.01
 
-    /// Maximum override buffer length: 8 seconds at the pool's sample rate.
-    /// Public so the app target's recording backend can truncate captures to
-    /// the cap the pool accepts (recording plan part 2/2).
-    public static let maxDurationSeconds: Double = 8.0
+    /// Maximum override buffer length: the 8-second recording product limit
+    /// at the pool's sample rate. Derived from `RecordingSession.autoCapSeconds`
+    /// — the single definition of that limit (PLAN.md §8) — so the gesture's
+    /// auto-cap and the buffer cap can never drift apart: an auto-cap above
+    /// this cap would let the app backend silently truncate the tail of a
+    /// recording the gesture still counted as full-length. Public so the app
+    /// target's recording backend can truncate captures to the cap the pool
+    /// accepts (recording plan part 2/2).
+    public static let maxDurationSeconds: Double = RecordingSession.autoCapSeconds
 
     /// Accepted sample-rate range, in Hz. The init guards against rates
     /// outside it: a NaN or infinite rate would make
