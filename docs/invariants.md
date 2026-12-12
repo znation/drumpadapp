@@ -567,7 +567,10 @@ section title lives in exactly one file across the set, and every file stays und
   parses a raw M0 capture log (the four line formats pinned in
   `Sources/DrumPadApp/MIDIDiagnostics.swift`) into the §5 result data of
   `docs/m0-capture.md`. Pinned by `M0CaptureReportTests`
-  (Tests/DrumPadAppTests/M0CaptureReportTests.swift).
+  (Tests/DrumPadAppTests/M0CaptureReportTests.swift) and co-pinned by
+  `M0LogFormatAgreementTests`
+  (Tests/DrumPadAppTests/M0LogFormatAgreementTests.swift), which fails when
+  the logger, runbook table, and tool scan substrings drift apart.
 
 ## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
 
