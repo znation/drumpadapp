@@ -195,6 +195,15 @@ final class AppStateAnnounceTests: XCTestCase {
     /// `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent`). Pre-
     /// registering the same endpoint id spends that flip before discovery so
     /// this test pins only the mapping announcements.
+    private func makePreconnectedState(announcer: RecordingAnnouncer,
+                                       clock: Clock = Clock()) throws -> AppState {
+        let state = try makeState(clock: clock, announcer: announcer)
+        state.midiEndpointAppeared(id: "simulated", name: simulatedEndpointName)
+        XCTAssertEqual(announcer.announcements,
+                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName)])
+        return state
+    }
+
     /// A fresh state over a fresh `RecordingAnnouncer`: the announcer-only
     /// preamble the announce tests share, in one place — the state-based
     /// sibling of `makeAnnouncingKit()`. The helper's body is the one
@@ -211,15 +220,6 @@ final class AppStateAnnounceTests: XCTestCase {
         let announcer = RecordingAnnouncer()
         let state = try makePreconnectedState(announcer: announcer)
         return (state, announcer)
-    }
-
-    private func makePreconnectedState(announcer: RecordingAnnouncer,
-                                       clock: Clock = Clock()) throws -> AppState {
-        let state = try makeState(clock: clock, announcer: announcer)
-        state.midiEndpointAppeared(id: "simulated", name: simulatedEndpointName)
-        XCTAssertEqual(announcer.announcements,
-                       [AccessibilityAnnouncement.controllerConnected(name: simulatedEndpointName)])
-        return state
     }
 
     /// The completion flip announces exactly once: the 15 discovery feeds
