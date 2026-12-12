@@ -58,8 +58,3 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   `testEveryInvariantsFileStaysUnderTheLineCap` failed "docs/invariants-appstate.md is 702 lines; the
   cap is 700" on a clean tree before the fix and passed at 696 after.
 
-- `swift test` red on main: `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` fails — docs/invariants-appstate.md is 702 lines vs the 700 cap (047aba6b grew the file from 699 to 702 lines; observed on a clean worktree of main's tip 6d333314 on 2026-12-11). Trim or split the file to get under the cap (found by the feature role 2026-12-11) — fixed 2026-12-11 by the bugfix role
-  **Note:** duplicate report of the coverage role's entry for the same cap failure; closed by the
-  same compression (702 → 696 lines).
-  **Validation gap:** none — same reproduction and confirmation as the duplicate entry: the cap test
-  failed at 702 before the fix and passed at 696 after.
