@@ -461,4 +461,12 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   what ships. Signing choices (`PRODUCT_BUNDLE_IDENTIFIER`,
   `DEVELOPMENT_TEAM`, version keys) are deliberately not pinned. Pinned by
   `XcodeProjectWiringTests` (Tests/DrumPadAppTests).
+- The zero-baggage shipping guarantees are pinned as text: `Package.swift`
+  declares no external package dependency (the brief's "No third-party audio
+  SDKs" line), and no audio-extension file (wav/aif/aiff/mp3/m4a/flac/ogg/aac)
+  appears under `Sources/`, `DrumPad/`, or `Tools/` — kit sounds are
+  synthesized at runtime, never stored. Both comparisons are pure helpers,
+  unit-tested over synthetic input. An accepted dependency or sound must first
+  be recorded in `docs/licenses.md` (§3, §1). Pinned by
+  `LicenseBaggageTests` (Tests/DrumPadAppTests).
 
