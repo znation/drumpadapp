@@ -9,7 +9,7 @@ import Foundation
 import XCTest
 
 /// The invariants corpus cap: every `docs/invariants*.md` file stays under this many
-/// lines. The largest file today is the index itself (invariants.md) at ~670, close to the
+/// lines. The largest file today is the index itself (invariants.md) at ~684, close to the
 /// cap; the per-subsystem files are far smaller. The cap fails drift back toward one
 /// one-sitting-unreadable file.
 private let invariantsFileLineCap = 700
