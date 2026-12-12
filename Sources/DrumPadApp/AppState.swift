@@ -302,12 +302,15 @@ final class AppState: ObservableObject {
         connectionStatus = session.connectionStatus
         connectedControllerName = session.connectedControllerName
         // Restore a stored volume before the published mirror is first set,
-        // so `masterVolume` comes up at the stored value. NaN restores the
-        // `1.0` default; other values clamp into 0.0...1.0. The session
-        // setter only accepts in-range values, so it cannot throw here.
+        // so `masterVolume` comes up at the stored value. A non-finite
+        // stored value (NaN, ±infinity — corrupt storage; the app itself only
+        // ever saves clamped finite values) restores the `1.0` default rather
+        // than letting the clamp's direction pick silence or full volume;
+        // finite values clamp into 0.0...1.0. The session setter only accepts
+        // in-range values, so it cannot throw here.
         if let stored = volumeStore.load() {
             let restored: Double
-            if stored.isNaN {
+            if !stored.isFinite {
                 restored = 1.0
             } else {
                 restored = min(max(stored, PadSession.volumeRange.lowerBound), PadSession.volumeRange.upperBound)

@@ -91,16 +91,23 @@ final class AppStateVolumeTests: XCTestCase {
 
     // MARK: - Criterion 3: out-of-range and missing values
 
-    /// Out-of-range stored values clamp into 0.0...1.0, and with
-    /// `NoVolumeStore` the app comes up at the 1.0 default.
+    /// Out-of-range stored values clamp into 0.0...1.0, non-finite stored
+    /// values restore the 1.0 default, and with `NoVolumeStore` the app comes
+    /// up at the 1.0 default.
     func testOutOfRangeStoredVolumeClampsAndDefaultApplies() throws {
         let high = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: 5.0))
         XCTAssertEqual(high.masterVolume, 1.0)
         let low = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: -1.0))
         XCTAssertEqual(low.masterVolume, 0.0)
-        // NaN restores the 1.0 default rather than clamping to silence.
-        let nan = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: .nan))
-        XCTAssertEqual(nan.masterVolume, 1.0)
+        // Non-finite values (NaN, ±infinity) are corrupt storage, not slider
+        // input: they restore the 1.0 default rather than depending on the
+        // clamp's direction (a stored -infinity would otherwise restore 0.0,
+        // silencing the app from garbage the app itself never writes).
+        for corrupt: Double in [.nan, .infinity, -.infinity] {
+            let restored = try makeState(clock: Clock(), volumeStore: FakeVolumeStore(loadValue: corrupt))
+            XCTAssertEqual(restored.masterVolume, 1.0,
+                           "corrupt stored volume \(corrupt) must restore the 1.0 default")
+        }
         let none = try makeState(clock: Clock())
         XCTAssertEqual(none.masterVolume, 1.0)
     }
