@@ -70,10 +70,7 @@ final class AppStateTestSweepTests: XCTestCase {
         let audio = RecordingAudio()
         let state = try makeState(clock: clock, audio: audio, mic: ArmedTestMic(),
                                   testSweepInterval: 0.001)
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = RecordingSession.longPressThreshold
-        await state.tickRecordGesture()
+        await longPressPad3(state, clock)
         XCTAssertEqual(state.recordingPad, 3, "the long-press threshold arms the recording")
 
         state.toggleTestSweep()
@@ -202,10 +199,7 @@ final class AppStateTestSweepTests: XCTestCase {
             $0.toggleTestSweep()
         }
 
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = RecordingSession.longPressThreshold
-        await state.tickRecordGesture()
+        await longPressPad3(state, clock)
         XCTAssertEqual(state.recordingPad, 3, "the record press arms the gesture")
 
         await assertSweepEnded(state, audio,

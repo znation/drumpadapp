@@ -115,10 +115,10 @@ func longPress(_ kit: RecordKit) async {
 }
 
 /// The pad-3 long-press core: presses at t=0 and ticks at the 0.6 s
-/// long-press threshold (`RecordingSession.longPressThreshold`). The four
-/// sites that run this step — `longPress(_:)`, `armPad3PastFloor`, and the
-/// two failed-start tests that build their state without a `RecordKit` —
-/// share it, so the 0.6 s constant lives here once.
+/// long-press threshold (`RecordingSession.longPressThreshold`). The six
+/// sites that run this step — `longPress(_:)`, `armPad3PastFloor`, the two
+/// failed-start tests that build their state without a `RecordKit`, and the
+/// two sweep-guard tests — share it, so the 0.6 s constant lives here once.
 @MainActor
 func longPressPad3(_ state: AppState, _ clock: Clock) async {
     clock.time = 0
