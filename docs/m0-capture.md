@@ -68,6 +68,14 @@ xcrun devicectl help            # confirm device pairing first
 log collect --device-name <iPad-name> --last 10m --output drumpad.logcollect
 ```
 
+`log collect` writes a binary archive; the report tool reads a UTF-8 text
+path. Convert it first, then run the tool on the converted file:
+
+```
+log show drumpad.logcollect --predicate 'subsystem == "com.drumpad.DrumPadApp" AND category == "MIDI"' --level debug > drumpad-capture.log
+swift Tools/m0_capture_report.swift drumpad-capture.log
+```
+
 (If your toolchain lacks `--device-name`, capture on the iPad via Console.app
 or a sysdiagnose instead; either way the filter above applies. You can also
 start a live stream while striking: `log stream --predicate 'subsystem ==

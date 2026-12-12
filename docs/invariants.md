@@ -570,7 +570,7 @@ section title lives in exactly one file across the set, and every file stays und
   (Tests/DrumPadAppTests/M0CaptureReportTests.swift) and co-pinned by
   `M0LogFormatAgreementTests`
   (Tests/DrumPadAppTests/M0LogFormatAgreementTests.swift), which fails when
-  the logger, runbook table, and tool scan substrings drift apart.
+  the logger, its capture-filter declaration, the runbook table, and the tool scan substrings drift apart.
 
 ## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
 

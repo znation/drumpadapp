@@ -1,7 +1,9 @@
 // M0LogFormatAgreementTests.swift — pins the M0 capture log-line contract
-// together across the three sites that define it: the logger's format
-// strings (`Sources/DrumPadApp/MIDIDiagnostics.swift`), the "What each
-// mirrored line means" table in `docs/m0-capture.md`, and the scan
+// together across the four sites that define it: the logger's format
+// strings and its subsystem/category declaration
+// (`Sources/DrumPadApp/MIDIDiagnostics.swift`), the "What each
+// mirrored line means" table and the capture predicate in
+// `docs/m0-capture.md`, and the scan
 // substrings in `Tools/m0_capture_report.swift`. `M0CaptureReportTests`
 // exercises the tool against inline fixtures that never read the real
 // files, so a wording change at any one site would leave the suite green
@@ -117,5 +119,52 @@ final class M0LogFormatAgreementTests: XCTestCase {
                           "delimiter \"\(delimiter)\" as a string literal — its parser " +
                           "would fail to split that field out of a log line")
         }
+    }
+
+    // MARK: - Site 4: the capture filter
+
+    /// The Logger's subsystem/category pair, hardcoded here on both sides:
+    /// the source declares it at the call site, the runbook's Console.app
+    /// predicate and §3 bullets query it. A rename that moves only one side
+    /// turns these tests red — the user's M0 capture would come back empty.
+    private let captureSubsystem = "com.drumpad.DrumPadApp"
+    private let captureCategory = "MIDI"
+
+    func testLoggerDeclaresTheCaptureFilterTheRunbookQueries() throws {
+        let source = try readRepoText("Sources/DrumPadApp/MIDIDiagnostics.swift")
+        let runbook = try readRepoText("docs/m0-capture.md")
+
+        // (a) The Logger construction's call-site literal in withMIDILog.
+        // (AudioBringUp.swift's same-subsystem "Audio"-category logger is a
+        // different channel outside the M0 predicate's scope; not pinned.)
+        let loggerLiteral = "subsystem: \"\(captureSubsystem)\", category: \"\(captureCategory)\""
+        XCTAssertTrue(source.contains(loggerLiteral),
+                      "Sources/DrumPadApp/MIDIDiagnostics.swift no longer constructs its " +
+                      "Logger with the literal \(loggerLiteral) — the runbook's capture " +
+                      "predicate would query a subsystem/category the app never logs to")
+
+        // (b) The Console.app search predicate, verbatim.
+        let consolePredicate =
+            "subsystem == \"\(captureSubsystem)\" AND category == \"\(captureCategory)\""
+        XCTAssertTrue(runbook.contains(consolePredicate),
+                      "docs/m0-capture.md no longer tells the user to search Console.app " +
+                      "with the predicate \(consolePredicate) — a Logger rename would " +
+                      "silently empty the user's M0 capture")
+
+        // (c) The §3 intro bullets still name both values.
+        for (label, bullet) in [
+            ("subsystem", "- **subsystem** `\(captureSubsystem)`"),
+            ("category", "- **category** `\(captureCategory)`"),
+        ] {
+            XCTAssertTrue(runbook.contains(bullet),
+                          "docs/m0-capture.md's §3 bullets no longer name the " +
+                          "**\(label)** `\(label == "subsystem" ? captureSubsystem : captureCategory)` " +
+                          "as a bullet (expected: \(bullet))")
+        }
+
+        // Deliberately not pinned: the `log stream` aside's wrapped spelling
+        // of the same pair — it wraps across a line break, and a
+        // whitespace-brittle match on prose would fail on reflow. The
+        // Console predicate and bullets above already pin the pair.
     }
 }
