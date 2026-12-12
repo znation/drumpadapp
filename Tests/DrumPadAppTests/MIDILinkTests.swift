@@ -314,6 +314,10 @@ final class MIDILinkTests: XCTestCase {
         /// `start()`'s own rescan, so only a post-`start()` enumeration
         /// trips it.
         var onSourceCount: (() -> Void)?
+        /// Holds the started link for the test's duration: `start()` installs
+        /// the callbacks with an unretained refCon, so firing one after the
+        /// link deallocated would decode a dangling pointer.
+        var link: MIDILink?
     }
 
     /// A backend that captures the procs `start()` installs instead of
@@ -344,6 +348,18 @@ final class MIDILinkTests: XCTestCase {
         )
     }
 
+    /// The installed-C-callback tests' opening: a fresh state, a link wired
+    /// to a CallbackRecorder backend, and `start()` already called. The
+    /// recorder holds the link alive (the callbacks' refCons are unretained).
+    private func startCallbackFixture() throws -> (AppState, CallbackRecorder) {
+        let state = try makeState(clock: Clock())
+        let recorder = CallbackRecorder()
+        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
+        link.start()
+        recorder.link = link
+        return (state, recorder)
+    }
+
     /// A zeroed `MIDINotification` for the notify callback's ignored first
     /// argument (the callback reads only the refCon): CoreMIDI always hands
     /// a real message pointer, and the Swift import is non-optional.
@@ -363,10 +379,7 @@ final class MIDILinkTests: XCTestCase {
     /// `sourceCount` call than `start()`'s own rescan made. This pins the
     /// whole reconnect chain host-side: refCon in, decode, hop, enumeration.
     func testNotifyCallbackRescansThroughTheInstalledRefCon() async throws {
-        let state = try makeState(clock: Clock())
-        let recorder = CallbackRecorder()
-        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
-        link.start()
+        let (_, recorder) = try startCallbackFixture()
         let notify = try XCTUnwrap(recorder.notify,
                                   "start() must install a notify callback")
         let refCon = try XCTUnwrap(recorder.notifyRefCon)
@@ -390,10 +403,7 @@ final class MIDILinkTests: XCTestCase {
     /// under the "MIDI source" default; one that mis-decoded either refCon
     /// would crash or deliver nothing.
     func testReadCallbackDeliversBytesUnderTheDecodedSourceIdentity() async throws {
-        let state = try makeState(clock: Clock())
-        let recorder = CallbackRecorder()
-        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
-        link.start()
+        let (state, recorder) = try startCallbackFixture()
         let read = try XCTUnwrap(recorder.read, "start() must install a read callback")
         let refCon = try XCTUnwrap(recorder.readRefCon)
         // The identity +1 retained, exactly as rescan() hands the connection
@@ -420,10 +430,7 @@ final class MIDILinkTests: XCTestCase {
     /// `link(from:)` is the only thing between CoreMIDI and a decode of a
     /// null pointer.
     func testCallbacksWithNullRefConsAreSafeNoOps() async throws {
-        let state = try makeState(clock: Clock())
-        let recorder = CallbackRecorder()
-        let link = MIDILink(appState: state, backend: makeCallbackBackend(recorder))
-        link.start()
+        let (state, recorder) = try startCallbackFixture()
         let notify = try XCTUnwrap(recorder.notify)
         let read = try XCTUnwrap(recorder.read)
         let callsAfterStart = recorder.sourceCountCalls
