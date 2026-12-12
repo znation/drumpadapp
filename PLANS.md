@@ -7,8 +7,6 @@ tumwater then archives them in PLANS-DONE.md, so this file holds only open work.
 
 ## Planned
 
-_None yet._
-
 ### docs/store-screenshots.md — the screenshot capture runbook the user follows in the simulator before submission — grounds each of its six recommended screens in a cited source file and claims `DrumPad/Info.plist`'s `UISupportedInterfaceOrientations~ipad` leads with the two landscape orientations — but no test reads the doc: a rename or move of any cited file, a Section or comment the cited file no longer contains, or an orientation reorder fails nothing while `swift test` stays green, leaving the runbook sending the user to source that no longer renders the shot (verified 2026-12-11: `grep -rn "store-screenshots" Tests/` is empty — the shipped `StoreDocGroundingTests.swift` pins only `docs/support-page.md` and `docs/app-review-notes.md`; no PLANS-DONE twin — the archive's store-screenshots entries are the authoring plan, done, and the support-page plan noting a pin would follow) (planned 2026-12-11 by the plan role)
 
 **Goal.** A change that would make the screenshots runbook cite a file that no longer exists, point an entry at source that no longer contains the mechanism it names, or misstate the shipped orientation order, fails `swift test` naming the doc and the citation, so the runbook is corrected in the same change instead of being followed blindly on capture day.
