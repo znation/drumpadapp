@@ -2,7 +2,7 @@
 
 Pinned guarantees per subsystem, with the tests that hold each one. Update the matching file in
 the same commit when a merge changes a guarantee. This file is the index of the invariants
-corpus: the three oversized subsystem clusters live in their own sibling files — linked below —
+corpus: the four oversized subsystem clusters live in their own sibling files — linked below —
 and every other section stays inline here. `Tests/DrumPadAppTests/InvariantsIndexTests.swift`
 pins the split: every `docs/invariants*.md` file is accounted for in the Index, every `## `
 section title lives in exactly one file across the set, and every file stays under 700 lines.
@@ -19,6 +19,7 @@ section title lives in exactly one file across the set, and every file stays und
 - [PadSession remap persistence](invariants-padsession.md)
 - PadMapper (note → pad mapping)
 - [AppState (app-target state bridge)](invariants-appstate.md)
+- [App service seams (Sources/DrumPadApp/AudioPlayback.swift, AudioSessionConfig.swift, ScreenAwake.swift, PadPressTracker.swift)](invariants-appseams.md)
 - MIDIPacketParser (pure byte-stream decoding)
 - MIDILink (CoreMIDI glue, byte extraction pinned)
 - Synthesis (Sources/DrumPadCore/SynthKit.swift, SynthKitDrums.swift, SynthKitFun.swift, SynthPrimitives.swift, SynthSampleRate.swift)
