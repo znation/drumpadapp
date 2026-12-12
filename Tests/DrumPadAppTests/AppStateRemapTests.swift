@@ -158,9 +158,7 @@ final class AppStateRemapTests: XCTestCase {
     /// `stopLearning()` clears the mode; a strike afterwards triggers
     /// normally through the audio seam.
     func testStopLearningRestoresNormalTriggering() throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
         discover(with: state)
 
         state.startLearning(pad: 7)

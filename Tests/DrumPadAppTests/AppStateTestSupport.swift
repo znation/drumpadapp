@@ -6,8 +6,9 @@
 // controllable clock, the call-recording audio seam, the haptics spy, the
 // fake remap store, the gated fake mic, the isolated UserDefaults suite
 // helper, the discovery feed helper, the main-actor spin-until poller, the
-// simulated endpoint's fixture name and discovery announcement baseline, and
-// the makeState initializer wrapper. Each was a private copy inside every
+// simulated endpoint's fixture name and discovery announcement baseline, the
+// makeState initializer wrapper, and the fresh clock+audio state builder.
+// Each was a private copy inside every
 // test class; they live here once so the fixtures cannot drift apart.
 
 import XCTest
@@ -70,6 +71,20 @@ func makeState(clock: Clock,
                  hapticsStore: hapticsStore,
                  haptics: haptics, announcer: announcer, midiDiagnostics: midiDiagnostics,
                  testSweepInterval: testSweepInterval)
+}
+
+/// Builds an `AppState` over a fresh `Clock` and `RecordingAudio` and
+/// returns all three: the clock+audio+makeState fixture preamble the
+/// echo-guard, record-capture, remap, and sweep tests each inlined.
+/// Destructure with
+/// `let (clock, audio, state) = try makeClockAudioState()` (or `_` for a
+/// piece the test never touches again).
+@MainActor
+func makeClockAudioState() throws -> (clock: Clock, audio: RecordingAudio, state: AppState) {
+    let clock = Clock()
+    let audio = RecordingAudio()
+    let state = try makeState(clock: clock, audio: audio)
+    return (clock, audio, state)
 }
 
 /// Fake `RemapStore`: records every `save(_:)` and serves the most recent

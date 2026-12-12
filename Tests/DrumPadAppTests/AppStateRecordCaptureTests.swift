@@ -421,9 +421,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
         // gesture immediately, and no buffer can commit: the pad keeps its kit
         // sound. This pins the default-backend path the FakeMic-injected tests
         // never reach.
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio)
+        let (clock, audio, state) = try makeClockAudioState()
         discover(with: state)
 
         clock.time = 0

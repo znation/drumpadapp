@@ -159,9 +159,7 @@ final class AppStateTestSweepTests: XCTestCase {
     /// flag, no crash — the sheet's dismissal calls it on every close,
     /// sweep or not.
     func testStopTestSweepIsANoOpWhenIdle() async throws {
-        let clock = Clock()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio)
+        let (_, audio, state) = try makeClockAudioState()
 
         state.stopTestSweep()
         state.stopTestSweep()
