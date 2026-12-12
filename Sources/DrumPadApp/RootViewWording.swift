@@ -130,6 +130,16 @@ extension RootView {
         if flashing { return .flashing }
         return hasKitSound ? .kitColor : .noKitSound
     }
+
+    /// Whether the main screen offers the "How to connect" button: exactly
+    /// while no pads are connected. A grown-up mid-setup needs the pairing and
+    /// recovery steps without opening the ⚙️ sheet; once connected, §10's
+    /// minimal playing surface returns and the button is absent. Pure static so
+    /// `RootViewStatusTests` pins the rule (`ConnectionStatus` has only
+    /// `.disconnected` and `.connected`).
+    static func showsConnectionHelp(connection: ConnectionStatus) -> Bool {
+        connection != .connected
+    }
 }
 
 /// What a pad's fill color encodes: solid red while the pad records, accent

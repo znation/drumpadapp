@@ -83,7 +83,7 @@ struct RootView: View {
             // A real Button (not a tap on Text) so VoiceOver's default
             // double-tap action opens the help; absent once connected, keeping
             // §10's minimal playing surface.
-            if appState.connectionStatus != .connected {
+            if Self.showsConnectionHelp(connection: appState.connectionStatus) {
                 Button(HowToConnectView.helpTitle) { showingConnectionHelp = true }
                     .buttonStyle(.plain)
                     .font(.footnote)

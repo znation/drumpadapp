@@ -392,12 +392,15 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   step lines (pair "from inside DrumPad — never pair it in iOS Settings" —
   the Settings recovery step, and the USB-C "works with no setup" fallback; the
   GrownUpsSheet help button and the main screen's while-disconnected connect-help
-  button both read `HowToConnectView.helpTitle`), and
+  button both read `HowToConnectView.helpTitle`; the button's visibility rule —
+  offered exactly while disconnected, absent once connected — is the pure static
+  `RootView.showsConnectionHelp(connection:)`), and
   `GrownUpsSheet.emptyActivityRow` / `GrownUpsSheet.memoryOnlyLine` (the
   in-memory read-out — recordings "vanish when the app restarts"). The
   "Allow"/"Don't Allow" buttons stay inline (system chrome, not a promise).
   Pinned by `PrivacyPromiseWordingTests.swift`
-  (Tests/DrumPadAppTests/).
+  (Tests/DrumPadAppTests/) and, for the visibility rule,
+  `RootViewStatusTests.testConnectionHelpShowsOnlyWhileDisconnected`.
 - The shipping manifests (`DrumPad/Info.plist`, `DrumPad/PrivacyInfo.xcprivacy`)
   are read at test time: the promises — "Data Not Collected", the tiny named
   permission surface (microphone for recording, Bluetooth for BLE MIDI pad

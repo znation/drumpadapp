@@ -147,4 +147,16 @@ final class RootViewStatusTests: XCTestCase {
         XCTAssertEqual(still.scale, 1.0)
         XCTAssertEqual(still.brightness, 0.0)
     }
+
+    func testConnectionHelpShowsOnlyWhileDisconnected() {
+        // The main screen's "How to connect" button exists so a parent
+        // mid-setup can reach the pairing steps without the ⚙️ sheet, and
+        // must vanish once connected (§10's minimal playing surface).
+        // A swapped branch would ship a button that never appears when
+        // needed, or one that lingers over the playing surface.
+        XCTAssertTrue(RootView.showsConnectionHelp(connection: .disconnected),
+                      "the connect help must be offered while no pads are connected")
+        XCTAssertFalse(RootView.showsConnectionHelp(connection: .connected),
+                       "the connect help must disappear once a pad is connected")
+    }
 }
