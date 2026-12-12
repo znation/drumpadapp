@@ -35,4 +35,28 @@ Finally, `docs/m5-release.md` §3 gains one pointer line so the release pass lin
 - `docs/m5-release.md` §3 contains a link to `docs/store-listing.md`.
 - `swift test` stays green: no test reads non-invariants `docs/` file contents (as with the m5-release and privacy-policy plans — re-verify with the same grep at implementation time: `InvariantsIndexTests`/`TestTreePolicyTests` filter the `invariants` prefix).
 
+### The App Store submission kit has the policy URL (`docs/privacy-policy.md`, merged) and the queued listing text (`docs/store-listing.md`), but nothing covers App Store Connect's required screenshots: draft `docs/store-screenshots.md`, a capture runbook grounding every recommended screen in UI the app already ships (planned 2026-12-11 by the plan role)
+
+**Goal.** App Store Connect requires at least one screenshot per required iPad display size at submission, and the repo has no guidance for producing them: grep of `docs/`, `PLAN.md`, `PLANS.md`, and `PLANS-DONE.md` for "screenshot" finds nothing, `docs/m5-release.md` §3 walks Archive → Upload → the privacy answer but stops before the screenshot fields, and the queued `docs/store-listing.md` draft covers text fields only. Without a runbook, the user captures whatever is on screen at upload time — risking shots that show a state the app does not ship, claim a brief non-goal, or miss the product's selling points (the 4×4 grid mirroring the SMC-PAD, the session-recording corner marker, the grown-ups sheet). This plan turns the shipped UI surface into one capture checklist the user works through on a simulator before filling the screenshot fields.
+
+**Approach.** One new document, `docs/store-screenshots.md`, opening with the same DRAFT banner style the other submission docs use (the copy and the final shot selection are the user's to make before submission), with three sections:
+
+- **How to capture** — the concrete path: run the app in the iOS Simulator (the same headless-built scheme `docs/ios-app.md` documents), capture in **landscape** (the brief is landscape-first and `DrumPad/Info.plist` ships `UIInterfaceOrientationLandscapeLeft`/`UIInterfaceOrientationLandscapeRight`), and save with `xcrun simctl io booted screenshot <file>.png`. The doc states that the required display sizes are whatever the App Store Connect screenshot fields request at upload time, and hardcodes no pixel dimensions (none are verifiable in this repo, and Apple changes the classes).
+- **Recommended screens** — a short list of states the app already ships, each naming the source file or symbol that renders it so the list stays grep-checkable against the code: the main 4×4 grid with the status line (`RootView.swift`, `RootView.statusText`), a pad holding a session recording with its white corner marker (`RootView.swift`'s "Session-recording marker"), the grown-ups sheet open with its volume/remap/sweep rows (`GrownUpsSheet.swift`), an in-flight "Test all pads" sweep flash (`GridSessionState` flash mirrored through `RootView`), a record gesture armed (`RecordingGesture.swift`), and the Bluetooth-blocker or connection-help read-out (`BluetoothStatus.swift`, connection help in `RootView`). No screen may depict or imply a brief non-goal (account, cloud, sharing, analytics, FX chains, sequencer).
+- **How the shots serve the listing** — one paragraph pointing at `docs/store-listing.md` (the queued text-field draft) and `docs/m5-release.md` §3 (the upload pass), so the three submission docs cross-reference without duplicating each other.
+
+The plan deliberately does **not** edit `docs/m5-release.md` or `docs/store-listing.md` — the in-flight store-listing plan adds its own pointer line to m5-release §3, and touching the same region from two plans invites a merge conflict; cross-references are by path only.
+
+**Files touched.**
+- `docs/store-screenshots.md` (new).
+- `docs/ios-app.md` (one bullet in the shipping-artifacts list, next to the existing `docs/privacy-policy.md` and `docs/m5-release.md` bullets, same pattern).
+
+**Acceptance criteria.**
+- `docs/store-screenshots.md` exists, opens with a line marking it a DRAFT for the user to edit before submission, and contains the three sections above.
+- The How-to-capture section names `xcrun simctl io booted screenshot` and requires landscape capture, matching `DrumPad/Info.plist`'s landscape keys and the brief's landscape-first constraint; it contains no hardcoded screenshot pixel dimensions.
+- Every recommended screen names a state and source file/symbol that exists in the repo at implementation time (each named symbol greps: `RootView.swift`, `GrownUpsSheet.swift`, `RecordingGesture.swift`, `BluetoothStatus.swift`, `GridSessionState`), and no recommended screen or sentence implies a brief non-goal.
+- The document cross-references `docs/store-listing.md` and `docs/m5-release.md` by path.
+- `docs/ios-app.md`'s artifact list contains a bullet linking `docs/store-screenshots.md`.
+- `swift test` stays green: no test reads non-invariants `docs/` file contents (same filter facts as the m5-release, privacy-policy, and store-listing plans — re-verify with the same grep at implementation time).
+
 ## Done
