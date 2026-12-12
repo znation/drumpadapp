@@ -387,10 +387,7 @@ final class AppStateRecordStateTests: XCTestCase {
         let state = try makeState(clock: clock, audio: audio, mic: mic)
         discover(with: state)
 
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = 0.6
-        await state.tickRecordGesture()
+        await longPressPad3(state, clock)
 
         XCTAssertNil(state.recordingPad, "the failed start ends the gesture")
         XCTAssertEqual(audio.muteCalls, [true, false],

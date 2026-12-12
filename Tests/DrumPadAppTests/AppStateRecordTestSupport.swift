@@ -111,10 +111,20 @@ func makeGatedCapture(mic: GatedFakeMic = GatedFakeMic())
 /// reaches the session, so nothing arms.
 @MainActor
 func longPress(_ kit: RecordKit) async {
-    kit.clock.time = 0
-    await kit.state.recordPress(pad: 3)
-    kit.clock.time = 0.6
-    await kit.state.tickRecordGesture()
+    await longPressPad3(kit.state, kit.clock)
+}
+
+/// The pad-3 long-press core: presses at t=0 and ticks at the 0.6 s
+/// long-press threshold (`RecordingSession.longPressThreshold`). The four
+/// sites that run this step — `longPress(_:)`, `armPad3PastFloor`, and the
+/// two failed-start tests that build their state without a `RecordKit` —
+/// share it, so the 0.6 s constant lives here once.
+@MainActor
+func longPressPad3(_ state: AppState, _ clock: Clock) async {
+    clock.time = 0
+    await state.recordPress(pad: 3)
+    clock.time = 0.6
+    await state.tickRecordGesture()
 }
 
 /// Presses pad 3 at t=0 and ticks 0.3 s in — below the 0.6 s long-press
@@ -160,10 +170,7 @@ func releasePastMinimumDuration(_ kit: RecordKit) async {
 /// release runs.
 @MainActor
 func armPad3PastFloor(_ state: AppState, _ clock: Clock) async {
-    clock.time = 0
-    await state.recordPress(pad: 3)
-    clock.time = 0.6
-    await state.tickRecordGesture()
+    await longPressPad3(state, clock)
     XCTAssertEqual(state.recordingPad, 3)
     clock.time = 1.2  // release clock past the minimum-duration floor
 }

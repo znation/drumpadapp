@@ -404,10 +404,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
         let (clock, audio, state) = try makeClockAudioState()
         discover(with: state)
 
-        clock.time = 0
-        await state.recordPress(pad: 3)
-        clock.time = 0.6
-        await state.tickRecordGesture()
+        await longPressPad3(state, clock)
 
         XCTAssertNil(state.recordingPad,
                      "the failed start ends the gesture: the mirror clears")
