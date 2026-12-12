@@ -10,6 +10,8 @@ import Foundation
 /// One brief tactile transient. Fired exactly when a strike maps to a pad and
 /// plays — never for discovery or unmapped strikes.
 protocol PadHaptics {
+    /// Fires the brief transient; a haptics-less host (`SilentHaptics`) or
+    /// a failed engine bring-up (`SystemHaptics`) stays silent.
     func trigger()
 }
 

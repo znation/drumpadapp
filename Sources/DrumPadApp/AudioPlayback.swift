@@ -15,6 +15,8 @@ import DrumPadCore
 /// `SilentAudio` is the default conformance so tests and previews need no
 /// hardware; `AudioPlayback` is the real AVAudioEngine implementation.
 protocol PadAudio {
+    /// Plays the pad's preloaded one-shot at the given linear gain; a pad
+    /// with no loaded buffer (unassigned or empty) plays nothing.
     func play(pad: Int, gain: Double)
     /// Replaces the pad's currently loaded sound with the given samples, so
     /// the next strike plays them (e.g. a committed recording override).
