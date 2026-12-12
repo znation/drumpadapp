@@ -516,7 +516,9 @@
   interruption ended with `.shouldResume` — and
   `AVAudioEngineConfigurationChangeNotification`; its parsing handlers are
   platform-free so any host pins them. A BEGAN interruption additionally
-  invokes the injectable `onInterruptionBegan` handler — set by
+  invokes the injectable `onInterruptionBegan` handler — all three recovery
+  hooks are `@MainActor @Sendable` (the notification path sends them across
+  isolation into a main-actor Task) — set by
   `AudioBringUp.startEngine` (reached through `AppState.startEngine`'s
   forwarder; shared by `launch` and the degraded retry) on the
   system instance (a downcast, so the protocol

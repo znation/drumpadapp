@@ -69,26 +69,28 @@ final class SystemAudioInterruptionRecovery: AudioInterruptionRecovering {
     /// system instance): runs on the main actor when an interruption BEGINS,
     /// so an in-flight record gesture the system interrupted ends through
     /// the pinned abort path instead of committing the truncated capture.
+    /// `@Sendable` because the notification path genuinely sends the hook
+    /// across isolation into the `Task { @MainActor in ... }` hop below.
     /// Default nil — the no-op seam half for tests, previews, and macOS
     /// hosts; the `AudioInterruptionRecovering` protocol stays unchanged.
-    var onInterruptionBegan: (@MainActor () async -> Void)?
+    var onInterruptionBegan: (@MainActor @Sendable () async -> Void)?
 
     /// A failed playback restart's report hook (set by `AppState.startEngine`
     /// on the system instance, like `onInterruptionBegan`): runs on the main
     /// actor when an ended interruption or a route change stopped the engine
     /// and the restart threw, so the failure is logged and surfaced instead
-    /// of vanishing into silence. Default nil — the no-op half for tests,
-    /// previews, and macOS hosts.
-    var onRestartFailure: (@MainActor (any Error) -> Void)?
+    /// of vanishing into silence. `@Sendable` for the same main-actor hop.
+    /// Default nil — the no-op half for tests, previews, and macOS hosts.
+    var onRestartFailure: (@MainActor @Sendable (any Error) -> Void)?
 
     /// The success counterpart of `onRestartFailure` (set by
     /// `AppState.startEngine` on the system instance, like its failure
     /// half): runs on the main actor when a notification-path restart brings
     /// the engine back, so the app layer clears `audioDegraded` — the flag a
     /// failed restart set — the moment audio is live again, not only on the
-    /// next foreground return. Default nil — the no-op half for tests,
-    /// previews, and macOS hosts.
-    var onRestartSuccess: (@MainActor () -> Void)?
+    /// next foreground return. `@Sendable` for the same main-actor hop.
+    /// Default nil — the no-op half for tests, previews, and macOS hosts.
+    var onRestartSuccess: (@MainActor @Sendable () -> Void)?
 
     private weak var playback: AudioPlaybackRestarting?
     private var tokens: [NSObjectProtocol] = []
