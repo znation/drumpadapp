@@ -91,9 +91,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     func testTooShortReleaseDiscardsCaptureWithoutCommit() async throws {
         let (kit, announcer) = try makeAnnouncingKit()
 
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         // Release 0.4 s after arming: below the 0.5 s floor.
         kit.clock.time = 1.0
@@ -153,9 +151,7 @@ final class AppStateRecordGestureTests: XCTestCase {
 
     func testAbortDiscardsArmedCaptureWithoutCommitting() async throws {
         let kit = try makeKit()
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         await kit.state.abortRecordGesture()
 
@@ -307,9 +303,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         let kit = try makeKit()  // discover()'s feeds registered the
                                  // "simulated" endpoint: status is connected
         XCTAssertEqual(kit.state.connectionStatus, .connected)
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         await kit.state.midiEndpointDisappeared(id: "simulated").value
 
@@ -352,9 +346,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     func testEndpointLossWithAnotherEndpointKeepsArmedGestureRunning() async throws {
         let kit = try makeKit()  // "simulated" (from discover) plus one more
         kit.state.midiEndpointAppeared(id: "usb", name: "USB MIDI")
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         await kit.state.midiEndpointDisappeared(id: "usb").value
 
@@ -373,9 +365,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// scenePhase glue; this pins the abort the handler performs.
     func testInterruptionAbortDiscardsArmedCaptureAndFreshGestureCommits() async throws {
         let kit = try makeKit()
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         // The path the interruption handler invokes: discard, never commit.
         await kit.state.abortRecordGesture()
@@ -402,9 +392,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// hook, not the observer, is what this test exercises.
     func testStartEngineWiresInterruptionBeganHookToAbortRecordGesture() async throws {
         let kit = try makeKit()
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         let recovery = SystemAudioInterruptionRecovery()
         try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
@@ -488,9 +476,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// normally.
     func testForegroundReentryAbortAfterAbortedGestureIsSafeAndFreshGestureCommits() async throws {
         let kit = try makeKit()
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
 
         // The first abort (the background transition's call): the armed
         // capture is discarded.

@@ -114,9 +114,7 @@ final class AppStateRecordStateTests: XCTestCase {
         // Sanity anchor: the default (granted) provider is the state the
         // part-1 lifecycle tests run under — press arms at 0.6 s directly.
         let kit = try makeKit()
-        await longPress(kit)
-        XCTAssertEqual(kit.state.recordingPad, 3)
-        XCTAssertEqual(kit.mic.startCalls, 1)
+        await armPad3(kit)
     }
 
     /// `AppState.permissionStatus` is the seam RootView's pre-prompt ordering

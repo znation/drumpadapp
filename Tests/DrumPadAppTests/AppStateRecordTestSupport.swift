@@ -100,6 +100,19 @@ func longPress(_ kit: RecordKit) async {
     await kit.state.tickRecordGesture()
 }
 
+/// Long-presses pad 3 until the gesture arms, then pins the armed state:
+/// the mirror shows pad 3 and the mic started exactly once. The shared
+/// precondition the record gesture/state tests run before their own subject
+/// action (release, abort, endpoint loss, the interruption hook); tests that
+/// expect the gesture NOT to arm (denied permission, failed start) keep
+/// `longPress` plus their own pins.
+@MainActor
+func armPad3(_ kit: RecordKit) async {
+    await longPress(kit)
+    XCTAssertEqual(kit.state.recordingPad, 3)
+    XCTAssertEqual(kit.mic.startCalls, 1)
+}
+
 /// Advances the clock past `RecordingSession.minimumRecordingDuration`
 /// (0.5 s; the gesture armed at 0.6 s, so 1.2 s clears the floor with
 /// margin) and ends the gesture with a manual release — the shared
