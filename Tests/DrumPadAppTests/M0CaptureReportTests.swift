@@ -89,6 +89,49 @@ final class M0CaptureReportTests: XCTestCase {
                       result.stdout)
     }
 
+    func testDisappearedLinesAttributeToLatestAppearIDAndMultiStrikePadsJoin() throws {
+        // A re-appear (id=7 then id=8) then two disappearances (id=8 then the
+        // stale id=7): the report attributes a disappearance only to the
+        // endpoint whose LAST appeared id matches, so only id=8 counts.
+        // Note 60 struck twice to different pads: both 1-based pad labels join
+        // one line with the velocity range spanning both strikes.
+        let fixture = """
+        endpoint appeared id=7 name=SMC-PAD
+        midi event endpoint=SMC-PAD note=60 velocity=100 pad=0
+        endpoint appeared id=8 name=SMC-PAD
+        endpoint disappeared id=8
+        endpoint disappeared id=7
+        midi event endpoint=SMC-PAD note=60 velocity=80 pad=3
+        """
+        let result = try runReport(on: fixture)
+        XCTAssertEqual(result.exitCode, 0)
+
+        XCTAssertTrue(result.stdout.contains("### SMC-PAD"), result.stdout)
+        // The id is the LAST appeared id, not the first.
+        XCTAssertTrue(result.stdout.contains("- id: 8"), result.stdout)
+        XCTAssertTrue(result.stdout.contains("- appeared: 2"), result.stdout)
+        // Only the id=8 disappearance matches the last appeared id; the stale
+        // id=7 line is recognized but attributes to nothing.
+        XCTAssertTrue(result.stdout.contains("- disappeared: 1"), result.stdout)
+
+        // Pad labels are 1-based (pad 0 → pad 1), sorted, joined; the range
+        // spans both strikes (80–100).
+        XCTAssertTrue(result.stdout.contains("- note 60: velocity 80–100, pad 1, pad 4"),
+                      result.stdout)
+    }
+
+    func testRefusedStartOnlyCaptureReportsNoEndpointsAndSucceeds() throws {
+        // A capture where MIDI start was refused: no endpoint lines ever
+        // appear. The report still succeeds (a refused start is an anomaly,
+        // not a parse failure) with an empty endpoints section.
+        let result = try runReport(on: "midi start refused status=-5423\n")
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertTrue(result.stdout.contains("## Endpoints"), result.stdout)
+        XCTAssertTrue(result.stdout.contains("(none)"), result.stdout)
+        XCTAssertTrue(result.stdout.contains("- midi start refused status=-5423"),
+                      result.stdout)
+    }
+
     func testUnreadableAndGarbageInputFailWithMessageNamingPath() throws {
         // A file with no recognizable log lines: non-zero exit, stderr names it.
         let garbage = try runReport(on: "just some console noise, no log lines\n")
