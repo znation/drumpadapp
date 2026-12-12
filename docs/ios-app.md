@@ -69,6 +69,11 @@ xcodebuild -project DrumPad.xcodeproj -scheme DrumPad \
   added here before submission — `ShippingManifestTests.testRequiredReasonSourceUsageIsDeclaredInManifest`
   now enforces that promise: a `Sources/` file using an undeclared required-reason API
   (UserDefaults, system uptime, file-timestamp keys, disk-space keys) fails `swift test`.
+- `docs/privacy-policy.md` — the draft App Store privacy policy for the submission's
+  privacy-policy URL field: "Data Not Collected", the microphone/Bluetooth purposes,
+  on-device-only settings, and the manifest's two required-reason API uses. The user
+  fills in the date/contact placeholders and hosts it; the M5 runbook
+  (`docs/m5-release.md`) walks the submission that needs the URL.
 - `docs/licenses.md` — the app's licensing/provenance record: every shipped
   artifact class and the commands that re-verify it.
 - `docs/m5-release.md` — the M5 shipping runbook: versioning, pre-flight, archive/TestFlight,
