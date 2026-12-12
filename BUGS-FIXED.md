@@ -5,6 +5,22 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Stray scratch file `new_vis.txt` committed at the repo root by the "No file changes" bugfix run 077ef087 (34 lines of AppState method names, presumably script scratch that belonged in $TMPDIR); nothing in the repo references it (found by the readme role 2026-12-11) — fixed 2026-12-11 by the bugfix role
+
+  Symptom: bugfix run 077ef087's latent hunt left a 34-line scratch listing of AppState
+  method names committed at the repo root; it belonged under $TMPDIR, and nothing in the
+  repo referenced it.
+
+  Fix record (2026-12-11): the file was already removed before this entry was filed — the
+  reviewer's repair commit 843d701 (2026-12-11 15:35) removed it (`git show --stat`:
+  new_vis.txt, 34 deletions, "I repaired this by removing the file"), 14 minutes before
+  the readme role recorded the bug (82c202e, 15:49). This run verified the tree: `git
+  ls-files` lists no new_vis.txt and `ls` finds no such file at the repo root. No code or
+  docs change was needed; the entry is settled on the reviewer's existing repair.
+
+  **Validation gap:** none — the defect's state was directly checkable in the tree (`git
+  ls-files`, `ls`), and both show the file gone.
+
 ### The documented headless Xcode build fails: four app sources are missing from project.pbxproj (found by the qa role 2026-12-09) — fixed 2026-12-11 by the steward role
 
   **Needs review 2026-12-10 by steward: cause superseded — commit c39704eb ("Auto-include new

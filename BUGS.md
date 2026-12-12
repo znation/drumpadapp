@@ -34,10 +34,6 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
   whitelist the sanctioned backlog-settlement pattern (Open→Fixed move, BUGS-FIXED.md archive), and the
   tip-failure verdict re-fires on every check until the tip changes.
 
-- Stray scratch file `new_vis.txt` committed at the repo root by the "No file changes" bugfix run 077ef087 (34 lines of AppState method names, presumably script scratch that belonged in $TMPDIR); nothing in the repo references it (found by the readme role 2026-12-11)
-  Delete with `git rm new_vis.txt` — one-line cleanup, no code or docs impact; recorded here
-  because tree uncleanliness is the clean role's lane and this run only reports it.
-
 ## Verified
 
 - 2026-12-08 run (real): build + test flow exercised via `swift:6.0` Docker image (host has no Swift toolchain); fresh `git archive` of main built clean and the full suite passed with 0 failures. Scratch dir removed and verified gone.
