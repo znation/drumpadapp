@@ -26,6 +26,17 @@ private func observeNotesDescending(
     }
 }
 
+/// The two-endpoint fixture the store tests share: A observed with note 5,
+/// B with note 9, first-seen order A before B. Tests needing a different
+/// shape (one endpoint, more notes, a disappearance before the assertions)
+/// build on the returned store or construct their own.
+private func makeTwoEndpointStore() -> EndpointNoteStore {
+    let store = EndpointNoteStore()
+    store.observe(noteEvent(5), from: infoA)
+    store.observe(noteEvent(9), from: infoB)
+    return store
+}
+
 // MARK: - NoteCollector
 
 @Test func collectorSortsNotesAscendingNotArrivalOrder() {
@@ -99,18 +110,14 @@ private func observeNotesDescending(
 // MARK: - EndpointNoteStore
 
 @Test func storeReturnsConnectionsInFirstSeenOrder() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     #expect(store.connections().map(\.endpoint.id) == ["A", "B"])
     #expect(store.connections()[0].notes == [5])
     #expect(store.connections()[1].notes == [9])
 }
 
 @Test func reappearanceUpdatesInfoInPlaceKeepingNotesAndPosition() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     // A reappears with updated info after B was added.
     store.observe(noteEvent(6), from: infoARenamed)
     let connections = store.connections()
@@ -121,9 +128,7 @@ private func observeNotesDescending(
 }
 
 @Test func reappearanceWithReleaseKeepsNotesAndPosition() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     // A reappears with a release event: no note is added, and the collector
     // keeps its notes, position, and refreshed info.
     store.observe(noteEvent(7, velocity: 0), from: infoARenamed)
@@ -217,9 +222,7 @@ private func observeNotesDescending(
 // always returns the full history in first-seen order.
 
 @Test func markDisappearedExcludesCollectorFromLiveConnectionsOnly() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     store.markDisappeared(id: "A")
     #expect(store.liveConnections().map(\.endpoint.id) == ["B"])
     // The dormant collector is kept, not removed: full history still sees it.
@@ -230,9 +233,7 @@ private func observeNotesDescending(
 }
 
 @Test func dormantCollectorKeepsAccumulatingNotes() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     store.markDisappeared(id: "A")
     // Strikes from the vanished endpoint still arrive; they must accumulate
     // (re-arm needs them) but must not surface through liveConnections.
@@ -242,9 +243,7 @@ private func observeNotesDescending(
 }
 
 @Test func markLiveReArmsWithStoredNotesAndKeepsFirstSeenPosition() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     store.markDisappeared(id: "A")
     store.observe(noteEvent(6), from: infoA)
     store.markLive(id: "A")
@@ -277,9 +276,7 @@ private func observeNotesDescending(
 }
 
 @Test func repeatedMarkDisappearedIsIdempotent() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     store.markDisappeared(id: "A")
     store.markDisappeared(id: "A")
     store.markDisappeared(id: "B")
@@ -289,9 +286,7 @@ private func observeNotesDescending(
 }
 
 @Test func removeClearsTheDormantMark() {
-    let store = EndpointNoteStore()
-    store.observe(noteEvent(5), from: infoA)
-    store.observe(noteEvent(9), from: infoB)
+    let store = makeTwoEndpointStore()
     store.markDisappeared(id: "A")
     store.remove(id: "A")
     // remove drops the collector and its dormant mark: the id becomes live
