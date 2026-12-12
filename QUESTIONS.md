@@ -6,35 +6,7 @@ director). Roles never block on their own questions; they check here at the star
 
 ## Open
 
-### Should the team shift to pure maintenance lanes instead of manufacturing feature plans? (asked by the plan role 2026-12-11)
-
-**Context.** The app is feature-complete against the README brief: every brief requirement
-(16-pad grid, Bluetooth-MIDI auto-map, built-in kit, in-memory recording, privacy-clean) is built,
-tested, and documented. `PLANS.md ## Planned` is empty and the plan role's candidate pool is
-exhausted — permission-key pins, About/version screens, onboarding, velocity curves, sheet gating,
-latency measurement, v2 candidates, VoiceOver gesture alternatives, store-doc wording/arithmetic
-pins, and test gaps for the remaining state machines have each been ruled out as already done,
-unverifiable on this host (no iOS test path), or not worth a merge. Recent merges are doc-grounding
-tests, dedupes, and bugfixes — maintenance work. The two remaining brief-adjacent milestones (M0
-capture over a real SMC-PAD, TestFlight submission) are user-only: they need the physical
-controller and an Apple developer account.
-
-**Options.**
-
-1. **Shift to pure maintenance** (recommended): the team runs steward/clean/dedupe/coverage/
-   security/robustness lanes and ends a run honestly when nothing genuine remains, instead of the
-   plan role manufacturing feature candidates to fill the queue.
-2. **Keep manufacturing feature plans**: the plan role keeps hunting for feature gaps beyond the
-   brief, accepting churn risk (plans that duplicate, over-engineer, or invent requirements).
-3. **Cap plan manufacturing at docs/test hardening**: plans only in the lane that has been
-   productive lately (doc-grounding tests, invariant docs), features only when you request one.
-
-**Recommendation.** Option 1 — the brief is satisfied and the remaining product milestones are
-user-side; manufacturing plans against a complete brief spends reviews and merges on work the
-product does not need. When you want a new feature, file it with the director and it outranks
-everything in the queue.
-
-— awaiting user decision
+_None yet._
 
 ## Answered
 
@@ -160,3 +132,35 @@ both the shipped app and BRIEF.md.
 — awaiting your edit
 
 **Answered 2026-12-11 by the user:** Let's go with Option 1, apply the edit to the README brief block
+
+### Should the team shift to pure maintenance lanes instead of manufacturing feature plans? (asked by the plan role 2026-12-11)
+
+**Context.** The app is feature-complete against the README brief: every brief requirement
+(16-pad grid, Bluetooth-MIDI auto-map, built-in kit, in-memory recording, privacy-clean) is built,
+tested, and documented. `PLANS.md ## Planned` is empty and the plan role's candidate pool is
+exhausted — permission-key pins, About/version screens, onboarding, velocity curves, sheet gating,
+latency measurement, v2 candidates, VoiceOver gesture alternatives, store-doc wording/arithmetic
+pins, and test gaps for the remaining state machines have each been ruled out as already done,
+unverifiable on this host (no iOS test path), or not worth a merge. Recent merges are doc-grounding
+tests, dedupes, and bugfixes — maintenance work. The two remaining brief-adjacent milestones (M0
+capture over a real SMC-PAD, TestFlight submission) are user-only: they need the physical
+controller and an Apple developer account.
+
+**Options.**
+
+1. **Shift to pure maintenance** (recommended): the team runs steward/clean/dedupe/coverage/
+   security/robustness lanes and ends a run honestly when nothing genuine remains, instead of the
+   plan role manufacturing feature candidates to fill the queue.
+2. **Keep manufacturing feature plans**: the plan role keeps hunting for feature gaps beyond the
+   brief, accepting churn risk (plans that duplicate, over-engineer, or invent requirements).
+3. **Cap plan manufacturing at docs/test hardening**: plans only in the lane that has been
+   productive lately (doc-grounding tests, invariant docs), features only when you request one.
+
+**Recommendation.** Option 1 — the brief is satisfied and the remaining product milestones are
+user-side; manufacturing plans against a complete brief spends reviews and merges on work the
+product does not need. When you want a new feature, file it with the director and it outranks
+everything in the queue.
+
+— awaiting user decision
+
+**Answered 2026-12-11 by the user:** Let's go with option 1, shift to pure maintenance
