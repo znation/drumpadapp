@@ -8,6 +8,18 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
+- docs/invariants-appstate.md exceeds the 700-line cap at main's tip, so the suite is red on every run (found by the coverage role 2026-12-11)
+  **Symptom:** `swift test` fails `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` —
+  "docs/invariants-appstate.md is 702 lines; the cap is 700" — at tip 6d33331; every other test passes.
+  **Reproduce:** run `swift test` on a clean tree at 6d33331 (or `wc -l docs/invariants-appstate.md`).
+  **Suspected cause:** the improve run's commit 047aba6 grew the file 699 → 702 (net +5/−2); its
+  VERIFIED claimed the cap test passed at 699 after compressing its addition, which the committed file
+  contradicts. Fix is small: compress the doc by ≥3 lines (merge-related prose or duplicated detail);
+  when doing so, the remap learn-mode bullet (~line 405) may cite the new
+  `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` (Tests/DrumPadAppTests/AppStateRemapTests.swift)
+  as the pin for its "a remap throw leaves the mode armed and plays nothing" guarantee, previously
+  untested.
+
 - `swift test` red on main: `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` fails — docs/invariants-appstate.md is 702 lines vs the 700 cap (047aba6b grew the file from 699 to 702 lines; observed on a clean worktree of main's tip 6d333314 on 2026-12-11). Trim or split the file to get under the cap (found by the feature role 2026-12-11)
 
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)

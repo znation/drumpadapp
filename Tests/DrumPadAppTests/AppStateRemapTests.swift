@@ -64,6 +64,38 @@ final class AppStateRemapTests: XCTestCase {
         XCTAssertTrue(store.saved.isEmpty, "no non-binding event persists anything")
     }
 
+    /// A refused bind — the session's remap throws because the armed pad is
+    /// outside the grid (`PadMapper.remap` throws `.padOutOfRange` for pads
+    /// outside 0...15) — leaves the mode armed, plays nothing, persists
+    /// nothing, and announces nothing: `learnBound` fires only after both
+    /// `session.remap` and `remapStore.save` succeed, and the `catch` path
+    /// ("refused bind: stay armed, play nothing") stays silent. `startLearning`
+    /// guards invalid pads, so the test arms the out-of-range pad directly —
+    /// the state the `catch` exists to survive.
+    func testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing() throws {
+        let clock = Clock()
+        let audio = RecordingAudio()
+        let store = FakeRemapStore()
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: clock, audio: audio, remapStore: store,
+                                  announcer: announcer)
+        discover(with: state)
+
+        // An out-of-range armed pad: every learn strike now hits the refused
+        // path, because `session.remap(note:toPad:)` rejects pad 99.
+        state.learningPad = 99
+        let announcementsBefore = announcer.announcements.count
+
+        let outcome = state.feed(note: 40, velocity: 100)
+        XCTAssertNil(outcome, "the refused bind consumes the strike — no playback outcome")
+        XCTAssertEqual(state.learningPad, 99, "a refused bind leaves learn mode armed")
+        XCTAssertTrue(audio.calls.isEmpty, "the refused bind plays nothing")
+        XCTAssertFalse(state.flashingPads.contains(99), "the refused bind flashes nothing")
+        XCTAssertTrue(store.saved.isEmpty, "a refused bind persists nothing")
+        XCTAssertEqual(announcer.announcements.count, announcementsBefore,
+                       "a refused bind announces nothing — learnBound fires only after the remap and the save succeed")
+    }
+
     // MARK: - Criterion 3: restore across relaunch
 
     /// A second `AppState` built with the store's saved bytes maps note 40
