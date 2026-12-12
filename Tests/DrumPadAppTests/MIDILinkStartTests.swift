@@ -62,6 +62,18 @@ final class MIDILinkStartTests: XCTestCase {
         )
     }
 
+    /// The start()-lifecycle tests' opening: a fresh state, a recorder, and
+    /// a link wired to that recorder's backend (the state is retained by
+    /// the link). Callers flip recorder statuses and attach hooks before
+    /// calling start() — the backend closures read the recorder at call
+    /// time, so a status set after the link exists behaves identically.
+    private func startFixture() throws -> (Recorder, MIDILink) {
+        let state = try makeState(clock: Clock())
+        let recorder = Recorder()
+        let link = MIDILink(appState: state, backend: makeBackend(recorder))
+        return (recorder, link)
+    }
+
     /// A refused port creation after a successful client creation: the
     /// client must be disposed (its notification callback would otherwise
     /// live forever, firing rescan() with an unretained link pointer on
@@ -69,10 +81,8 @@ final class MIDILinkStartTests: XCTestCase {
     /// call with an accepting port backend rebuilds the link instead of
     /// being blocked by a half-built one.
     func testPortCreationFailureDisposesClientAndLeavesLinkRetryable() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = Recorder()
+        let (recorder, link) = try startFixture()
         recorder.createPortStatus = OSStatus(1) // any non-noErr refusal
-        let link = MIDILink(appState: state, backend: makeBackend(recorder))
 
         link.start()
         XCTAssertEqual(recorder.createdClients, [0xBEEF])
@@ -93,10 +103,8 @@ final class MIDILinkStartTests: XCTestCase {
     /// A refused client creation: no client exists, so nothing is disposed
     /// and no port is ever requested.
     func testClientCreationFailureDisposesNothingAndRequestsNoPort() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = Recorder()
+        let (recorder, link) = try startFixture()
         recorder.createClientStatus = OSStatus(1)
-        let link = MIDILink(appState: state, backend: makeBackend(recorder))
 
         link.start()
         XCTAssertEqual(recorder.createdClients, [0xBEEF]) // attempted once
@@ -109,10 +117,8 @@ final class MIDILinkStartTests: XCTestCase {
     /// `midiStartFailed` from it, names it in the grown-ups sheet, and
     /// retries on foreground return).
     func testClientCreationFailureFiresTheStartFailureHookWithTheClientStatus() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = Recorder()
+        let (recorder, link) = try startFixture()
         recorder.createClientStatus = 42 // any non-noErr refusal
-        let link = MIDILink(appState: state, backend: makeBackend(recorder))
         var firedStatuses: [Int] = []
         link.onStartFailure = { firedStatuses.append($0) }
 
@@ -127,10 +133,8 @@ final class MIDILinkStartTests: XCTestCase {
     /// this test leaves unmodified in spirit but re-checks here since the
     /// hook fires on the same path).
     func testPortCreationFailureFiresTheStartFailureHookWithThePortStatus() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = Recorder()
+        let (recorder, link) = try startFixture()
         recorder.createPortStatus = 7
-        let link = MIDILink(appState: state, backend: makeBackend(recorder))
         var firedStatuses: [Int] = []
         link.onStartFailure = { firedStatuses.append($0) }
 
@@ -146,9 +150,7 @@ final class MIDILinkStartTests: XCTestCase {
     /// client ref stays 0), true once a start succeeds — and the hook never
     /// fires on the successful path.
     func testIsLiveIsFalseAfterAFailedStartAndTrueAfterASuccessfulOne() throws {
-        let state = try makeState(clock: Clock())
-        let recorder = Recorder()
-        let link = MIDILink(appState: state, backend: makeBackend(recorder))
+        let (recorder, link) = try startFixture()
         var firedStatuses: [Int] = []
         link.onStartFailure = { firedStatuses.append($0) }
         XCTAssertFalse(link.isLive, "a fresh link has no client yet")
