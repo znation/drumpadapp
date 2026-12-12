@@ -7,7 +7,8 @@
 // fake remap store, the gated fake mic, the isolated UserDefaults suite
 // helper, the discovery feed helper, the main-actor spin-until poller, the
 // simulated endpoint's fixture name and discovery announcement baseline, the
-// makeState initializer wrapper, and the fresh clock+audio state builder.
+// makeState initializer wrapper, the fresh clock+audio state builder, and
+// the audio+haptics strike fixture.
 // Each was a private copy inside every
 // test class; they live here once so the fixtures cannot drift apart.
 
@@ -86,6 +87,18 @@ func makeClockAudioState() throws -> (clock: Clock, audio: RecordingAudio, state
     let audio = RecordingAudio()
     let state = try makeState(clock: clock, audio: audio)
     return (clock, audio, state)
+}
+
+/// Builds an `AppState` over a `RecordingAudio` and a `HapticsSpy` and
+/// returns all three: the audio+haptics seam fixture the strike and haptics
+/// tests each inlined. Destructure with
+/// `let (state, audio, haptics) = try makeAudioHapticsState()`.
+@MainActor
+func makeAudioHapticsState() throws -> (state: AppState, audio: RecordingAudio, haptics: HapticsSpy) {
+    let audio = RecordingAudio()
+    let haptics = HapticsSpy()
+    let state = try makeState(clock: Clock(), audio: audio, haptics: haptics)
+    return (state, audio, haptics)
 }
 
 /// Fake `RemapStore`: records every `save(_:)` and serves the most recent

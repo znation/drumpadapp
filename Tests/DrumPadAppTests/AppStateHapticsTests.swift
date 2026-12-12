@@ -34,9 +34,7 @@ final class AppStateHapticsTests: XCTestCase {
     /// With the preference on (the default), a mapped strike fires exactly
     /// one haptic trigger beside its audio.
     func testStrikeFiresHapticsWhenEnabled() throws {
-        let audio = RecordingAudio()
-        let haptics = HapticsSpy()
-        let state = try makeState(clock: Clock(), audio: audio, haptics: haptics)
+        let (state, audio, haptics) = try makeAudioHapticsState()
         XCTAssertTrue(state.hapticsEnabled, "a fresh state comes up haptics on")
 
         XCTAssertNotNil(state.strike(pad: 4, velocity: 100))
@@ -48,9 +46,7 @@ final class AppStateHapticsTests: XCTestCase {
     /// With the preference off, a strike still plays its sound but fires no
     /// haptic trigger — the sound contract is untouched by the gate.
     func testStrikeStillPlaysButStaysSilentWhenDisabled() throws {
-        let audio = RecordingAudio()
-        let haptics = HapticsSpy()
-        let state = try makeState(clock: Clock(), audio: audio, haptics: haptics)
+        let (state, audio, haptics) = try makeAudioHapticsState()
         state.setHapticsEnabled(false)
 
         XCTAssertNotNil(state.strike(pad: 4, velocity: 100))

@@ -18,9 +18,7 @@ final class AppStateStrikeTests: XCTestCase {
     /// sound before auto-map completes, which `feed` never does (its stand-in
     /// endpoint returns nil during discovery).
     func testStrikePlaysFlashesAndFiresHapticsWithoutDiscovery() throws {
-        let audio = RecordingAudio()
-        let haptics = HapticsSpy()
-        let state = try makeState(clock: Clock(), audio: audio, haptics: haptics)
+        let (state, audio, haptics) = try makeAudioHapticsState()
 
         // A tap strikes at the hardware's full level (velocity 127 → gain 1.0).
         XCTAssertEqual(RootView.tapStrikeVelocity, 127,
@@ -70,9 +68,7 @@ final class AppStateStrikeTests: XCTestCase {
     /// guard lives in `PadSession.strike`, but the app layer must honor it
     /// (playStrike's nil guard + sync of an unchanged flash set).
     func testNilOutcomeStrikePlaysNoAudioAndNoHaptics() throws {
-        let audio = RecordingAudio()
-        let haptics = HapticsSpy()
-        let state = try makeState(clock: Clock(), audio: audio, haptics: haptics)
+        let (state, audio, haptics) = try makeAudioHapticsState()
 
         XCTAssertNil(state.strike(pad: 16, velocity: 100), "pad 16 is out of range 0–15")
         XCTAssertNil(state.strike(pad: 4, velocity: 0), "velocity 0 is a release")
