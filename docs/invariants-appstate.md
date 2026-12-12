@@ -185,15 +185,12 @@
   (AppStateRecordStateTests.swift).
 - `AppState.masterVolume` is a `@Published` mirror of `PadSession.masterVolume`
   (now `public private(set)`), refreshed by `init` and every `sync()`;
-  `AppState.setMasterVolume(_:)` clamps the incoming value into `0.0...1.0`
-  (NaN to 0.0) before forwarding to the throwing core setter, so the UI can
-  never hand the session a rejected value; restore-at-init mirrors it — a
-  non-finite stored volume (NaN, ±infinity) restores the 1.0 default, finite
-  values clamp (`testOutOfRangeStoredVolumeClampsAndDefaultApplies`,
-  AppStateVolumeTests.swift). `GrownUpsSheet`, opened from
-  `RootView`'s ⚙️ button, shows the volume slider behind the grown-ups gate,
-  and pads carry their reading-order number (1–16, top-left first) as an
-  overlay.
+  `AppState.setMasterVolume(_:)` clamps into `0.0...1.0` (NaN to 0.0) so the UI
+  can never hand the core setter a rejected value; restore-at-init mirrors it —
+  non-finite stored volume restores the 1.0 default, finite values clamp
+  (`testOutOfRangeStoredVolumeClampsAndDefaultApplies`). `GrownUpsSheet`, opened
+  from `RootView`'s ⚙️ button, shows the volume slider behind the grown-ups gate,
+  and pads carry their reading-order number (1–16, top-left first) as an overlay.
   Pinned by `testMasterVolumeStartsAtDefault`,
   `testSetMasterVolumeHalvesStrikeGainExactly`,
   `testSetMasterVolumeClampsOutOfRangeWithoutThrowing`, and
