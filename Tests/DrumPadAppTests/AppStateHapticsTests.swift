@@ -128,8 +128,8 @@ final class AppStateHapticsTests: XCTestCase {
     /// The real store: a missing key loads nil (never "off"), a stored bool
     /// round-trips, and a stored non-boolean degrades to nil — so a fresh
     /// install and corrupt storage both come up haptics on.
-    func testUserDefaultsBackendNilForMissingAndGarbageAndRoundTrips() throws {
-        try withIsolatedUserDefaultsSuite { suite in
+    func testUserDefaultsBackendNilForMissingAndGarbageAndRoundTrips() {
+        withIsolatedUserDefaultsSuite { suite in
             let store = UserDefaultsHapticsStore(suite: suite, key: "hapticsEnabled")
             XCTAssertNil(store.load(), "a missing key is nil, never off")
 

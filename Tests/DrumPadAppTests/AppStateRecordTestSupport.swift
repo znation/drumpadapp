@@ -32,8 +32,10 @@ final class FakeMic: MicCapture {
 }
 
 /// Fake permission provider: fixed status, and `request` flips the status
-/// to the canned grant result and reports it to the completion.
-@MainActor
+/// to the canned grant result and reports it to the completion. Nonisolated
+/// like RecordingAudio: the protocol conformance must not cross the main
+/// actor (tests drive it from main-actor code; region isolation keeps the
+/// mutable counters race-free).
 final class FakePermission: MicPermissionProvider {
     var status: MicPermission
     private(set) var requestCalls = 0
