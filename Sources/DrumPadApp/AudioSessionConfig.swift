@@ -28,9 +28,8 @@ struct NoAudioSessionConfig: AudioSessionConfiguring {
 
 /// Thrown when a session-configuration await ran past its bound without
 /// completing: the off-main `setActive` never returned. The caller's
-/// degrade-to-silence
-/// contract turns the hang into a surfaced, retryable state instead of a
-/// launch that never settles.
+/// degrade-to-silence contract turns the hang into a surfaced, retryable
+/// state instead of a launch that never settles.
 enum AudioSessionConfigError: Error, LocalizedError {
     /// The configuration await ran past its bound without completing.
     case timeout(seconds: Double)
