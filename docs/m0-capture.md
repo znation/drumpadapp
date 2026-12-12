@@ -88,6 +88,14 @@ predicate above with `--level debug`, or in Console.app enable
 **Action → Include Debug Messages** / include info+debug levels for the
 process) — otherwise note lines will be missing.
 
+To turn the finished capture into the §5 result data without hand-reading
+log lines, run `swift Tools/m0_capture_report.swift <captured-log-path>` —
+the script scans the export for the four mirrored formats (`midi event
+endpoint=…`, `endpoint appeared id=… name=…`, `endpoint disappeared id=…`,
+`midi start refused status=…`) and prints a markdown report of endpoints,
+notes per endpoint (1-based pads, min–max velocity), unmapped notes, and
+anomalies. Pinned by `M0CaptureReportTests` (Tests/DrumPadAppTests).
+
 ## 4. Bluetooth pass (and the §13 Settings-pairing quirk)
 
 Rules the app itself ships (the in-app **How to connect** help,

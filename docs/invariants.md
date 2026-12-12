@@ -557,6 +557,12 @@ section title lives in exactly one file across the set, and every file stays und
   byte-for-byte, PNGs by decoded pixels — so any rendering-code drift fails
   `swift test` with the regeneration command in the failure text.
 
+- The third plain script under `Tools/`, `Tools/m0_capture_report.swift`,
+  parses a raw M0 capture log (the four line formats pinned in
+  `Sources/DrumPadApp/MIDIDiagnostics.swift`) into the §5 result data of
+  `docs/m0-capture.md`. Pinned by `M0CaptureReportTests`
+  (Tests/DrumPadAppTests/M0CaptureReportTests.swift).
+
 ## RemapPersistence (Sources/DrumPadCore/RemapPersistence.swift)
 
 - `RemapPersistence.encode`/`decode` round-trip the bindings dictionary, and
