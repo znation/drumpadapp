@@ -109,6 +109,76 @@ final class CIWorkflowTests: XCTestCase {
                               + "the `swift test` step, not instead of it")
     }
 
+    /// Normalizes a shell command for comparison: joins backslash+newline
+    /// line continuations, then collapses whitespace runs to a single space.
+    /// The docs block wraps its command across lines and the workflow's
+    /// `run:` line carries the same text on one line, so both sides must be
+    /// normalized the same way before the equality pin.
+    private func normalizedCommand(_ text: String) -> String {
+        let joined = text.replacingOccurrences(of: "\\\n", with: "")
+        return joined
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+    }
+
+    /// The fenced command block in `docs/ios-app.md` that follows the
+    /// "also builds headlessly:" prose, normalized; nil when the docs file,
+    /// the prose, or a fenced block after it is missing.
+    private func documentedHeadlessBuildCommand() -> String? {
+        guard let text = try? readRepoText("docs/ios-app.md") else { return nil }
+        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
+        guard let proseIndex = lines.firstIndex(where: {
+            $0.contains("also builds headlessly:")
+        }) else { return nil }
+        guard let openIndex = lines[(proseIndex + 1)...].firstIndex(where: {
+            $0.trimmingCharacters(in: .whitespaces).hasPrefix("```")
+        }) else { return nil }
+        var block: [String] = []
+        for line in lines[(openIndex + 1)...] {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { break }
+            block.append(line)
+        }
+        guard !block.isEmpty else { return nil }
+        return normalizedCommand(block.joined(separator: "\n"))
+    }
+
+    /// The headless Xcode build command a human copies out of
+    /// `docs/ios-app.md` is identical to the one CI runs: the workflow's
+    /// `xcodebuild` `run:` line and the fenced docs block are normalized
+    /// the same way (continuations joined, whitespace collapsed) and
+    /// compared, so editing either side without the other turns
+    /// `swift test` red — the runbook a human follows stays the gate CI
+    /// actually enforces.
+    func testDocumentedHeadlessBuildMatchesCi() throws {
+        let xcodeRunLines = codeLines(try loadWorkflowText())
+            .filter { $0.contains("run:") && $0.contains("xcodebuild") }
+        XCTAssertEqual(xcodeRunLines.count, 1,
+                       "CI: exactly one `run:` line may carry `xcodebuild`; "
+                        + "found \(xcodeRunLines.count)")
+        let ciCommand = try XCTUnwrap(
+            xcodeRunLines.first.flatMap { line -> String? in
+                guard let colon = line.range(of: "run:") else { return nil }
+                return normalizedCommand(
+                    String(line[colon.upperBound...])
+                        .trimmingCharacters(in: .whitespaces))
+            },
+            "CI: the `xcodebuild` `run:` line must strip its `run: ` prefix "
+                + "to a command")
+        let docsCommand = try XCTUnwrap(
+            documentedHeadlessBuildCommand(),
+            "docs: docs/ios-app.md must carry a fenced command block "
+                + "following the \"also builds headlessly:\" prose")
+        XCTAssertTrue(docsCommand.contains("xcodebuild"),
+                      "docs: the fenced block after \"also builds "
+                          + "headlessly:\" must be the xcodebuild command; "
+                          + "found \(docsCommand)")
+        XCTAssertEqual(ciCommand, docsCommand,
+                       "CI: the headless build command documented in "
+                            + "docs/ios-app.md must be identical to the one "
+                            + "CI runs; workflow run: line = \(ciCommand); "
+                            + "docs block = \(docsCommand)")
+    }
+
     /// Both triggers fire: a `push` restricted to the `main` branch and a
     /// `pull_request` trigger. A workflow that only fires on one of them
     /// leaves the other path unguarded on GitHub.
