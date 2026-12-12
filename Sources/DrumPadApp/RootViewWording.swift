@@ -19,9 +19,12 @@ extension RootView {
     static let micPromptTitle = "Record from the microphone?"
     static let micPromptMessage = "Hold a pad down for a moment to record its sound; release keeps the new sound. DrumPad records only to replace a pad's sound. Nothing is saved or shared."
 
-    /// On-screen taps strike at the hardware's full level (velocity 127 → gain 1.0),
-    /// matching the SMC-PAD's fixed velocity so a tap sounds as loud as a physical strike.
-    static let tapStrikeVelocity = 127
+    /// On-screen taps strike at the hardware's full level (the MIDI
+    /// velocity upper bound → gain 1.0), matching the SMC-PAD's fixed
+    /// velocity so a tap sounds as loud as a physical strike. Derived from
+    /// `MIDIVelocity.range` — the single boundary definition, never a fresh
+    /// literal.
+    static let tapStrikeVelocity = MIDIVelocity.range.upperBound
 
     /// "Connected"/"Disconnected" from the connection status, "Ready"
     /// once mapped, and "Listening for pads… N/16" during discovery — the

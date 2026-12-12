@@ -78,6 +78,7 @@ DrumPad/
                 PortSelection.swift    — port qualification + pad-note filter
                 ConnectionTracker.swift — endpoint connection status
                 MIDINote.swift         — note-number range definition
+                MIDIVelocity.swift     — velocity-range definition
     Session     PadSession.swift       — orchestration facade over the below
                 GridSessionState.swift — pad-flash state (pure logic)
                 RecordingSession.swift — record-gesture state machine

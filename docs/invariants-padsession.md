@@ -40,6 +40,13 @@
   `testIsValidRejectsOutOfRangeNotes`, `testEveryRangeValueIsValid`
   (Tests/DrumPadCoreTests/MIDINoteTests.swift).
 
+- The MIDI velocity boundary itself has one definition: `MIDIVelocity.range`
+  (0...127) in Sources/DrumPadCore/MIDIVelocity.swift — the velocity analogue of `MIDINote.range`.
+  `PadMapper.gain(for:)`'s clamp bounds and formula top derive from it, and the app layer's
+  `RootView.tapStrikeVelocity` is its upper bound — no fresh literals at either site. Pinned by:
+  `testRangeHoldsEveryMIDIVelocity`, `testGainClampBoundsComeFromTheRange`
+  (Tests/DrumPadCoreTests/MIDIVelocityTests.swift).
+
 - Notes outside the MIDI note range 0–127 are rejected at the core's event boundary:
   `NoteCollector.observe` never records them (they can never become a mapping, and
   recording them would only inflate the distinct-note count that qualifies an endpoint

@@ -654,7 +654,7 @@ seam, the PadHaptics.swift haptics seam, the
 DualTransportEchoGuard.swift dual-transport echo-dedup seam,
 the MIDIDiagnostics.swift diagnostics seam, and the
 VolumeStore.swift/RemapStore.swift/HapticsStore.swift persistence seams), MIDIPacketParser
-(MIDIPacketParser.swift), MIDILink (MIDILink.swift), ScreenAwake
+(MIDIPacketParser.swift), MIDIVelocity (MIDIVelocity.swift), MIDILink (MIDILink.swift), ScreenAwake
 (ScreenAwake.swift), SynthKit/SynthKitDrums/SynthKitFun/SynthPrimitives/
 SynthSampleRate, SplitMix64, PadLayout, ConnectionTracker, MIDIService,
 DiscoveryState, PortSelection, KitAssignment, KitPalette, RemapPersistence,

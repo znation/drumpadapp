@@ -92,11 +92,13 @@ final class PadMapper {
 
     /// Maps velocity 1–127 linearly onto gain 0.3–1.0. Velocity 0 returns
     /// 0.3 (never used for triggering, but must not crash or go negative).
-    /// Velocities outside 0–127 are clamped into range.
+    /// Velocities outside `MIDIVelocity.range` are clamped into range — the
+    /// clamp bounds and the formula's top velocity both derive from the
+    /// single definition, never fresh literals.
     func gain(for velocity: Int) -> Double {
-        let v = min(max(velocity, 0), 127)
+        let v = min(max(velocity, MIDIVelocity.range.lowerBound), MIDIVelocity.range.upperBound)
         guard v > 0 else { return 0.3 }
-        return 0.3 + (1.0 - 0.3) * Double(v - 1) / Double(127 - 1)
+        return 0.3 + (1.0 - 0.3) * Double(v - 1) / Double(MIDIVelocity.range.upperBound - 1)
     }
 
     /// Manually binds one note to one pad. Throws when `note` is outside the
