@@ -113,10 +113,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
         // While the failed finalization is suspended, the user arms a new
         // recording on pad 5 (note 6). The arm clears nothing yet: the flag
         // has not been set — the stop has not returned.
-        await state.recordPress(pad: 5)
-        clock.time = 2.0
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 5)
+        await armPad5NewRecording(state, clock)
         XCTAssertFalse(state.lastCaptureFailed)
 
         // The old stop now throws. The gesture ends cleanly and the failure
@@ -200,10 +197,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
 
         // While the first capture settles, the user arms a new recording on
         // pad 5 (note 6).
-        await state.recordPress(pad: 5)
-        clock.time = 2.0
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 5)
+        await armPad5NewRecording(state, clock)
         XCTAssertEqual(mic.startCalls, 2)
 
         // The old finalization completes: its buffer commits to pad 3.
@@ -334,10 +328,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
 
         // While the finalization stalls, the user arms a new recording on
         // pad 5 (note 6).
-        await state.recordPress(pad: 5)
-        clock.time = 2.0
-        await state.tickRecordGesture()
-        XCTAssertEqual(state.recordingPad, 5)
+        await armPad5NewRecording(state, clock)
         XCTAssertFalse(state.lastCaptureFailed)
 
         // The stalled stop now returns the over-length buffer and the pool

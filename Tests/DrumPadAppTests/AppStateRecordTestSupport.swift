@@ -195,6 +195,22 @@ func suspendGatedRelease(_ state: AppState,
     return release
 }
 
+/// Arms a NEW recording on pad 5 while an earlier gesture's mic
+/// finalization is still suspended: presses pad 5 at the current clock
+/// (the gated tests' 1.2 s position after `armPad3PastFloor`), advances
+/// to t=2.0 — comfortably past the 0.6 s long-press threshold from that
+/// press — ticks the gesture to arm it, and pins that the mirror now
+/// shows pad 5. The shared precondition the three late-finalization /
+/// late-commit tests run while a gated stop is in flight; each keeps its
+/// own extra pins (the failure flag, the start count) after the call.
+@MainActor
+func armPad5NewRecording(_ state: AppState, _ clock: Clock) async {
+    await state.recordPress(pad: 5)
+    clock.time = 2.0
+    await state.tickRecordGesture()
+    XCTAssertEqual(state.recordingPad, 5)
+}
+
 /// Pins the shared "lost capture" contract for a gesture whose commit was
 /// rejected or failed: the mirror clears, the mic stopped exactly once,
 /// nothing reaches the audio seam, the loss is reported through
