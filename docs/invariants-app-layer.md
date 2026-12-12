@@ -467,6 +467,6 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   appears under `Sources/`, `DrumPad/`, or `Tools/` — kit sounds are
   synthesized at runtime, never stored. Both comparisons are pure helpers,
   unit-tested over synthetic input. An accepted dependency or sound must first
-  be recorded in `docs/licenses.md` (§3, §1). Pinned by
+  be recorded in `docs/licenses.md` (§4, §1). Pinned by
   `LicenseBaggageTests` (Tests/DrumPadAppTests).
 

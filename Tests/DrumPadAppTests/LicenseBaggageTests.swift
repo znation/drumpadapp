@@ -4,7 +4,7 @@
 // ("No third-party audio SDKs, no backend, no analytics, no accounts"), and no
 // recorded-audio file may appear under the shipping directories ("Prefer
 // procedurally synthesized or CC0 sounds; no licensing baggage"). An accepted
-// dependency or sound must first be recorded in docs/licenses.md (§3 for
+// dependency or sound must first be recorded in docs/licenses.md (§4 for
 // packages, §1 for audio); these tests fail until that record exists and the
 // guarantees are consciously amended. Both comparisons are pure helpers fed
 // synthetic input, so the violation paths are unit-tested without editing repo
@@ -59,7 +59,7 @@ final class LicenseBaggageTests: XCTestCase {
             "Package.swift declares an external package dependency — the brief "
                 + "ships with \"No third-party audio SDKs, no backend, no "
                 + "analytics, no accounts\". Either drop it or record the "
-                + "accepted dependency in docs/licenses.md §3:\n"
+                + "accepted dependency in docs/licenses.md §4:\n"
                 + offenders.joined(separator: "\n"))
     }
 
