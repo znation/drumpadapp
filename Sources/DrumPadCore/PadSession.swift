@@ -209,8 +209,7 @@ public final class PadSession {
         // Step 3b: While a pad is being recorded, strikes of that pad are the
         // record gesture itself — suppress the outcome (so no flash and no
         // voice) and return nil so the gesture does not double as a trigger.
-        if case .recording(pad: let recordingPad) = recording.state,
-           trigger.pad == recordingPad {
+        if recordingPad == trigger.pad {
             return nil
         }
 
@@ -239,8 +238,7 @@ public final class PadSession {
     /// bound: a direct strike implies no note.
     public func strike(pad: Int, velocity: Int) -> PadSessionOutcome? {
         guard PadLayout.isValid(pad), velocity > 0 else { return nil }
-        if case .recording(pad: let recordingPad) = recording.state,
-           recordingPad == pad {
+        if recordingPad == pad {
             return nil
         }
         grid.flash(pad: pad, at: now())
