@@ -390,14 +390,28 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// Firing the wired hook (what an iOS BEGAN interruption does) discards
     /// the armed capture exactly like the direct abort pinned above — the
     /// hook, not the observer, is what this test exercises.
-    func testStartEngineWiresInterruptionBeganHookToAbortRecordGesture() async throws {
-        let kit = try makeKit()
-        await armPad3(kit)
-
+    /// The shared opening for the three startEngine hook-wiring tests below:
+    /// start the kit's state engine with a fresh
+    /// `SystemAudioInterruptionRecovery` and hand back the recovery, so the
+    /// test can fire the hooks `AudioBringUp.startEngine` wired onto it.
+    /// The other `startEngine` callers in this target take the seam directly
+    /// (AudioBringUpTests) or only build the session config
+    /// (AudioSessionConfigTests), so this helper has no call sites outside
+    /// the three tests below.
+    private func startEngineWithSystemRecovery(_ kit: RecordKit) async throws
+        -> SystemAudioInterruptionRecovery {
         let recovery = SystemAudioInterruptionRecovery()
         try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
                                         sampleRate: 48_000,
                                         interruptionRecovery: recovery)
+        return recovery
+    }
+
+    func testStartEngineWiresInterruptionBeganHookToAbortRecordGesture() async throws {
+        let kit = try makeKit()
+        await armPad3(kit)
+
+        let recovery = try await startEngineWithSystemRecovery(kit)
         let began = try XCTUnwrap(recovery.onInterruptionBegan,
                                   "startEngine must wire the BEGAN hook on a system recovery")
 
@@ -424,10 +438,7 @@ final class AppStateRecordGestureTests: XCTestCase {
         let kit = try makeKit()
         XCTAssertFalse(kit.state.audioDegraded)
 
-        let recovery = SystemAudioInterruptionRecovery()
-        try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
-                                        sampleRate: 48_000,
-                                        interruptionRecovery: recovery)
+        let recovery = try await startEngineWithSystemRecovery(kit)
         let restartFailure = try XCTUnwrap(recovery.onRestartFailure,
                                            "startEngine must wire the restart-failure hook on a system recovery")
 
@@ -448,10 +459,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     func testStartEngineWiresRestartHooksToFlagAndClearAudioDegraded() async throws {
         struct RestartHookFailure: Error {}
         let kit = try makeKit()
-        let recovery = SystemAudioInterruptionRecovery()
-        try await kit.state.startEngine(audioSession: NoAudioSessionConfig(),
-                                        sampleRate: 48_000,
-                                        interruptionRecovery: recovery)
+        let recovery = try await startEngineWithSystemRecovery(kit)
         let failure = try XCTUnwrap(recovery.onRestartFailure,
                                     "startEngine must wire the restart-failure hook on a system recovery")
         let success = try XCTUnwrap(recovery.onRestartSuccess,
