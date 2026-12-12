@@ -442,4 +442,15 @@ different-endpoint strike triggers and becomes the new record, velocity-0
   request, so a red build, failing test, or broken Xcode project shows up on
   GitHub instead of only locally. Pinned by `CIWorkflowTests`
   (Tests/DrumPadAppTests).
+- The Xcode project's shipping-critical wiring is pinned as text: the app
+  target consumes the pinned `DrumPad/Info.plist` (`INFOPLIST_FILE` +
+  `GENERATE_INFOPLIST_FILE = NO`), stays iPad-only
+  (`TARGETED_DEVICE_FAMILY = 2`), keeps the iPadOS 17.0 deployment floor
+  (which the sources' unguarded iOS-17 APIs rely on), consumes
+  `Sources/DrumPadApp` through a `PBXFileSystemSynchronizedRootGroup`, and the
+  shared scheme CI builds names the `DrumPad` target — so an Xcode-side edit
+  that drifts any of these fails `swift test` instead of silently changing
+  what ships. Signing choices (`PRODUCT_BUNDLE_IDENTIFIER`,
+  `DEVELOPMENT_TEAM`, version keys) are deliberately not pinned. Pinned by
+  `XcodeProjectWiringTests` (Tests/DrumPadAppTests).
 

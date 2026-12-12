@@ -8,9 +8,14 @@ exactly as before.
 ## Run on a simulator or a real iPad
 
 1. Open `DrumPad.xcodeproj` in Xcode.
-2. Select the **DrumPad** target → *Signing & Capabilities*: choose your development
-   team. The bundle id is `com.drumpad.app`; change it if your team already claims that
-   identifier. (Device signing is yours to set — it cannot be pre-configured in the repo.)
+2. Select the **DrumPad** target → *Signing & Capabilities*: the checked-in project
+   file already configures a development team (`DEVELOPMENT_TEAM`) and the bundle id
+   is `com.znation.drumpad.app` — pick a different team, or change the identifier,
+   if yours has not claimed it yet. These signing values are deliberately not pinned
+   by `swift test`; they stay yours to change. The wiring around them is pinned:
+   `XcodeProjectWiringTests` (Tests/DrumPadAppTests/) fails `swift test` if the
+   Info.plist wiring, device family, deployment floor, synchronized source group,
+   or the shared scheme drift in `project.pbxproj`.
 3. Pick a connected iPad — or an iPad simulator — in the run-destination menu and press
    **Run**. The target is iPad-only, iPadOS 17+, and supports all four iPad orientations
    (App Store review now requires all-orientation support; `ShippingManifestTests` pins the
