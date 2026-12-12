@@ -52,10 +52,33 @@ private final class FakeRecoveryObserver: AudioInterruptionRecovering {
     }
 }
 
-/// Counts began-handler invocations from the main-actor handler closure.
+/// Counts hook invocations from the main-actor handler closures.
 @MainActor
 private final class HandlerCounter {
     var count = 0
+}
+
+/// Awaits a recovery hook's first report. The recovery fires its hooks
+/// through a `Task { @MainActor in ... }` hop, so a test that fired the
+/// trigger and asserted immediately would race the report; the continuation
+/// is what makes the assertion see it. `install` assigns the hook (adapting
+/// the resume callback to the hook's signature), `trigger` fires the
+/// notification path under test, and every invocation counts into
+/// `counter` — a test that awaits the report twice counts two.
+@MainActor
+private func awaitHookReport(
+    on recovery: SystemAudioInterruptionRecovery,
+    counter: HandlerCounter,
+    install: (@escaping @MainActor () -> Void) -> Void,
+    trigger: () -> Void
+) async {
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        install {
+            counter.count += 1
+            continuation.resume()
+        }
+        trigger()
+    }
 }
 
 // MARK: - Interruption payload builders
@@ -194,13 +217,9 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
     func testInterruptionBeganInvokesHandlerOnceAndRestartsNothing() async {
         let (playback, recovery) = makeInterruptedObservedPlayback()
         let counter = HandlerCounter()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            recovery.onInterruptionBegan = {
-                counter.count += 1
-                continuation.resume()
-            }
-            recovery.handleInterruption(userInfo: beganPayload())
-        }
+        await awaitHookReport(on: recovery, counter: counter,
+                              install: { resume in recovery.onInterruptionBegan = { resume() } },
+                              trigger: { recovery.handleInterruption(userInfo: beganPayload()) })
         XCTAssertEqual(counter.count, 1, "the began handler must fire exactly once")
         XCTAssertEqual(playback.startCount, 0, "a began interruption never restarts playback")
         XCTAssertFalse(playback.isRunning)
@@ -249,23 +268,16 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         // only reader, and the first trigger is below.
         playback.restartError = InjectedRestartFailure()
         let failures = HandlerCounter()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            recovery.onRestartFailure = { _ in
-                failures.count += 1
-                continuation.resume()
-            }
-            recovery.handleConfigurationChange()
-        }
+        await awaitHookReport(on: recovery, counter: failures,
+                              install: { resume in recovery.onRestartFailure = { _ in resume() } },
+                              trigger: { recovery.handleConfigurationChange() })
         XCTAssertEqual(failures.count, 1, "the failed restart must report once")
         XCTAssertFalse(playback.isRunning, "a failed restart leaves the engine stopped")
         // The ended-interruption path reports too.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            recovery.onRestartFailure = { _ in
-                failures.count += 1
-                continuation.resume()
-            }
-            recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
-        }
+        await awaitHookReport(on: recovery, counter: failures,
+                              install: { resume in recovery.onRestartFailure = { _ in resume() } },
+                              trigger: { recovery.handleInterruption(
+                                  userInfo: endedPayload(shouldResume: true)) })
         XCTAssertEqual(failures.count, 2)
         // With no hook set, a failed restart is still survivable (the seam
         // never crashes); the app layer always sets the hook on the system
@@ -288,13 +300,9 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         recovery.onRestartSuccess = { successes.count += 1 }
         // The failed restart reports failure only (the hook fires through a
         // main-actor Task, so await its report); the engine stays stopped.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            recovery.onRestartFailure = { _ in
-                failures.count += 1
-                continuation.resume()
-            }
-            recovery.handleConfigurationChange()
-        }
+        await awaitHookReport(on: recovery, counter: failures,
+                              install: { resume in recovery.onRestartFailure = { _ in resume() } },
+                              trigger: { recovery.handleConfigurationChange() })
         XCTAssertEqual(failures.count, 1)
         XCTAssertEqual(successes.count, 0)
         XCTAssertFalse(playback.isRunning)
@@ -302,24 +310,17 @@ final class AudioInterruptionRecoveryTests: XCTestCase {
         // live again, so the app layer's degrade flag has its clearing
         // signal without waiting for a foreground return.
         playback.restartError = nil
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            recovery.onRestartSuccess = {
-                successes.count += 1
-                continuation.resume()
-            }
-            recovery.handleConfigurationChange()
-        }
+        await awaitHookReport(on: recovery, counter: successes,
+                              install: { resume in recovery.onRestartSuccess = { resume() } },
+                              trigger: { recovery.handleConfigurationChange() })
         XCTAssertEqual(successes.count, 1)
         XCTAssertTrue(playback.isRunning, "the successful restart brings the engine back")
         XCTAssertEqual(failures.count, 1, "a successful restart reports no failure")
         // The ended-interruption path reports success too.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            recovery.onRestartSuccess = {
-                successes.count += 1
-                continuation.resume()
-            }
-            recovery.handleInterruption(userInfo: endedPayload(shouldResume: true))
-        }
+        await awaitHookReport(on: recovery, counter: successes,
+                              install: { resume in recovery.onRestartSuccess = { resume() } },
+                              trigger: { recovery.handleInterruption(
+                                  userInfo: endedPayload(shouldResume: true)) })
         XCTAssertEqual(successes.count, 2)
     }
 
