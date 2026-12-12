@@ -24,15 +24,17 @@ enum MicPermission {
 protocol MicPermissionProvider {
     /// The current access state.
     var status: MicPermission { get }
-    /// Requests access; the completion reports whether it was granted.
-    func request(completion: @escaping (Bool) -> Void)
+    /// Requests access; the completion reports whether it was granted. The
+    /// request and completion run on the main actor so callers (RootView's
+    /// pre-prompt) can hand the result straight to `@State` mutation.
+    @MainActor func request(completion: @escaping @MainActor @Sendable (Bool) -> Void)
 }
 
 /// Default provider used in tests and previews: access is always granted, so
 /// the record lifecycle proceeds without any permission machinery.
 struct GrantedMicPermissionProvider: MicPermissionProvider {
     var status: MicPermission { .granted }
-    func request(completion: @escaping (Bool) -> Void) { completion(true) }
+    @MainActor func request(completion: @escaping @MainActor @Sendable (Bool) -> Void) { completion(true) }
 }
 
 /// The system provider: `AVAudioApplication`'s record-permission status and
@@ -51,10 +53,12 @@ struct SystemMicPermissionProvider: MicPermissionProvider {
         return .granted
     }
 
-    func request(completion: @escaping (Bool) -> Void) {
+    @MainActor func request(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         if #available(iOS 17, macOS 14, *) {
             AVAudioApplication.requestRecordPermission { granted in
-                completion(granted)
+                // The system callback arrives off the main actor; hop back
+                // before handing the result to the main-actor completion.
+                Task { @MainActor in completion(granted) }
             }
         } else {
             completion(true)

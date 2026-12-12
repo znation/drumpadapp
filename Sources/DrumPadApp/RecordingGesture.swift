@@ -79,7 +79,7 @@ final class RecordingGesture {
     /// Requests microphone access through the permission seam and reports
     /// whether it was granted — RootView's pre-prompt confirm button calls
     /// this before starting the pending gesture.
-    func requestPermission(completion: @escaping (Bool) -> Void) {
+    func requestPermission(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         permission.request(completion: completion)
     }
 

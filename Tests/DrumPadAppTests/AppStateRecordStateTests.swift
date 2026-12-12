@@ -5,6 +5,14 @@ import XCTest
 @testable import DrumPadApp
 @testable import DrumPadCore
 
+/// Box for a permission completion's result: the completion is
+/// `@MainActor @Sendable`, so a captured `var` would warn "mutation of
+/// captured var". `@unchecked Sendable` is sound because every access
+/// (test and completion) runs on the main actor.
+private final class PermissionResultBox: @unchecked Sendable {
+    var value: Bool?
+}
+
 @MainActor
 final class AppStateRecordStateTests: XCTestCase {
     // MARK: - Audition on commit
@@ -66,10 +74,10 @@ final class AppStateRecordStateTests: XCTestCase {
 
         // The pre-prompt's confirm button triggers the system request; only
         // a granted result lets the gesture proceed (part-1 lifecycle).
-        var granted: Bool? = nil
-        kit.state.requestMicPermission { granted = $0 }
+        let box = PermissionResultBox()
+        kit.state.requestMicPermission { box.value = $0 }
         XCTAssertEqual(permission.requestCalls, 1)
-        XCTAssertEqual(granted, true)
+        XCTAssertEqual(box.value, true)
 
         // The blocked press never reached the session, so this press starts a
         // fresh pending long-press at 0.6 s; a tick at 1.2 s arms it.
@@ -92,9 +100,9 @@ final class AppStateRecordStateTests: XCTestCase {
         permission.grantResult = false
         let kit = try makeKit(permission: permission)
 
-        var granted: Bool? = nil
-        kit.state.requestMicPermission { granted = $0 }
-        XCTAssertEqual(granted, false)
+        let box = PermissionResultBox()
+        kit.state.requestMicPermission { box.value = $0 }
+        XCTAssertEqual(box.value, false)
         XCTAssertEqual(permission.status, .notDetermined, "a denied request never grants")
 
         await longPress(kit)
@@ -132,9 +140,9 @@ final class AppStateRecordStateTests: XCTestCase {
         // The mirror tracks the provider live: the pre-prompt's confirm runs
         // requestMicPermission, and a granted result flips the status so the
         // next press proceeds instead of prompting again.
-        var granted: Bool? = nil
-        undeterminedKit.state.requestMicPermission { granted = $0 }
-        XCTAssertEqual(granted, true)
+        let box = PermissionResultBox()
+        undeterminedKit.state.requestMicPermission { box.value = $0 }
+        XCTAssertEqual(box.value, true)
         XCTAssertEqual(undeterminedKit.state.permissionStatus, .granted)
 
         // The default provider grants without any permission machinery.

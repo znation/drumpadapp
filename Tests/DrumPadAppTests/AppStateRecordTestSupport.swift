@@ -32,16 +32,15 @@ final class FakeMic: MicCapture {
 }
 
 /// Fake permission provider: fixed status, and `request` flips the status
-/// to the canned grant result and reports it to the completion. Nonisolated
-/// like RecordingAudio: the protocol conformance must not cross the main
-/// actor (tests drive it from main-actor code; region isolation keeps the
-/// mutable counters race-free).
+/// to the canned grant result and reports it to the completion. `request`
+/// is `@MainActor` per the protocol; the mutable counters stay race-free
+/// because tests drive the fake from main-actor code.
 final class FakePermission: MicPermissionProvider {
     var status: MicPermission
     private(set) var requestCalls = 0
     var grantResult = true
     init(status: MicPermission) { self.status = status }
-    func request(completion: @escaping (Bool) -> Void) {
+    @MainActor func request(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         requestCalls += 1
         if grantResult { status = .granted }
         completion(grantResult)

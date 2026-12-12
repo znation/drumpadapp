@@ -83,7 +83,7 @@ extension AppState {
 
     /// Requests microphone access through the permission seam and reports
     /// whether it was granted; see `RecordingGesture.requestPermission`.
-    func requestMicPermission(completion: @escaping (Bool) -> Void) {
+    func requestMicPermission(completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         recording.requestPermission(completion: completion)
     }
 
