@@ -80,13 +80,19 @@ final class PadDisplayTests: XCTestCase {
     /// change lands everywhere at once instead of drifting between them.
     func testNoPadDisplayArithmeticOutsideTheSingleDefinition() throws {
         let dir = repoRoot.appendingPathComponent("Sources/DrumPadApp")
-        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-            .filter { $0.hasSuffix(".swift") && $0 != "PadDisplay.swift" }
-            .sorted()
-        XCTAssertFalse(names.isEmpty, "No app sources found under \(dir.path)")
+        // Walk recursively so a nested directory is scanned too — "every
+        // `.swift` file under" the directory, not just its direct children.
+        let enumerator = FileManager.default
+            .enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey])
+        let urls = (enumerator?.compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift"
+                      && $0.lastPathComponent != "PadDisplay.swift" } ?? [])
+            .sorted { $0.path < $1.path }
+        XCTAssertFalse(urls.isEmpty, "No app sources found under \(dir.path)")
         var offenders: [String] = []
-        for name in names {
-            let text = try readRepoText("Sources/DrumPadApp/\(name)")
+        for url in urls {
+            let name = "Sources/DrumPadApp/" + url.path.dropFirst(dir.path.count + 1)
+            let text = try readRepoText(name)
             for line in try Self.padDisplayArithmeticLines(in: text) {
                 offenders.append("\(name):\(line)")
             }
