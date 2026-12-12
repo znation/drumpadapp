@@ -50,7 +50,7 @@ final class FakePermission: MicPermissionProvider {
 /// A standard record test's harness: the driven clock, the counting fake
 /// mic, the recording audio seam, and a discovered `AppState` wired to
 /// all three. Tests needing a different mic backend (e.g.
-/// `GatedThrowingFakeMic`) build their state with `makeState` directly.
+/// `GatedThrowingFakeMic`) use `makeGatedCapture` instead.
 @MainActor
 struct RecordKit {
     let clock: Clock
@@ -85,6 +85,23 @@ func makeAnnouncingKit() throws -> (kit: RecordKit, announcer: RecordingAnnounce
     let announcer = RecordingAnnouncer()
     let kit = try makeKit(announcer: announcer)
     return (kit, announcer)
+}
+
+/// Builds the gated-capture tests' fixture: a driven clock, the given gated
+/// fake mic (defaults to `GatedFakeMic`; throwing variants subclass it), the
+/// recording audio seam, and a discovered `AppState` wired to all three —
+/// the five-line `Clock`/`GatedFakeMic`/`RecordingAudio`/`makeState`/`discover`
+/// preamble the capture tests each inlined. `RecordKit`'s plain-`FakeMic`
+/// builder's counterpart; destructure the tuple (`let (clock, mic, audio,
+/// state) = try makeGatedCapture(...)`) so test bodies keep the bare names.
+@MainActor
+func makeGatedCapture(mic: GatedFakeMic = GatedFakeMic())
+        throws -> (Clock, GatedFakeMic, RecordingAudio, AppState) {
+    let clock = Clock()
+    let audio = RecordingAudio()
+    let state = try makeState(clock: clock, audio: audio, mic: mic)
+    discover(with: state)
+    return (clock, mic, audio, state)
 }
 
 /// Performs the record gesture's long-press on pad 3: presses at t=0

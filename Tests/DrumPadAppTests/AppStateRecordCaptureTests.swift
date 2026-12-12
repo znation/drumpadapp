@@ -104,11 +104,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// until the newer recording's own outcome supersedes it (a successful
     /// commit clears it).
     func testThrowingLateFinalizationRepublishesTheNewerPadAndKeepsTheFlag() async throws {
-        let clock = Clock()
-        let mic = GatedThrowingFakeMic()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, mic: mic)
-        discover(with: state)
+        let (clock, mic, audio, state) = try makeGatedCapture(mic: GatedThrowingFakeMic())
 
         // Record pad 3 (note 4); the release suspends inside the gated stop.
         await armPad3PastFloor(state, clock)
@@ -172,11 +168,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// support) supplies the gate; its predecessor was a private 0.3 s-sleep
     /// double whose timing window the gate now replaces.
     func testRecordReleaseSuspendsDuringFinalizationWithoutHoldingTheCaller() async throws {
-        let clock = Clock()
-        let mic = GatedFakeMic()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, mic: mic)
-        discover(with: state)
+        let (clock, mic, audio, state) = try makeGatedCapture()
 
         await armPad3PastFloor(state, clock)
 
@@ -205,11 +197,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// the meantime: the old buffer still lands as its pad's override, the
     /// newer recording survives, and releasing it commits its own buffer.
     func testLateCommitAfterNewRecordStartDoesNotEndTheNewRecording() async throws {
-        let clock = Clock()
-        let mic = GatedFakeMic()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, mic: mic)
-        discover(with: state)
+        let (clock, mic, audio, state) = try makeGatedCapture()
 
         // Record pad 3 (note 4), then release: the release suspends inside
         // the mic's gated finalization.
@@ -342,11 +330,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// the failure flag must SURVIVE the republish (the newer recording's own
     /// outcome, not the republish, is what clears it).
     func testRejectedLateCommitRepublishesTheNewerPadAndKeepsTheFlag() async throws {
-        let clock = Clock()
-        let mic = GatedFakeMic()
-        let audio = RecordingAudio()
-        let state = try makeState(clock: clock, audio: audio, mic: mic)
-        discover(with: state)
+        let (clock, mic, audio, state) = try makeGatedCapture()
         // Pool cap: Int(8.0 * 48_000) = 384_000 samples; one more is too long.
         mic.stopResult = [Float](repeating: 0.5, count: 384_001)
 
