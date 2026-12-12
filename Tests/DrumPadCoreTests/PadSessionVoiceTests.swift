@@ -82,7 +82,7 @@ final class PadSessionVoiceTests: XCTestCase {
     // MARK: - VoicePool.hasOverride
 
     func testHasOverrideAccessor() throws {
-        let pool = try VoicePool(sampleRate: 48000, kitAssignment: KitAssignment.defaultKit.mapping)
+        let pool = try makeDefaultKitPool()
 
         // Fresh pad has no override.
         XCTAssertFalse(pool.hasOverride(pad: 3))

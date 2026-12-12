@@ -24,12 +24,6 @@ final class VoicePoolTests: XCTestCase {
         return mapper
     }
 
-    /// Creates a VoicePool at 48000 Hz with a full 16-pad kit assignment — the
-    /// standard setup for most pool tests.
-    private func makePool() throws -> VoicePool {
-        return try VoicePool(sampleRate: 48000.0, kitAssignment: makeFullKitAssignment())
-    }
-
     func testPreloadMatchesSynthKitRender() throws {
         let assignment = makeFullKitAssignment()
         let pool = try VoicePool(sampleRate: 48000.0, kitAssignment: assignment)
@@ -48,7 +42,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testVoiceForOutOfRangePadReturnsNil() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         XCTAssertNil(pool.voice(forPad: -1), "Pad -1 should return nil")
         XCTAssertNil(pool.voice(forPad: 16), "Pad 16 should return nil")
@@ -96,7 +90,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testClearOverridesRestoresKitDefaults() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let kitDefault = pool.voice(forPad: 3)?.buffer
         XCTAssertNotNil(kitDefault)
@@ -115,7 +109,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideThrowsPadOutOfRange() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let buffer = [Float](repeating: 0.5, count: 100)
         XCTAssertThrowsError(try pool.setOverride(buffer, forPad: 16)) { error in
@@ -127,7 +121,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideThrowsEmptyBuffer() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         XCTAssertThrowsError(try pool.setOverride([], forPad: 0)) { error in
             XCTAssertEqual(error as? VoicePoolError, .emptyBuffer)
@@ -143,7 +137,7 @@ final class VoicePoolTests: XCTestCase {
     // noise while reporting `voiceIsOverride == true`.
 
     func testSetOverrideThrowsForAllNaNBuffer() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let nanBuffer: [Float] = [.nan, .nan, .nan]
         XCTAssertThrowsError(try pool.setOverride(nanBuffer, forPad: 0)) { error in
@@ -154,7 +148,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideThrowsForNaNAmongFiniteSamples() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // The fault index is the first non-finite sample, whatever the peak.
         let mixed: [Float] = [0.5, -0.25, Float.nan, 0.75]
@@ -165,7 +159,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideThrowsForInfiniteSamples() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         XCTAssertThrowsError(try pool.setOverride([0.5, .infinity], forPad: 3)) { error in
             XCTAssertEqual(error as? VoicePoolError, .nonFiniteSample(index: 1))
@@ -177,7 +171,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideAcceptsFiniteBufferWithExtremes() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Finite extremes (largest/smallest normal Float) are legitimate
         // quiet-or-loud recordings and must still be accepted and normalized.
@@ -198,7 +192,7 @@ final class VoicePoolTests: XCTestCase {
     // exists to prevent. (It also can no longer reach the Double-domain
     // scaling, which the guard sits before.)
     func testSetOverrideNormalizesDenormalPeakWithoutOverflow() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Denormal peak: far below the quiet threshold, so this is a
         // near-silent capture and must be rejected.
@@ -217,7 +211,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideThrowsBufferTooLong() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // 8 seconds + 1 sample at 48000 Hz = 384001 samples.
         let cap = Int(8.0 * 48000.0) // 384000
@@ -229,7 +223,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideAcceptsExactlyEightSeconds() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Exactly 8 seconds at 48000 Hz = 384000 samples.
         let cap = Int(8.0 * 48000.0)
@@ -258,7 +252,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverridePeakNormalizes() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Buffer with peak 0.25.
         let buffer: [Float] = [0.1, 0.25, -0.2, 0.05]
@@ -281,7 +275,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideWithAllZeroBufferStoresItAsIs() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // An all-zero buffer has peak 0 — below the quiet threshold — so it is
         // now REJECTED like any other near-silent capture (the old
@@ -297,7 +291,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideThrowsQuietRecordingBelowThreshold() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Peak 0.0078125 (exactly 2^-7, Float-exact) is below the 0.01
         // threshold: rejected, previous voice untouched (here: no override was
@@ -310,7 +304,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideAcceptsBufferAtThreshold() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // The boundary is `<`, not `<=`: a peak exactly at the threshold is
         // accepted and normalized to 1.0 at the peak sample.
@@ -326,7 +320,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testVoiceForBoundaryPad15WithOverride() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Pad 15 is the last valid index: voice() must accept it. With an
         // override set, it wins over the kit default.
@@ -345,7 +339,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testSetOverrideNormalizesNegativeOnlyBuffer() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Peak is the maximum *absolute* sample: a buffer whose largest
         // signed value is still negative (peak -0.5) must normalize to
@@ -366,7 +360,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testTriggerWithAutoMappedNotes() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let mapper = makeAutoMappedMinder()
 
@@ -379,7 +373,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testTriggerWithMidVelocity() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let mapper = makeAutoMappedMinder()
 
@@ -393,7 +387,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testTriggerWithVelocityZeroReturnsNil() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let mapper = makeAutoMappedMinder()
 
@@ -404,7 +398,7 @@ final class VoicePoolTests: XCTestCase {
     }
 
     func testTriggerWithUnmappedNoteReturnsNil() throws {
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         let mapper = makeAutoMappedMinder()
 

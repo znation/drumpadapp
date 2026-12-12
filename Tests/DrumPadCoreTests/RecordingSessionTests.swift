@@ -7,13 +7,6 @@ final class RecordingSessionTests: XCTestCase {
 
     // MARK: - Helper
 
-    /// Creates a VoicePool with a default kit assignment for testing.
-    private func makePool() throws -> VoicePool {
-        // Use the default kit (pads 0–15 map to KitSound cases in order).
-        let kit = KitAssignment.defaultKit
-        return try VoicePool(sampleRate: 48000.0, kitAssignment: kit.mapping)
-    }
-
     /// Arms recording on pad 3 by pressing at time 0 and ticking past the
     /// long-press threshold (0.6 s). Use in tests that need an active recording
     /// without caring about the arm transition's return value.
@@ -36,7 +29,7 @@ final class RecordingSessionTests: XCTestCase {
         line: UInt = #line
     ) throws -> (session: RecordingSession, pool: VoicePool) {
         let session = RecordingSession()
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
         armRecordingOnPad3(session)
         // Arming must actually take: commit ends the recording regardless of
         // its outcome, so without this check a silently-failed arm would let
@@ -244,7 +237,7 @@ final class RecordingSessionTests: XCTestCase {
 
     func testCommitWhileRecordingEndsAndOverrides() throws {
         let session = RecordingSession()
-        let pool = try makePool()
+        let pool = try makeDefaultKitPool()
 
         // Start recording pad 3.
         armRecordingOnPad3(session)
