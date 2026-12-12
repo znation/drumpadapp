@@ -21,15 +21,6 @@ import Foundation
 
 final class StoreScreenshotsGroundingTests: XCTestCase {
 
-    /// Collapses every whitespace run to a single space: the doc wraps
-    /// lines mid-citation, so a citation split across lines still matches
-    /// the file path it names.
-    private func normalized(_ text: String) -> String {
-        text.components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
     /// Test A — every backtick-quoted token in the doc that contains a `/`
     /// and ends in `.swift`, `.plist`, or `.md` must resolve to an existing
     /// file relative to the repo root. Catches a move or rename of any

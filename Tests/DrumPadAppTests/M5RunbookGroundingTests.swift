@@ -16,15 +16,6 @@ import XCTest
 
 final class M5RunbookGroundingTests: XCTestCase {
 
-    /// Collapses every whitespace run in the doc to a single space: the
-    /// runbook wraps lines mid-citation, so a citation pinned against the
-    /// raw text would break on a harmless rewrap.
-    private func normalized(_ text: String) -> String {
-        text.components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
     /// The citation table: the exact string the runbook cites, the file that
     /// must ground it, and the tokens that file must still carry. The doc
     /// check pins the citation's presence; the file check pins that the

@@ -3,7 +3,9 @@
 // the CI workflow, the `Tools/` asset generators, the shipping manifests
 // and the plist-reading grounding pins, the Sources import allowlist). The walk-up from `#filePath` was a private
 // copy inside each of those files; it lives here once so the depth cannot
-// drift apart. Every consumer sits in `Tests/DrumPadAppTests/`, so this
+// drift apart. Also hosts `normalized(_:)` (whitespace-collapsing for
+// grounding-test substring matches) and `loadPlist(_:)` (plist parse guard).
+// Every consumer sits in `Tests/DrumPadAppTests/`, so this
 // file's own `#filePath` anchors the same root for all of them.
 
 import Foundation
@@ -44,6 +46,18 @@ func loadPlist(_ relativePath: String) throws -> [String: Any] {
         return [:]
     }
     return dict
+}
+
+/// Whitespace-normalizes a text: splits on whitespace/newline boundaries,
+/// drops empty segments, and joins with single spaces. The grounding tests
+/// that substring-match a doc against code tokens use this so line-wrap or
+/// indentation differences do not cause false failures. The M5-runbook and
+/// store-screenshot pin files each used to carry a private copy; it lives here
+/// once so the normalization cannot drift apart between them.
+func normalized(_ text: String) -> String {
+    text.components(separatedBy: .whitespacesAndNewlines)
+        .filter { !$0.isEmpty }
+        .joined(separator: " ")
 }
 
 /// Counts the lines of a checked-in file's text: the number of `\n` characters,
