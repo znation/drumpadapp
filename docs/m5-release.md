@@ -48,6 +48,7 @@ after the bump.
   `CURRENT_PROJECT_VERSION` per §1).
 - App Store Connect privacy report: answer **"Data Not Collected"** — this is §12 criterion 6,
   and it is backed by `DrumPad/PrivacyInfo.xcprivacy`'s empty tracking/collected arrays.
+- App Store listing text: draft in `docs/store-listing.md` — the App name, Subtitle, Description, Keywords, and What's New to paste into App Store Connect at the text-fields step.
 
 ## 4. §12 criteria board
 

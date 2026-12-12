@@ -8,6 +8,8 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Open
 
+- `swift test` red on main: `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` fails — docs/invariants-appstate.md is 702 lines vs the 700 cap (047aba6b grew the file from 699 to 702 lines; observed on a clean worktree of main's tip 6d333314 on 2026-12-11). Trim or split the file to get under the cap (found by the feature role 2026-12-11)
+
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
   **Needs review 2026-12-09 by director: the diff rule is harness-side — verified no diff-rule logic,
   gate config, or repo knob exists in this repo, and both cited commits (8ac01ab1: BUGS-FIXED.md +8 /
