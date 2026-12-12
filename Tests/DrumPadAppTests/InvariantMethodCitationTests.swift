@@ -23,7 +23,7 @@ struct MethodCitation {
 }
 
 /// The stdlib/system APIs the corpus cites in prose that have no in-repo
-/// declaration. Verified 2026-12-11 by scan: exactly these five names
+/// declaration. Verified 2026-12-11 by scan: exactly these six names
 /// among all cited method names resolve to nothing under `Sources/` or
 /// `Tests/`. A *new* stdlib citation fails the suite loudly — add it here
 /// deliberately (with its API named) or fix the citation.
