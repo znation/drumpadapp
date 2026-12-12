@@ -9,7 +9,7 @@ import Foundation
 import XCTest
 
 /// The invariants corpus cap: every `docs/invariants*.md` file stays under this many
-/// lines. The split's largest file (invariants-appstate.md) lands ~677, so the cap leaves
+/// lines. The corpus's largest file (invariants-app-layer.md) lands ~473, so the cap leaves
 /// growth room while still failing drift back toward one oversized file.
 private let invariantsFileLineCap = 700
 
