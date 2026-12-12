@@ -382,14 +382,6 @@ final class AppStateRecordGestureTests: XCTestCase {
         await assertFreshGestureArmsAndCommits(kit)
     }
 
-    /// The wiring half of the interruption guarantee, which lives in
-    /// `AudioBringUp.startEngine` (the body `AppState.startEngine` forwards
-    /// to): when the recovery object is a
-    /// `SystemAudioInterruptionRecovery`, startEngine must attach its
-    /// `onInterruptionBegan` hook to this state's `abortRecordGesture()`.
-    /// Firing the wired hook (what an iOS BEGAN interruption does) discards
-    /// the armed capture exactly like the direct abort pinned above — the
-    /// hook, not the observer, is what this test exercises.
     /// The shared opening for the three startEngine hook-wiring tests below:
     /// start the kit's state engine with a fresh
     /// `SystemAudioInterruptionRecovery` and hand back the recovery, so the
@@ -407,6 +399,14 @@ final class AppStateRecordGestureTests: XCTestCase {
         return recovery
     }
 
+    /// The wiring half of the interruption guarantee, which lives in
+    /// `AudioBringUp.startEngine` (the body `AppState.startEngine` forwards
+    /// to): when the recovery object is a
+    /// `SystemAudioInterruptionRecovery`, startEngine must attach its
+    /// `onInterruptionBegan` hook to this state's `abortRecordGesture()`.
+    /// Firing the wired hook (what an iOS BEGAN interruption does) discards
+    /// the armed capture exactly like the direct abort pinned above — the
+    /// hook, not the observer, is what this test exercises.
     func testStartEngineWiresInterruptionBeganHookToAbortRecordGesture() async throws {
         let kit = try makeKit()
         await armPad3(kit)
