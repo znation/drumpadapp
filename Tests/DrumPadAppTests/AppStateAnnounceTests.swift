@@ -16,8 +16,7 @@ final class AppStateAnnounceTests: XCTestCase {
     // MARK: - Remap learn
 
     func testStartLearningAnnouncesArmedOnceAndInvalidPadAnnouncesNothing() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makeState(clock: Clock(), announcer: announcer)
+        let (state, announcer) = try makeAnnouncingState()
 
         state.startLearning(pad: 3)
         XCTAssertEqual(announcer.announcements,
@@ -29,8 +28,7 @@ final class AppStateAnnounceTests: XCTestCase {
     }
 
     func testStopLearningAnnouncesStoppedOnceAndDisarmedStopAnnouncesNothing() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makeState(clock: Clock(), announcer: announcer)
+        let (state, announcer) = try makeAnnouncingState()
 
         state.stopLearning()  // already disarmed: no announcement
         XCTAssertEqual(announcer.announcements, [])
@@ -50,8 +48,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// `learningPad` goes nil — a second `stopLearning` then announces
     /// nothing (the bind already disarmed).
     func testLearnBindAnnouncesOnceAndDisarmsSilently() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let (state, announcer) = try makeAnnouncingPreconnectedState()
 
         state.startLearning(pad: 3)
         XCTAssertNil(state.feed(note: 1, velocity: 100),
@@ -70,8 +67,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// inside the `do` block after the velocity/note guards, so a release
     /// leaves learn mode armed and silent.
     func testLearnVelocityZeroReleaseAnnouncesNothing() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let (state, announcer) = try makeAnnouncingPreconnectedState()
 
         state.startLearning(pad: 0)
         XCTAssertNil(state.feed(note: 1, velocity: 0))
@@ -166,8 +162,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// nothing. (A dropped guard would start the sweep and fire the start
     /// announcement, failing here.)
     func testToggleTestSweepGuardRefusalAnnouncesNothing() async throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makeState(clock: Clock(), announcer: announcer)
+        let (state, announcer) = try makeAnnouncingState()
 
         await state.recordPress(pad: 3)  // pending long-press, not armed
         XCTAssertNil(state.recordingPad, "the press is pending, not armed")
@@ -187,8 +182,7 @@ final class AppStateAnnounceTests: XCTestCase {
     // MARK: - Remap reset
 
     func testClearRemapAnnouncesReset() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makeState(clock: Clock(), announcer: announcer)
+        let (state, announcer) = try makeAnnouncingState()
 
         state.clearRemap()
         XCTAssertEqual(announcer.announcements, [AccessibilityAnnouncement.remapReset])
@@ -201,6 +195,24 @@ final class AppStateAnnounceTests: XCTestCase {
     /// `testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent`). Pre-
     /// registering the same endpoint id spends that flip before discovery so
     /// this test pins only the mapping announcements.
+    /// A fresh state over a fresh `RecordingAnnouncer`: the announcer-only
+    /// preamble the announce tests share, in one place — the state-based
+    /// sibling of `makeAnnouncingKit()`. The helper's body is the one
+    /// remaining copy of the block.
+    private func makeAnnouncingState() throws -> (state: AppState, announcer: RecordingAnnouncer) {
+        let announcer = RecordingAnnouncer()
+        let state = try makeState(clock: Clock(), announcer: announcer)
+        return (state, announcer)
+    }
+
+    /// `makePreconnectedState` over a fresh `RecordingAnnouncer` — the same
+    /// announcer-only preamble deduped for the pre-connected variant.
+    private func makeAnnouncingPreconnectedState() throws -> (state: AppState, announcer: RecordingAnnouncer) {
+        let announcer = RecordingAnnouncer()
+        let state = try makePreconnectedState(announcer: announcer)
+        return (state, announcer)
+    }
+
     private func makePreconnectedState(announcer: RecordingAnnouncer,
                                        clock: Clock = Clock()) throws -> AppState {
         let state = try makeState(clock: clock, announcer: announcer)
@@ -214,8 +226,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// before the 16th announce nothing, and the feed completing the 16th
     /// distinct note adds `mappingComplete`.
     func testMappingCompletionAnnouncesOnceOnRealFlip() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let (state, announcer) = try makeAnnouncingPreconnectedState()
 
         for note in 1...15 {
             XCTAssertNil(state.feed(note: note, velocity: 100))
@@ -231,8 +242,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// announce nothing — the announcement fires once per real flip, never
     /// per sync (a bug announcing on every `mapped == true` sync fails here).
     func testMappedStrikesAndNoOpSyncsAnnounceNothing() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let (state, announcer) = try makeAnnouncingPreconnectedState()
         discover(with: state)
         XCTAssertEqual(announcer.announcements.count, 2,
                        "connection + one mapping announcement")
@@ -250,8 +260,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// mapping announcement — and a later completion of discovery then
     /// announces `mappingComplete` once.
     func testClearRemapIsSilentOnMappingAndLaterCompletionAnnouncesOnce() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let (state, announcer) = try makeAnnouncingPreconnectedState()
 
         state.clearRemap()
         XCTAssertFalse(state.isMapped)
@@ -274,8 +283,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// never observably drops, so no extra mapping announcement fires — the
     /// reset announcement is the only new one.
     func testClearRemapAfterCompletionReMapsSilentlyWithoutExtraAnnouncement() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makePreconnectedState(announcer: announcer)
+        let (state, announcer) = try makeAnnouncingPreconnectedState()
         discover(with: state)
         XCTAssertEqual(announcer.announcements.count, 2)
 
@@ -322,8 +330,7 @@ final class AppStateAnnounceTests: XCTestCase {
     /// endpoint's disappearance announces the disconnect once — a repeat
     /// disappearance (unknown id) is silent.
     func testConnectionFlipsAnnounceOnceEachAndRepeatsAreSilent() throws {
-        let announcer = RecordingAnnouncer()
-        let state = try makeState(clock: Clock(), announcer: announcer)
+        let (state, announcer) = try makeAnnouncingState()
 
         state.midiEndpointAppeared(id: "e1", name: "SMC-PAD")
         XCTAssertEqual(announcer.announcements,
