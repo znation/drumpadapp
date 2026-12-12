@@ -43,6 +43,25 @@ final class MIDILinkTests: XCTestCase {
         return buffer
     }
 
+    /// The deliver tests' opening: a fresh state and a link wired to it.
+    private func makeDeliverFixture() throws -> (AppState, MIDILink) {
+        let state = try makeState(clock: Clock())
+        return (state, MIDILink(appState: state))
+    }
+
+    /// Builds a MIDIPacketList carrying the given messages, delivers it
+    /// through `link.deliver`, and frees the buffer: the buffer exists only
+    /// for this one call, and the deliver tests assert on AppState state,
+    /// never on the raw list. Tests that inspect the list itself (the
+    /// two-packet walk's `numPackets` precondition, the `rawBytes` tests)
+    /// keep their manual `makePacketList` buffer.
+    private func deliver(_ link: MIDILink, _ messages: [[UInt8]],
+                         identity: SourceIdentity? = nil) {
+        let buffer = makePacketList(messages)
+        defer { buffer.deallocate() }
+        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: identity)
+    }
+
     /// Awaits the first value from `publisher` that satisfies `matches`,
     /// then cancels the subscription. Both await helpers below share this
     /// continuation-and-cancel scaffolding.
@@ -73,52 +92,41 @@ final class MIDILinkTests: XCTestCase {
     }
 
     func testDeliverExtractsSinglePacketBytesIntoMidiData() async throws {
-        let state = try makeState(clock: Clock())
-        let link = MIDILink(appState: state)
+        let (state, link) = try makeDeliverFixture()
         XCTAssertEqual(state.connectionStatus, .disconnected)
         // 16 note-ons in one packet (48 bytes): extraction that drops or
         // misaligns any byte cannot complete discovery and auto-map.
-        let buffer = makePacketList([noteOnBytes(Array(1...16))])
-        defer { buffer.deallocate() }
-        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        deliver(link, [noteOnBytes(Array(1...16))])
         await awaitStatus(state)
         XCTAssertTrue(state.isMapped)
         // A second delivery striking note 1 (the smallest distinct note)
         // flashes its mapped pad 0 — proving the first stream's mapping took.
-        let strike = makePacketList([noteOnBytes([1])])
-        defer { strike.deallocate() }
-        link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        deliver(link, [noteOnBytes([1])])
         await awaitFlash(state)
         XCTAssertTrue(state.flashingPads.contains(0))
     }
 
     func testDeliverConcatenatesMultiplePacketsInOrder() async throws {
-        let state = try makeState(clock: Clock())
-        let link = MIDILink(appState: state)
+        let (state, link) = try makeDeliverFixture()
         // 16 note-ons split across three packets; only the concatenation in
         // packet order forms the full 16-note discovery stream.
         let notes = Array(1...16)
-        let buffer = makePacketList([
+        deliver(link, [
             noteOnBytes(Array(notes[0..<5])),
             noteOnBytes(Array(notes[5..<11])),
             noteOnBytes(Array(notes[11..<16])),
         ])
-        defer { buffer.deallocate() }
-        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
         await awaitStatus(state)
         XCTAssertTrue(state.isMapped)
         // note 16 → pad 15 (ascending order across the concatenated packets):
         // striking it after mapping flashes the last pad.
-        let strike = makePacketList([noteOnBytes([16])])
-        defer { strike.deallocate() }
-        link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        deliver(link, [noteOnBytes([16])])
         await awaitFlash(state)
         XCTAssertTrue(state.flashingPads.contains(15))
     }
 
     func testDeliverWalksVariableLengthPacketsInOrder() async throws {
-        let state = try makeState(clock: Clock())
-        let link = MIDILink(appState: state)
+        let (state, link) = try makeDeliverFixture()
         // A genuine TWO-packet list: MIDIPacketListAdd starts a new packet for
         // data following a sysex terminator, and CoreMIDI packs packets
         // variable-length — the next packet begins at &data[length] rounded up
@@ -140,9 +148,7 @@ final class MIDILinkTests: XCTestCase {
         XCTAssertTrue(state.isMapped)
         // note 16 lives in the SECOND packet: it maps to pad 15, and striking
         // it after mapping flashes that pad.
-        let strike = makePacketList([noteOnBytes([16])])
-        defer { strike.deallocate() }
-        link.deliver(strike.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        deliver(link, [noteOnBytes([16])])
         await awaitFlash(state)
         XCTAssertTrue(state.flashingPads.contains(15))
     }
@@ -155,12 +161,9 @@ final class MIDILinkTests: XCTestCase {
     /// leave the endpoint registered under "unknown", so the disappearance
     /// of "pad-abc" would not reconnect-status-flip and this test fails.
     func testDeliverWithIdentityRoutesIdAndNameToAppState() async throws {
-        let state = try makeState(clock: Clock())
-        let link = MIDILink(appState: state)
+        let (state, link) = try makeDeliverFixture()
         let identity = SourceIdentity(id: "pad-abc", name: "SMC-PAD Mini")
-        let buffer = makePacketList([noteOnBytes(Array(1...16))])
-        defer { buffer.deallocate() }
-        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: identity)
+        deliver(link, [noteOnBytes(Array(1...16))], identity: identity)
         await awaitStatus(state)
         // The identity's name — not the "MIDI source" default — is the
         // endpoint name the session registered.
@@ -178,21 +181,15 @@ final class MIDILinkTests: XCTestCase {
     /// connection carries no refCon — falls back to the documented defaults:
     /// endpoint id "unknown", endpoint name "MIDI source".
     func testDeliverWithNilIdentityUsesDefaultSourceName() async throws {
-        let state = try makeState(clock: Clock())
-        let link = MIDILink(appState: state)
-        let buffer = makePacketList([noteOnBytes(Array(1...16))])
-        defer { buffer.deallocate() }
-        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        let (state, link) = try makeDeliverFixture()
+        deliver(link, [noteOnBytes(Array(1...16))])
         await awaitStatus(state)
         XCTAssertEqual(state.connectedControllerName, "MIDI source")
     }
 
     func testDeliverEmptyPacketListReachesNoSeam() async throws {
-        let state = try makeState(clock: Clock())
-        let link = MIDILink(appState: state)
-        let buffer = makePacketList([])
-        defer { buffer.deallocate() }
-        link.deliver(buffer.assumingMemoryBound(to: MIDIPacketList.self), identity: nil)
+        let (state, link) = try makeDeliverFixture()
+        deliver(link, [])
         // deliver returns early on an empty byte stream: no seam fires, so
         // give the (non-)delivery one main-actor turn and assert silence.
         await Task.yield()
