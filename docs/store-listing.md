@@ -78,6 +78,12 @@ Policy URL: point App Store Connect's "Privacy Policy URL" at the hosted copy of
 `docs/privacy-policy.md` (the repo-side draft — fill in its effective date and
 contact, host it, then paste the URL during the M5 pass). It is not duplicated here.
 
+## Support
+
+Support URL: point App Store Connect's "Support URL" at the hosted copy of
+`docs/support-page.md` (the repo-side draft — fill in its contact, host it, then paste
+the URL during the M5 pass). It is not duplicated here.
+
 ## Pricing
 
 Pricing — user's decision (PLAN.md §14): **free** or **$2.99 one-time**, no IAP or

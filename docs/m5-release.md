@@ -49,6 +49,7 @@ after the bump.
 - App Store Connect privacy report: answer **"Data Not Collected"** — this is §12 criterion 6,
   and it is backed by `DrumPad/PrivacyInfo.xcprivacy`'s empty tracking/collected arrays.
 - App Store listing text: draft in `docs/store-listing.md` — the App name, Subtitle, Description, Keywords, and What's New to paste into App Store Connect at the text-fields step.
+- Support URL: draft in `docs/support-page.md` — fill in its contact, host the page (e.g. GitHub Pages or a gist), and paste the URL into App Store Connect's Support URL field.
 
 ## 4. §12 criteria board
 

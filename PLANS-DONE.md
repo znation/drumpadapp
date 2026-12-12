@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The App Store submission kit covers the privacy-policy URL (`docs/privacy-policy.md`), the listing text fields (`docs/store-listing.md`), the screenshots runbook (`docs/store-screenshots.md`), and the reviewer notes (`docs/app-review-notes.md`), but nothing covers App Store Connect's required **Support URL** field — grep of `docs/`, `README.md`, and both archives for "Support URL" finds no mention anywhere, and the M5 runbook's App Store Connect pass (`docs/m5-release.md` §3) lists every other field except it: draft `docs/support-page.md`, the repo-side copy a grown-up can read at that URL, grounded entirely in UI the app already ships (the same repo-drafts/user-hosts division `docs/privacy-policy.md` already established) (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
+
+**Goal.** The M5 submission pass has a drafted Support URL payload: a parent-facing help page in the repo whose every claim corresponds to behavior the shipped app actually has, plus pointers to it from the two docs that walk the user through App Store Connect's fields.
+
+**Approach.** One new doc plus two pointer edits; no code, no tests, no `docs/invariants*.md` changes (the page is prose the user edits and hosts, like `docs/privacy-policy.md` — over-pinning prose is ruled out).
+
+- **`docs/support-page.md`** (new) — follows `docs/privacy-policy.md`'s draft conventions: a DRAFT banner ("not yet hosted"), a `[FILL IN]` contact placeholder, and a line saying the user hosts it (e.g. GitHub Pages/gist) and pastes the URL into App Store Connect's Support URL field during the M5 pass. Content, each section grounded in the named shipped seam:
+  - **What DrumPad is** — one paragraph from the README brief block (16-pad MIDI drum toy for iPad, no accounts, no data collected).
+  - **Connecting the SMC-PAD** — pair inside the app, never in iOS Settings; unpair/recovery and the USB-C zero-setup fallback: ground in `RootViewWording`'s `helpTitle`/`stepBluetoothPairing`/`stepSettingsRecovery`/`stepUSBFallback` statics and `docs/ios-app.md`'s Bluetooth MIDI notes.
+  - **The two permissions, in parent terms** — Microphone (only while holding a pad to record) and Bluetooth (only to discover/receive MIDI): ground in `RootViewWording.micPromptMessage` and `docs/store-listing.md`'s Privacy section.
+  - **Recording** — hold a pad to record, the replacement lasts only this session, nothing is saved or shared: ground in `GrownUpsSheetWording.memoryOnlyLine` and the mic prompt promise.
+  - **When pads stop sounding / Bluetooth is off** — what the app itself tells you (status line, blocker note) and the grown-ups sheet rows a parent can check: ground in `RootViewWording.bluetoothBlockerNote` and `GrownUpsSheetWording.bluetoothBlockerRow`/`staleRemapRow`/`remapShortfallRow` — describe, do not invent remedies beyond the Settings-repair step the app already shows.
+  - **Getting help** — the `[FILL IN]` contact line (same shape as `docs/app-review-notes.md`'s review contact).
+- **`docs/m5-release.md` §3** — add one bullet: point the Support URL field at the hosted copy of `docs/support-page.md` (fill in contact, host, paste), placed with the existing privacy-report and listing-text bullets.
+- **`docs/store-listing.md`** — add a short "Support" section pointing at the draft, shaped like the existing Privacy section's policy-URL line (one sentence + pointer, no duplicated content).
+
+**Files touched.**
+- `docs/support-page.md` (new)
+- `docs/m5-release.md` (one bullet in §3)
+- `docs/store-listing.md` (one short section)
+
+**Acceptance criteria.**
+- `docs/support-page.md` exists and answers the questions a grown-up actually has at a Support URL — what the app is, how to connect the pad, what the two permissions do, what recording does and does not keep, what to try when pads go silent, and how to reach the developer — with the contact left as an explicit `[FILL IN]` placeholder and the host-then-paste instruction present, matching `docs/privacy-policy.md`'s draft shape.
+- Every behavioral claim on the page corresponds to shipped behavior traceable to the named seam (`RootViewWording`/`GrownUpsSheetWording` statics, `docs/ios-app.md`, the README brief): the implementer checks each claim against the cited source and drops or rewords any claim the app does not make (no invented features, no promises beyond the brief — e.g. nothing about cloud, accounts, or settings the app lacks).
+- `docs/m5-release.md` §3 and `docs/store-listing.md` each contain a pointer to the drafted support page, so the M5 pass walks the user through the Support URL field like every other required field.
+- No file outside `docs/` changes and no `docs/invariants*.md` file changes: `swift test` behavior is unchanged (verify with `swift build`; the suite has no doc-content pin over these files — `ShippingManifestTests`/`CIWorkflowTests`/`PrivacyPromiseWordingTests` read `DrumPad/` and `Sources/`, not `docs/store-*`, `docs/m5-release.md`, or a new `docs/support-page.md`).
+
 ### The invariants corpus pins every behavior to tests by name, but nothing verifies the cited tests still exist: `swift test` never fails when a cited test file is renamed, moved, or deleted, or when a cited test function is renamed, leaving `docs/invariants*.md` silently stranding its guarantees — the clean role already had to repoint 4 stale test references by hand after the PadSessionTests/AppStateRecordTests split (PLANS-DONE.md's test-split entry), and the corpus carries 144 backtick-quoted `Tests/…swift` path citations across 49 distinct files plus 503 backtick-quoted `test*` symbol citations, all resolving today (verified 2026-12-11: every cited path exists on disk; the only two `test*`-prefixed tokens that are not functions are `testSweepEnded` and `testSweepInterval`, which resolve as `let`s in `AccessibilityAnnouncer.swift` and `AppState.swift`) — pin the citations the way the repo already pins its other prose guarantees (zero-baggage dependencies, the PLAN.md §6 architecture tree, the pbxproj wiring, the generator assets) (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 **Goal.** A rename, move, or deletion of any test file or test function that `docs/invariants*.md` cites fails `swift test` with a message naming the invariants file, the line, and the dead citation — the docs' test pins stop being able to rot silently. The corpus is the repo's guarantee record ("Pinned by:" appears 128 times across the four invariants files); `InvariantsIndexTests` already pins the index, section ownership, and the 700-line cap, but nothing checks that what the corpus cites still exists.
