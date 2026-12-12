@@ -96,6 +96,45 @@ final class AudioSessionConfigTests: XCTestCase {
         }
     }
 
+    /// The bound's zero edge: a zero bound leaves no wait at all, so the
+    /// timeout must fire at the bound — a misconfigured launch degrades
+    /// immediately instead of waiting the hang out (the unbounded-await
+    /// failure the bound exists for, at its limit).
+    func testZeroBoundFiresTheTimeoutAtTheBound() async throws {
+        let fake = HangingAudioSessionConfig()
+        let started = Date()
+        do {
+            try await fake.configureForPlayRecord(boundedBy: 0)
+            XCTFail("a zero bound must throw the timeout, not wait the hang out")
+        } catch {
+            guard case AudioSessionConfigError.timeout = error else {
+                return XCTFail("expected .timeout, got \(error)")
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2,
+                          "a zero bound must fire at the bound, not wait the hang out")
+    }
+
+    /// The clamp's regression pin: `max(0, timeout)` guards the sleep's
+    /// `UInt64` conversion — without it, a negative bound (e.g. a
+    /// deadline-computed bound that went negative) traps the process at
+    /// launch instead of degrading. With the clamp the negative bound
+    /// behaves as the zero bound: the timeout fires at the bound.
+    func testNegativeBoundBehavesAsTheZeroBoundInsteadOfTrapping() async throws {
+        let fake = HangingAudioSessionConfig()
+        let started = Date()
+        do {
+            try await fake.configureForPlayRecord(boundedBy: -5)
+            XCTFail("a negative bound must throw the timeout, not hang")
+        } catch {
+            guard case AudioSessionConfigError.timeout = error else {
+                return XCTFail("expected .timeout, got \(error)")
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2,
+                          "a negative bound must fire at the clamped bound, not hang")
+    }
+
     /// Compile-time pin: the protocol is `Sendable`, so the existential may
     /// cross into the bounded wrapper's configuration `Task` without a
     /// sending-race warning. The `any Sendable` upcast below fails to
