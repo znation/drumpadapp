@@ -23,6 +23,15 @@ final class AppStateEchoGuardTests: XCTestCase {
         XCTAssertTrue(state.isMapped)
     }
 
+    /// A clock/audio/state triple with USB discovery already completed —
+    /// the opening the five mapped-session echo-guard tests below share.
+    private func makeDiscoveredState() throws
+        -> (clock: Clock, audio: RecordingAudio, state: AppState) {
+        let triple = try makeClockAudioState()
+        discoverOverUSB(triple.state)
+        return triple
+    }
+
     func testEchoFromDifferentEndpointWithinWindowIsDroppedButLogged() throws {
         // Acceptance criteria 1 + 2: the first copy triggers; the second
         // transport's copy 20 ms later plays/flashes nothing yet still
@@ -64,8 +73,7 @@ final class AppStateEchoGuardTests: XCTestCase {
     func testGenuineRehitSameEndpointWithinWindowStillTriggers() throws {
         // Acceptance criterion 3 (first half): the same note from the SAME
         // endpoint within the window is a genuine re-hit, not an echo.
-        let (clock, audio, state) = try makeClockAudioState()
-        discoverOverUSB(state)
+        let (clock, audio, state) = try makeDiscoveredState()
 
         state.midiData(endpointID: "usb", endpointName: "SMC-PAD USB",
                        bytes: noteOnBytes([1]))
@@ -81,8 +89,7 @@ final class AppStateEchoGuardTests: XCTestCase {
         // different endpoint AFTER the window is a new strike — it triggers,
         // and its endpoint becomes the recorded note-on (so a subsequent
         // echo of IT is the one dropped).
-        let (clock, audio, state) = try makeClockAudioState()
-        discoverOverUSB(state)
+        let (clock, audio, state) = try makeDiscoveredState()
 
         state.midiData(endpointID: "usb", endpointName: "SMC-PAD USB",
                        bytes: noteOnBytes([1]))
@@ -111,8 +118,7 @@ final class AppStateEchoGuardTests: XCTestCase {
         // after a same-endpoint strike of note 2, note 3's next strike from
         // BLE (its recorded note-on is from discovery, 60 ms+ earlier) is
         // beyond the window and triggers.
-        let (clock, audio, state) = try makeClockAudioState()
-        discoverOverUSB(state)
+        let (clock, audio, state) = try makeDiscoveredState()
 
         // Note 4 was last struck during discovery (t = 0). A strike 60 ms
         // later from a different endpoint is well beyond the window.
@@ -136,8 +142,7 @@ final class AppStateEchoGuardTests: XCTestCase {
         // consult or write the guard, and still drop in PadSession.handle —
         // no playback, and a following note-on from the OTHER endpoint is
         // still guarded by the last NOTE-ON's record.
-        let (clock, audio, state) = try makeClockAudioState()
-        discoverOverUSB(state)
+        let (clock, audio, state) = try makeDiscoveredState()
 
         state.midiData(endpointID: "usb", endpointName: "SMC-PAD USB",
                        bytes: noteOnBytes([1]))
@@ -176,8 +181,7 @@ final class AppStateEchoGuardTests: XCTestCase {
         // (consuming the strike), and the second transport's echo 20 ms
         // later neither binds nor triggers — learn mode is already disarmed,
         // so without the guard the echo would trigger the mapped pad.
-        let (clock, audio, state) = try makeClockAudioState()
-        discoverOverUSB(state)
+        let (clock, audio, state) = try makeDiscoveredState()
 
         state.startLearning(pad: 5)
         state.midiData(endpointID: "usb", endpointName: "SMC-PAD USB",
