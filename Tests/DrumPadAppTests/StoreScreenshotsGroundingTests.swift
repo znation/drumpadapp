@@ -28,11 +28,8 @@ final class StoreScreenshotsGroundingTests: XCTestCase {
     /// corrected doc now cites by path).
     func testCitedPathsExist() throws {
         let doc = try readRepoText("docs/store-screenshots.md")
-        // Backtick-delimited segments: odd indices are the spans between
-        // pairs of backticks (the `StoreDocGroundingTests` precedent).
         var citedPaths: [String] = []
-        for (index, segment) in doc.components(separatedBy: "`").enumerated()
-        where index % 2 == 1 {
+        for segment in backtickTokens(in: doc) {
             let token = segment.trimmingCharacters(in: .whitespacesAndNewlines)
             if token.contains("/")
                 && (token.hasSuffix(".swift") || token.hasSuffix(".plist")

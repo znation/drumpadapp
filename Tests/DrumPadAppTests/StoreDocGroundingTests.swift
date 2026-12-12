@@ -104,11 +104,8 @@ final class StoreDocGroundingTests: XCTestCase {
     /// a rename or removal fails naming the cited path.
     func testReviewNotesCiteExistingFiles() throws {
         let notes = try readRepoText("docs/app-review-notes.md")
-        // Backtick-delimited segments: odd indices are the spans between
-        // pairs of backticks.
         var citedPaths: [String] = []
-        for (index, segment) in notes.components(separatedBy: "`").enumerated()
-        where index % 2 == 1 {
+        for segment in backtickTokens(in: notes) {
             if (segment.hasPrefix("Sources/") && segment.hasSuffix(".swift"))
                 || segment == "DrumPad/Info.plist" {
                 citedPaths.append(segment)

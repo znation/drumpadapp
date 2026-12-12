@@ -45,11 +45,8 @@ final class M5RunbookGroundingTests: XCTestCase {
     /// fails naming the missing path.
     func testRunbookCitesExistingSourceFiles() throws {
         let doc = try readRepoText("docs/m5-release.md")
-        // Backtick-delimited segments: odd indices are the spans between
-        // pairs of backticks (the `StoreDocGroundingTests` precedent).
         var citedPaths: [String] = []
-        for (index, segment) in doc.components(separatedBy: "`").enumerated()
-        where index % 2 == 1 {
+        for segment in backtickTokens(in: doc) {
             if segment.hasPrefix("Sources/") && segment.hasSuffix(".swift") {
                 citedPaths.append(segment)
             }

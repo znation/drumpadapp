@@ -63,6 +63,21 @@ func normalized(_ text: String) -> String {
         .joined(separator: " ")
 }
 
+/// Extracts the backtick-quoted spans of a text: splitting on the backtick
+/// character, the odd-indexed segments are the ones inside quotes. The
+/// doc-grounding pin files (`LicensesDocGroundingTests`,
+/// `M5RunbookGroundingTests`, `StoreDocGroundingTests`,
+/// `StoreScreenshotsGroundingTests`, `IosAppDocIndexTests`) each used to
+/// spell this parse out per cited-path filter; the extraction lives here
+/// once so the quoted-span convention cannot drift apart between the pins.
+/// The caller owns the per-doc citation filter and failure wording.
+func backtickTokens(in text: String) -> [String] {
+    text.components(separatedBy: "`")
+        .enumerated()
+        .filter { !$0.offset.isMultiple(of: 2) }
+        .map(\.element)
+}
+
 /// Asserts `relativePath` exists at the repo root, failing with `message`.
 /// The doc-grounding pin files (`LicensesDocGroundingTests`,
 /// `M5RunbookGroundingTests`, `StoreDocGroundingTests`,

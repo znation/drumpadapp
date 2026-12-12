@@ -35,12 +35,8 @@ final class LicensesDocGroundingTests: XCTestCase {
     /// rule.
     func testCitedPathsExist() throws {
         let doc = try readRepoText("docs/licenses.md")
-        // Backtick-delimited segments: odd indices are the spans between
-        // pairs of backticks (the `StoreScreenshotsGroundingTests`
-        // precedent).
         var citedPaths: [String] = []
-        for (index, segment) in doc.components(separatedBy: "`").enumerated()
-        where index % 2 == 1 {
+        for segment in backtickTokens(in: doc) {
             for word in segment.split(whereSeparator: { $0.isWhitespace }) {
                 let token = String(word)
                 if token.contains("/")

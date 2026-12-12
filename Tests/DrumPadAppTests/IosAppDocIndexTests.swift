@@ -67,16 +67,6 @@ final class IosAppDocIndexTests: XCTestCase {
             + "\(missing). Update the index to the renamed/moved paths.")
     }
 
-    /// The backtick-quoted spans of a text: splitting on the backtick
-    /// character, the odd-indexed segments are the ones inside quotes
-    /// (the `M5RunbookGroundingTests` extraction precedent).
-    private func backtickTokens(in text: String) -> [String] {
-        text.components(separatedBy: "`")
-            .enumerated()
-            .filter { !$0.offset.isMultiple(of: 2) }
-            .map(\.element)
-    }
-
     /// A token reads as a repo-path citation when it contains `/`, ends in
     /// one of the pinned extensions, and is a single path — a token with
     /// whitespace is a command or prose, not a bare path.
