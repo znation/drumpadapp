@@ -312,7 +312,7 @@ section title lives in exactly one file across the set, and every file stays und
   `onStartFailure` with the refused call's `OSStatus` on both failure paths
   (before returning; the client ref stays 0, so the link stays inert and
   retryable). `AppState` raises `midiStartFailed` from that hook
-  (`noteMIDIStartFailure()`, idempotent), the grown-ups sheet names it
+  (`noteMIDIStartFailure(status:)`, idempotent), the grown-ups sheet names it
   (`GrownUpsSheet.midiStartFailedRow`, rendered above the Bluetooth blocker
   row while the flag is raised), the main screen mirrors the cause with its
   own wording (`RootView.midiStartFailedNote`, see the RootView section in

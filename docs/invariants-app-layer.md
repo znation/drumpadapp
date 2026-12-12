@@ -22,7 +22,7 @@
   renders the exact pinned wording directly after the controller row and
   above the Bluetooth blocker row (root cause first) only while
   `appState.midiStartFailed` is raised — the flag `MIDILink.onStartFailure`
-  raises via `AppState.noteMIDIStartFailure()` and clears on a successful
+  raises via `AppState.noteMIDIStartFailure(status:)` and clears on a successful
   foreground retry (see the MIDILink section in docs/invariants.md). Pinned by
   `testMIDIStartFailedRowOnlyWhenFlagRaised`
   (Tests/DrumPadAppTests/GrownUpsSheetWordingTests.swift).
