@@ -11,7 +11,7 @@ import AVFoundation
 // MARK: - MicPermission seam
 
 /// The microphone-access state the permission seam reports.
-enum MicPermission {
+enum MicPermission: Equatable {
     case granted
     case denied
     case notDetermined

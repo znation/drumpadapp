@@ -13,7 +13,7 @@ import CoreBluetooth
 /// `.poweredOn`) reports no blocker — the row renders only on negatives the
 /// system states plainly, so a host that never reports one degrades to no
 /// row, never a wrong row.
-enum BluetoothBlocker {
+enum BluetoothBlocker: Equatable {
     /// The user denied or restricted Bluetooth for the app (Settings app).
     case denied
     /// The device's Bluetooth radio is off or unsupported.
