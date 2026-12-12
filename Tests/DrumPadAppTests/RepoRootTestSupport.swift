@@ -49,11 +49,14 @@ func loadPlist(_ relativePath: String) throws -> [String: Any] {
 }
 
 /// Whitespace-normalizes a text: splits on whitespace/newline boundaries,
-/// drops empty segments, and joins with single spaces. The grounding tests
-/// that substring-match a doc against code tokens use this so line-wrap or
-/// indentation differences do not cause false failures. The M5-runbook and
-/// store-screenshot pin files each used to carry a private copy; it lives here
-/// once so the normalization cannot drift apart between them.
+/// drops empty segments, and joins with single spaces. The M5-runbook and
+/// store-screenshot pin files use it for their doc-vs-code substring matches
+/// so line-wrap or indentation differences do not cause false failures; each
+/// used to carry a private copy, and it lives here once so the normalization
+/// cannot drift apart between the two. `StoreDocGroundingTests` deliberately
+/// keeps its own private near-variant that also unescapes the docs' escaped
+/// quotes (`\"`) — the two must not be merged: this shared one does not
+/// unescape.
 func normalized(_ text: String) -> String {
     text.components(separatedBy: .whitespacesAndNewlines)
         .filter { !$0.isEmpty }
