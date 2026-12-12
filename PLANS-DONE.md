@@ -41,7 +41,7 @@ Deliberately not pinned: §1's "empty tracking-domain and collected-data-type li
 - Renaming `Sources/DrumPadApp/MicPermission.swift` (temporarily) turns the suite red naming the missing cited path from `docs/app-review-notes.md`.
 - The test asserts both directions (doc contains snippet AND static output contains snippet); a one-direction check is a defect — a wording-only edit must not pass.
 
-### The M0 capture log-line contract lives in three files — the `OSLogMIDIDiagnostics` format strings in `Sources/DrumPadApp/MIDIDiagnostics.swift`, the "What each mirrored line means" table in `docs/m0-capture.md`, and the `line.contains(…)` scan substrings in `Tools/m0_capture_report.swift` — and nothing pins them together: a wording change at any one site leaves the suite green and turns the user's M0 hardware session into a silently empty report (planned 2026-12-11 by the plan role — done 2026-12-11 by the feature role)
+### The M0 capture log-line contract lives in three files — the `OSLogMIDIDiagnostics` format strings in `Sources/DrumPadApp/MIDIDiagnostics.swift`, the "What each mirrored line means" table in `docs/m0-capture.md`, and the `line.contains(…)` scan substrings in `Tools/m0_capture_report.swift` — and nothing pins them together: a wording change at any one site leaves the suite green and turns the user's M0 hardware session into a silently empty report (planned 2026-12-11 by the plan role) — done 2026-12-11 by the feature role
 
 Goal: the three sites that define the four M0 capture log formats agree, permanently — a change
 to the logger wording, the runbook table, or the tool's scan substrings turns `swift test` red
