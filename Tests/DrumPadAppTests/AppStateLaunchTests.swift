@@ -145,9 +145,7 @@ final class AppStateLaunchTests: XCTestCase {
         // session — no manual `tickFlashExpiry()` call anywhere in the test.
         let launch = AppStateLaunch()
         guard let state = await settledState(launch, "the flash-expiry launch") else { return }
-        for note in 1...16 {
-            state.feed(note: note, velocity: 100) // discovery
-        }
+        discover(with: state)
         XCTAssertNotNil(state.feed(note: 5, velocity: 100))
         XCTAssertTrue(state.flashingPads.contains(4))
 
@@ -356,9 +354,7 @@ final class AppStateLaunchTests: XCTestCase {
         let fake = FakeAudioSessionConfig()
         let state = try await AppState.launch(audioSession: fake)
         XCTAssertEqual(fake.configureCalls, 1)
-        for note in 1...16 {
-            state.feed(note: note, velocity: 100) // discovery
-        }
+        discover(with: state)
         XCTAssertNotNil(state.feed(note: 5, velocity: 100)) // mapped strike plays
     }
 
@@ -367,9 +363,7 @@ final class AppStateLaunchTests: XCTestCase {
         // the engine failure uses: no trap, the grid still renders state.
         let (fake, state) = try await makeDegradedAudioLaunch()
         XCTAssertEqual(fake.configureCalls, 1)
-        for note in 1...16 {
-            state.feed(note: note, velocity: 100) // discovery
-        }
+        discover(with: state)
         XCTAssertNotNil(state.feed(note: 5, velocity: 100))
         XCTAssertTrue(state.flashingPads.contains(4))
         // The degraded state is never silent (BUGS.md, found 2026-12-11):

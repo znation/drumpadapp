@@ -222,9 +222,9 @@ final class AppStateTestSweepTests: XCTestCase {
     /// leave the flag set with the count growing toward 16.)
     func testHardwareStrikeEndsAnInFlightSweep() async throws {
         let (_, audio, state) = try await startSweepAndPark { s in
-            // Discovery feeds 1…16 complete auto-map before the sweep
-            // starts, so the ending strike routes to a real pad.
-            for note in 1...16 { s.feed(note: note, velocity: 100) }
+            // Discovery feeds complete auto-map before the sweep starts,
+            // so the ending strike routes to a real pad.
+            discover(with: s)
             XCTAssertTrue(s.isMapped, "16 discovery feeds complete auto-map")
             s.toggleTestSweep()
         }

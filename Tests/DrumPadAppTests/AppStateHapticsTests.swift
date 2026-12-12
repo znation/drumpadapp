@@ -62,10 +62,8 @@ final class AppStateHapticsTests: XCTestCase {
         let haptics = HapticsSpy()
         let state = try makeState(clock: Clock(), haptics: haptics)
 
-        // Discovery feeds return nil until all 16 pads have been struck.
-        for note in 1...16 {
-            XCTAssertNil(state.feed(note: note, velocity: 100))
-        }
+        // The discovery feeds all return nil until all 16 pads have been struck.
+        discover(with: state)
         XCTAssertEqual(haptics.triggerCount, 0,
                        "a nil outcome is silent; the gate never fires for it")
     }
