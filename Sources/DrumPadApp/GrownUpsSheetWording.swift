@@ -144,7 +144,7 @@ extension GrownUpsSheet {
     /// Recordings row, so a grown-up can read the monitor against the grid —
     /// and "Note 24 · vel 127 · unmapped" when the event mapped to no pad.
     static func activityRow(_ entry: MIDIActivityEntry) -> String {
-        let pad = entry.pad.map { "pad \($0 + 1)" } ?? "unmapped"
+        let pad = entry.pad.map { "pad \(PadDisplay.number(of: $0))" } ?? "unmapped"
         return "Note \(entry.note) · vel \(entry.velocity) · \(pad)"
     }
 
@@ -167,6 +167,6 @@ extension GrownUpsSheet {
         guard !pads.isEmpty else {
             return "No recordings yet — pads play their kit sounds."
         }
-        return "Recorded this session: " + pads.map { String($0 + 1) }.joined(separator: ", ")
+        return "Recorded this session: " + pads.map { String(PadDisplay.number(of: $0)) }.joined(separator: ", ")
     }
 }

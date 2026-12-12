@@ -28,24 +28,24 @@ protocol AccessibilityAnnouncer {
 /// `RootView.padAccessibilityLabel`.
 enum AccessibilityAnnouncement {
     /// Remap learn armed on a 0-based pad index.
-    static func learnArmed(pad: Int) -> String { "Remap learn armed for Pad \(pad + 1)" }
+    static func learnArmed(pad: Int) -> String { "Remap learn armed for Pad \(PadDisplay.number(of: pad))" }
     /// A remap learn bind landed: the hardware note now maps to the 0-based
     /// pad index.
-    static func learnBound(pad: Int) -> String { "Pad \(pad + 1) remapped" }
+    static func learnBound(pad: Int) -> String { "Pad \(PadDisplay.number(of: pad)) remapped" }
     /// Remap learn disarmed.
     static let learnStopped = "Remap learn stopped"
     /// A record gesture armed on a 0-based pad index.
-    static func recordingArmed(pad: Int) -> String { "Recording Pad \(pad + 1)" }
+    static func recordingArmed(pad: Int) -> String { "Recording Pad \(PadDisplay.number(of: pad))" }
     /// A recording committed over a 0-based pad index's sound.
-    static func recordingCommitted(pad: Int) -> String { "Pad \(pad + 1) sound replaced" }
+    static func recordingCommitted(pad: Int) -> String { "Pad \(PadDisplay.number(of: pad)) sound replaced" }
     /// An armed recording's capture discarded by an abort (backgrounding, an
     /// audio interruption, or the MIDI link dropping).
-    static func recordAborted(pad: Int) -> String { "Recording Pad \(pad + 1) stopped — not saved" }
+    static func recordAborted(pad: Int) -> String { "Recording Pad \(PadDisplay.number(of: pad)) stopped — not saved" }
     /// A record gesture's capture failed (a thrown `mic.start()`, a thrown
     /// `mic.stop()`, or a pool-rejected buffer): the recording is lost and
     /// the pad keeps its kit sound.
     static func recordingFailed(pad: Int) -> String {
-        "Recording Pad \(pad + 1) failed — that pad still plays its original sound"
+        "Recording Pad \(PadDisplay.number(of: pad)) failed — that pad still plays its original sound"
     }
     /// The "Test all pads" sweep started.
     static let testSweepStarted = "Testing all pads"

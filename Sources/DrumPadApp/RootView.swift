@@ -146,7 +146,7 @@ struct RootView: View {
                         )
                         // Reading-order identity: top-left pad is 1, labels
                         // run 1…16 row-major, matching the hardware grid.
-                        .overlay(Text("\(index + 1)")
+                        .overlay(Text("\(PadDisplay.number(of: index))")
                             .font(.headline))
                         // VoiceOver identity: "Pad N" matching the visible
                         // number overlay, plus a ", recorded" clause when the

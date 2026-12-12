@@ -91,7 +91,7 @@ extension RootView {
     /// session recording so a blind grown-up browsing the grid hears which
     /// pads were replaced; wording pinned by `RootViewStatusTests`.
     static func padAccessibilityLabel(pad index: Int, recorded: Bool) -> String {
-        recorded ? "Pad \(index + 1), recorded" : "Pad \(index + 1)"
+        recorded ? "Pad \(PadDisplay.number(of: index)), recorded" : "Pad \(PadDisplay.number(of: index))"
     }
 
     /// Named VoiceOver rotor action on a pad cell: "Record" while no

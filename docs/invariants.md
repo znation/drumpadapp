@@ -682,6 +682,7 @@ AppStateLaunch (AppStateLaunch.swift), AppVersion
 (AppVersion.swift), GrownUpsSheetWording
 (GrownUpsSheetWording.swift), PadPressTracker
 (PadPressTracker.swift), RecordPromptGate
-(RecordPromptGate.swift), and RootViewWording
-(RootViewWording.swift). CoverageIndexTests pins this list: a source
+(RecordPromptGate.swift), RootViewWording
+(RootViewWording.swift), and PadDisplay (PadDisplay.swift).
+CoverageIndexTests pins this list: a source
 file the section does not name fails the test.
