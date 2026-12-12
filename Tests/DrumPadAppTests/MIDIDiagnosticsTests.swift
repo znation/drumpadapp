@@ -136,4 +136,23 @@ final class MIDIDiagnosticsTests: XCTestCase {
         XCTAssertTrue(state.flashingPads.contains(4))
         XCTAssertEqual(state.midiActivity.first?.pad, 4)
     }
+
+    /// The default construction's refused-start path: `SilentMIDIDiagnostics`
+    /// is the seam type tests never inject, so its `logStartFailure` runs
+    /// only here. Under default construction a refused MIDI start still
+    /// raises `midiStartFailed` (the launch contract), the silent seam
+    /// completes the call without trapping, and — per the seam's doc
+    /// contract ("never touches routing, playback, or the activity log") —
+    /// the activity log stays empty.
+    func testDefaultSilentBackendCompletesStartFailure() throws {
+        let audio = RecordingAudio()
+        let state = try makeState(clock: Clock(), audio: audio)
+        XCTAssertFalse(state.midiStartFailed)
+        state.noteMIDIStartFailure(status: -50) // any non-noErr refusal
+        XCTAssertTrue(state.midiStartFailed)
+        XCTAssertTrue(state.midiActivity.isEmpty,
+                      "the silent seam must not touch the activity log")
+        XCTAssertEqual(audio.calls.count, 0,
+                       "a refused start plays nothing")
+    }
 }
