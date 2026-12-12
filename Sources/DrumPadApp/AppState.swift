@@ -411,9 +411,9 @@ final class AppState: ObservableObject {
     /// is attached regardless: capture needs microphone access, not the
     /// audio engine.
     ///
-    /// Async end to end: the session activation awaits the system's
-    /// asynchronous activate API (iOS 27+), so launch never blocks the main
-    /// thread on audio hardware; the session-before-engine order is unchanged.
+    /// Async end to end: the session activation is awaited off the main
+    /// thread, so launch never blocks on audio hardware; the
+    /// session-before-engine order is unchanged.
     ///
     /// - Throws: whatever `PadSession.init` throws.
     static func launch(sampleRate: Double = AppState.defaultSampleRate,

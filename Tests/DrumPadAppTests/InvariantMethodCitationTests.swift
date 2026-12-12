@@ -32,6 +32,7 @@ let stdlibMethodCitationExclusions: Set<String> = [
     "double",    // Foundation — `UserDefaults.double(forKey:)`
     "read",      // system stream API — `read(into:)`
     "setActive", // AVFoundation — `AVAudioSession.setActive(_:withOptions:)`
+    "activate",  // AVFoundation — `AVAudioSession.activate(options:completionHandler:)`
     "source",    // CoreMIDI C API — `MIDIEndpointGetSource`-family prose
 ]
 

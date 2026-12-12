@@ -15,9 +15,9 @@ import Foundation
 /// to main-actor use, marked `@unchecked Sendable`).
 protocol AudioSessionConfiguring: Sendable {
     /// Puts the session in play-and-record and activates it, awaiting the
-    /// system's asynchronous activation so the main thread never blocks on
-    /// audio hardware. Throws when the system refuses; the caller degrades
-    /// to silence (the launch contract).
+    /// activation off the main thread so it never blocks on audio hardware.
+    /// Throws when the system refuses; the caller degrades to silence (the
+    /// launch contract).
     func configureForPlayRecord() async throws
 }
 
@@ -27,8 +27,8 @@ struct NoAudioSessionConfig: AudioSessionConfiguring {
 }
 
 /// Thrown when a session-configuration await ran past its bound without
-/// completing: the system's activation completion never fired, or the
-/// off-main `setActive` never returned. The caller's degrade-to-silence
+/// completing: the off-main `setActive` never returned. The caller's
+/// degrade-to-silence
 /// contract turns the hang into a surfaced, retryable state instead of a
 /// launch that never settles.
 enum AudioSessionConfigError: Error, LocalizedError {
@@ -76,8 +76,7 @@ private final class FirstResolver: @unchecked Sendable {
 extension AudioSessionConfiguring {
     /// Awaits `configureForPlayRecord()` bounded by `timeout` seconds.
     ///
-    /// The system's activation completion (or the off-main `setActive`
-    /// below iOS 27) may never return: an unbounded await would leave
+    /// The off-main `setActive` may never return: an unbounded await would leave
     /// `AppState.launch` showing its ProgressView forever — the app
     /// unusable until a force-quit. Racing the configuration against a
     /// bounded sleep turns that hang into a thrown
@@ -122,9 +121,9 @@ extension AudioSessionConfiguring {
 
 /// Runs `work` on a background queue and awaits the result, so a blocking
 /// synchronous call never executes on (or blocks) the caller's thread. Used
-/// by the below-iOS-27 activation path, where the only available API —
-/// synchronous `setActive` — warns and can hang the main thread while audio
-/// hardware responds when called from it.
+/// by the iOS session-activation path: the synchronous `setActive` warns and
+/// can hang the main thread while audio hardware responds when called from
+/// it, so the main thread never executes it.
 func performOffMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
     try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
         DispatchQueue.global(qos: .userInitiated).async {
@@ -143,32 +142,20 @@ import AVFoundation
 /// `AudioSessionConfiguring` backed by `AVAudioSession`: category
 /// `.playAndRecord` with `.defaultToSpeaker` (iPad has no earpiece, and the
 /// speaker route plays even with the hardware mute switch set). Activation
-/// awaits the system's asynchronous activate API on iOS 27+; below iOS 27
-/// there is no asynchronous API, and the synchronous `setActive` warns and
-/// can block the main thread while audio hardware responds when called from
-/// it — so it runs off the main thread via `performOffMain` and is awaited.
+/// runs the synchronous `setActive` off the main thread via `performOffMain`
+/// and awaits it: `setActive` warns and can block the main thread while audio
+/// hardware responds when called from it, so the main thread never executes
+/// it. The completion-handler overload of `AVAudioSession.activate` (the
+/// `options:` variant) is deliberately not used: the CI runner's iOS 26 SDK
+/// marks it unavailable, which fails the workflow's headless xcodebuild step
+/// — the only step that compiles this `#if os(iOS)` path (`swift build`/`swift
+/// test` run on macOS, where this backend is excluded). Revisit when the
+/// runner image ships an SDK that accepts it.
 struct SystemAudioSessionConfig: AudioSessionConfiguring {
     func configureForPlayRecord() async throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-        if #available(iOS 27.0, *) {
-            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-                session.activate(options: []) { activated, error in
-                    if let error {
-                        cont.resume(throwing: error)
-                    } else if activated {
-                        cont.resume()
-                    } else {
-                        cont.resume(throwing: NSError(
-                            domain: NSPOSIXErrorDomain, code: Int(EACCES),
-                            userInfo: [NSLocalizedDescriptionKey:
-                                "Audio session activation failed without an error"]))
-                    }
-                }
-            }
-        } else {
-            try await performOffMain { try session.setActive(true) }
-        }
+        try await performOffMain { try session.setActive(true) }
     }
 }
 #endif

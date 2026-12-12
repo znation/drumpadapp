@@ -1,7 +1,9 @@
-// AudioSessionConfigTests.swift — pins the below-iOS-27 activation guarantee:
-// the synchronous `setActive` path (unavailable asynchronously before iOS 27)
-// must run off the main thread so a launch-time activation cannot block the
-// UI (the `AVAudioSession_iOS.mm` "can lead to UI unresponsiveness" warning).
+// AudioSessionConfigTests.swift — pins the activation guarantee: the
+// synchronous `setActive` path must run off the main thread so a launch-time
+// activation cannot block the UI (the `AVAudioSession_iOS.mm` "can lead to UI
+// unresponsiveness" warning), and the iOS backend must stay clear of the
+// completion-handler activate overload the CI runner's iOS 26 SDK marks
+// unavailable.
 
 import XCTest
 @testable import DrumPadApp
@@ -111,5 +113,20 @@ final class AudioSessionConfigTests: XCTestCase {
         // offending value — here, the bound that elapsed.
         XCTAssertEqual(AudioSessionConfigError.timeout(seconds: 10).localizedDescription,
                        "Audio session activation did not complete within 10.0 seconds")
+    }
+
+    /// The CI runner image's iOS 26 SDK marks the completion-handler
+    /// `activate(options:completionHandler:)` unavailable, which fails the
+    /// workflow's headless xcodebuild step — the only step that compiles the
+    /// `#if os(iOS)` activation path, so the local SDK (newer) and the
+    /// macOS build/test steps never see it. Pin the source clear of that API
+    /// until the runner image ships an SDK that accepts it; reintroducing the
+    /// call turns this test red even though every local gate stays green.
+    func testIOSActivationAvoidsTheRunnerSDKUnavailableActivateOverload() throws {
+        let source = try readRepoText("Sources/DrumPadApp/AudioSessionConfig.swift")
+        XCTAssertFalse(
+            source.contains("activate(options:"),
+            "AudioSessionConfig.swift must not call activate(options:completionHandler:): "
+                + "unavailable in the CI runner's iOS 26 SDK, failing the headless xcodebuild step")
     }
 }

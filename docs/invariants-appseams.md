@@ -144,25 +144,28 @@
   `launchDefaultAudioSessionConfig()`) before starting the playback engine,
   inside the same `do` block: a session failure degrades to the default
   `SilentAudio` exactly like an engine failure. On iOS the backend sets
-  `.playAndRecord` + `.defaultToSpeaker` and activates the session through the
-  system's asynchronous activate API on iOS 27+ (awaited with a continuation —
-  the synchronous `setActive` warns and can block the main thread while audio
-  hardware responds); below iOS 27 there is no asynchronous API, so the
-  synchronous `setActive(true)` runs on a background queue via `performOffMain`
-  and is awaited — the main thread never executes it, which is the call shape
-  the system warning describes. The async seam is why `AppState.launch` is
+  `.playAndRecord` + `.defaultToSpeaker` and activates the session by running
+  the synchronous `setActive(true)` on a background queue via `performOffMain`
+  and awaiting it — `setActive` warns and can block the main thread while
+  audio hardware responds when called from it, so the main thread never
+  executes it, which is the call shape the system warning describes. (The
+  completion-handler `activate(options:completionHandler:)` is not used: the
+  CI runner's iOS 26 SDK marks it unavailable, failing the workflow's headless
+  xcodebuild step — the only step that compiles this iOS-only path; a
+  source-level test pins it out.) The async seam is why `AppState.launch` is
   `async` end to end; the session-before-engine order is unchanged. Every other
   host gets the `NoAudioSessionConfig` no-op. `AppState.init` never touches the
   session (tests and previews stay silent). Manual iPad check: with the
   hardware mute switch set, striking a pad still produces sound, and a
   long-press recording plays back from its pad. `performOffMain` (any platform)
   is pinned by `AudioSessionConfigTests` (work runs off the main thread,
-  result and error propagate); the iOS-27-and-below activation paths themselves
-  need a real device/simulator launch to observe.
+  result and error propagate, and the source stays clear of the runner-SDK
+  unavailable activate overload); the activation path itself needs a real
+  device/simulator launch to observe.
 - The configuration await is bounded (`configureForPlayRecord(boundedBy:)`,
   reached from `startEngine` with `AppState.launch`'s `sessionConfigTimeout:`,
-  default `AppState.defaultSessionConfigTimeout` = 10 s): the system's
-  activation completion may never fire, and an unbounded await would leave
+  default `AppState.defaultSessionConfigTimeout` = 10 s): the off-main
+  `setActive` may never return, and an unbounded await would leave
   launch's ProgressView up forever — the app unusable until a force-quit.
   The first of (configuration result, timeout) wins through a first-resolver
   continuation that resumes exactly once; a timeout throws
