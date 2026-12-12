@@ -1,12 +1,13 @@
 // RepoRootTestSupport.swift — the repo-root locator shared by the text-pin
 // test files that read checked-in repo files at test time (`Package.swift`,
-// the CI workflow, the `Tools/` asset generators, the shipping manifests,
-// the Sources import allowlist). The walk-up from `#filePath` was a private
+// the CI workflow, the `Tools/` asset generators, the shipping manifests
+// and the plist-reading grounding pins, the Sources import allowlist). The walk-up from `#filePath` was a private
 // copy inside each of those files; it lives here once so the depth cannot
 // drift apart. Every consumer sits in `Tests/DrumPadAppTests/`, so this
 // file's own `#filePath` anchors the same root for all of them.
 
 import Foundation
+import XCTest
 
 /// Repo root, found by walking up from this file:
 /// `<root>/Tests/DrumPadAppTests/RepoRootTestSupport.swift`.
@@ -24,6 +25,25 @@ let repoRoot: URL = URL(fileURLWithPath: #filePath)
 func readRepoText(_ relativePath: String) throws -> String {
     try String(contentsOf: repoRoot.appendingPathComponent(relativePath),
                encoding: .utf8)
+}
+
+/// Parses a checked-in plist at `relativePath` (repo-root-relative) into a
+/// top-level dictionary. A file that fails to parse is drift too, so the
+/// failure names the manifest rather than surfacing a raw parse error. The
+/// shipping-manifest, store-screenshot, and privacy-policy pin files each
+/// used to carry a private copy of this loader; it lives here once, so the
+/// parse and the failure wording cannot drift apart between them.
+func loadPlist(_ relativePath: String) throws -> [String: Any] {
+    let data = try Data(
+        contentsOf: repoRoot.appendingPathComponent(relativePath))
+    var format = PropertyListSerialization.PropertyListFormat.xml
+    let object = try PropertyListSerialization.propertyList(
+        from: data, options: [], format: &format)
+    guard let dict = object as? [String: Any] else {
+        XCTFail("\(relativePath) must parse as a top-level plist dictionary")
+        return [:]
+    }
+    return dict
 }
 
 /// Counts the lines of a checked-in file's text: the number of `\n` characters,

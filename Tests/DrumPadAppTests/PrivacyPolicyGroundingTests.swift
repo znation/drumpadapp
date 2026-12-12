@@ -47,22 +47,6 @@ final class PrivacyPolicyGroundingTests: XCTestCase {
             .joined(separator: " ")
     }
 
-    /// Parses a checked-in plist at `relativePath` into a top-level dictionary
-    /// (the `ShippingManifestTests.loadPlist` precedent; that loader is private
-    /// there, so this file keeps its own). A file that fails to parse is drift
-    /// too, so the failure names the manifest.
-    private func loadPlist(_ relativePath: String) throws -> [String: Any] {
-        let data = try Data(contentsOf: repoRoot.appendingPathComponent(relativePath))
-        var format = PropertyListSerialization.PropertyListFormat.xml
-        let object = try PropertyListSerialization.propertyList(
-            from: data, options: [], format: &format)
-        guard let dict = object as? [String: Any] else {
-            XCTFail("\(relativePath) must parse as a top-level plist dictionary")
-            return [:]
-        }
-        return dict
-    }
-
     /// The manifest's required-reason declarations as (category, reasons)
     /// pairs, from `NSPrivacyAccessedAPITypes`.
     private func manifestRequiredReasonPairs() throws -> [(category: String, reasons: [String])] {

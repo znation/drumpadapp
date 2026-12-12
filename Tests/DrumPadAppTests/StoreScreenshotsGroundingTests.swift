@@ -30,21 +30,6 @@ final class StoreScreenshotsGroundingTests: XCTestCase {
             .joined(separator: " ")
     }
 
-    /// Parses a repo-root plist as a top-level dictionary (the
-    /// `ShippingManifestTests.loadPlist` precedent, local to this file).
-    private func loadPlist(_ relativePath: String) throws -> [String: Any] {
-        let url = repoRoot.appendingPathComponent(relativePath)
-        let data = try Data(contentsOf: url)
-        var format = PropertyListSerialization.PropertyListFormat.xml
-        let object = try PropertyListSerialization.propertyList(
-            from: data, options: [], format: &format)
-        guard let dict = object as? [String: Any] else {
-            XCTFail("\(relativePath) must parse as a top-level plist dictionary")
-            return [:]
-        }
-        return dict
-    }
-
     /// Test A — every backtick-quoted token in the doc that contains a `/`
     /// and ends in `.swift`, `.plist`, or `.md` must resolve to an existing
     /// file relative to the repo root. Catches a move or rename of any

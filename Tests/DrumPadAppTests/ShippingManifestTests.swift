@@ -59,22 +59,6 @@ private func requiredReasonViolations(
 /// Pure Foundation plist parsing — no UIKit or iOS-only API, so it runs on
 /// the macOS test host.
 final class ShippingManifestTests: XCTestCase {
-    /// Parses a checked-in plist at `relativePath` into a top-level dictionary.
-    /// A file that fails to parse is drift too, so the failure message names
-    /// the manifest rather than surfacing a raw parse error.
-    private func loadPlist(_ relativePath: String) throws -> [String: Any] {
-        let url = repoRoot.appendingPathComponent(relativePath)
-        let data = try Data(contentsOf: url)
-        var format = PropertyListSerialization.PropertyListFormat.xml
-        let object = try PropertyListSerialization.propertyList(
-            from: data, options: [], format: &format)
-        guard let dict = object as? [String: Any] else {
-            XCTFail("\(relativePath) must parse as a top-level plist dictionary")
-            return [:]
-        }
-        return dict
-    }
-
     /// The permission surface is tiny and named: exactly
     /// `NSMicrophoneUsageDescription` and `NSBluetoothAlwaysUsageDescription`
     /// may exist in `Info.plist` — microphone for recording replacement
