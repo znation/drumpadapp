@@ -77,6 +77,17 @@ func makeKit(permission: MicPermissionProvider = GrantedMicPermissionProvider(),
     return RecordKit(clock: clock, mic: mic, audio: audio, state: state, announcer: announcer)
 }
 
+/// Builds a `RecordKit` over a fresh `RecordingAnnouncer` and returns both,
+/// collapsing the two-line fixture preamble the record gesture/capture/state
+/// tests each inlined:
+/// `let (kit, announcer) = try makeAnnouncingKit()`.
+@MainActor
+func makeAnnouncingKit() throws -> (kit: RecordKit, announcer: RecordingAnnouncer) {
+    let announcer = RecordingAnnouncer()
+    let kit = try makeKit(announcer: announcer)
+    return (kit, announcer)
+}
+
 /// Performs the record gesture's long-press on pad 3: presses at t=0
 /// and ticks at the 0.6 s long-press threshold
 /// (`RecordingSession.longPressThreshold`). Whether the recording arms

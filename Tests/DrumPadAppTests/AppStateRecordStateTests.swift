@@ -221,8 +221,7 @@ final class AppStateRecordStateTests: XCTestCase {
     /// the `recordedPads` mirror. A second consecutive restore reverts
     /// nothing and stays silent.
     func testRestorePadSoundsAnnouncesWhenRecordingsRevert() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         await longPress(kit)
         await releasePastMinimumDuration(kit)
@@ -248,8 +247,7 @@ final class AppStateRecordStateTests: XCTestCase {
     /// A restore on a session with no recordings announces nothing — the
     /// no-op-paths-announce-nothing contract of the seam.
     func testRestorePadSoundsWithoutRecordingsAnnouncesNothing() throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
         // Discovery's feeds already flipped the connection once and
         // completed auto-map once.
         XCTAssertEqual(announcer.announcements, harnessBaselineAnnouncements)

@@ -10,8 +10,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     // MARK: - Capture-start failure
 
     func testCaptureStartFailureEndsGestureWithoutCommit() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
         kit.mic.startError = MicCaptureError.unavailable
         await longPress(kit)
 
@@ -69,8 +68,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// AND surface the failure via `lastCaptureFailed` instead of dropping
     /// the error on the floor. A later successful recording clears the flag.
     func testThrowingCaptureStopEndsGestureAndFlagsTheFailure() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
         kit.mic.stopError = MicCaptureError.unavailable
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
@@ -265,8 +263,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// guard against a corrupt capture reaching playback AND against the
     /// loss going unreported.
     func testOversizedCaptureBufferEndsGestureWithoutCommit() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
         // Pool cap: Int(8.0 * 48_000) = 384_000 samples; one more is too long.
         kit.mic.stopResult = [Float](repeating: 0.5, count: 384_001)
         await longPress(kit)
@@ -286,8 +283,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
     /// refused by the pool's finiteness guard, so nothing commits — and the
     /// loss is reported via `lastCaptureFailed`, never silently discarded.
     func testNonFiniteCaptureBufferEndsGestureWithoutCommit() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
         kit.mic.stopResult = [0.5, Float.nan]
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)

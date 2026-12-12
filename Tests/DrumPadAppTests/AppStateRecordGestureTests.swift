@@ -17,8 +17,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// the 16th discovery feed completes auto-map, announcing
     /// `mappingComplete` once.
     func testRecordArmAndCommitAnnouncePads() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
@@ -90,8 +89,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// capture-failure flag (a discard is intended, not a lost recording). The
     /// pad keeps its kit sound.
     func testTooShortReleaseDiscardsCaptureWithoutCommit() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
@@ -224,8 +222,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// An abort of a real armed capture announces the discarded pad after
     /// the arm announcement, exactly once.
     func testAbortAnnouncesDiscardedPad() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         await longPress(kit)
         XCTAssertEqual(announcer.announcements,
@@ -244,8 +241,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// A pending-candidate abort (below the 0.6 s threshold, `recordingPad`
     /// nil) announces nothing: no real capture was discarded.
     func testPendingCandidateAbortAnnouncesNothing() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         kit.clock.time = 0
         await kit.state.recordPress(pad: 3)
@@ -261,8 +257,7 @@ final class AppStateRecordGestureTests: XCTestCase {
 
     /// An idle abort announces nothing.
     func testIdleAbortAnnouncesNothing() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         await kit.state.abortRecordGesture()
 
@@ -274,8 +269,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// as a task while the connection-flip announcement is synchronous, so
     /// the counts are pinned, not their relative order).
     func testDisconnectAbortAnnouncesDisconnectedAndAbortedPad() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         await longPress(kit)
         XCTAssertEqual(kit.state.recordingPad, 3)
@@ -294,8 +288,7 @@ final class AppStateRecordGestureTests: XCTestCase {
     /// A disconnect with no gesture armed announces only
     /// `controllerDisconnected` — no `recordAborted`.
     func testDisconnectWithNoGestureAnnouncesOnlyDisconnected() async throws {
-        let announcer = RecordingAnnouncer()
-        let kit = try makeKit(announcer: announcer)
+        let (kit, announcer) = try makeAnnouncingKit()
 
         await kit.state.midiEndpointDisappeared(id: "simulated").value
 
