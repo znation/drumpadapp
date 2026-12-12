@@ -188,24 +188,11 @@ final class LicensesDocGroundingTests: XCTestCase {
     /// re-pointing the doc's citation.
     func testCitedFileAnchorsResolveBothDirections() throws {
         let doc = try readRepoText("docs/licenses.md")
-        for (file, anchor) in anchorTable() {
-            let fileText = try readRepoText(file)
-            XCTAssertTrue(
-                fileText.contains(anchor),
-                """
-                docs/licenses.md grounds a claim in \(file)'s \(anchor), but \
-                that file no longer contains \(anchor) — the mechanism was \
-                renamed or removed; correct the provenance record to cite \
-                its successor.
-                """)
-            XCTAssertTrue(
-                doc.contains(file),
-                """
-                docs/licenses.md no longer cites \(file), the source the \
-                \(anchor) claim names — the doc's citation was deleted or \
-                re-pointed; restore it or correct the test.
-                """)
-        }
+        try assertAnchorTableResolvesBothDirections(
+            docPath: "docs/licenses.md",
+            docText: doc,
+            groundsKind: "claim",
+            table: anchorTable())
     }
 
     /// The pairing table, verified resolving at main's tip 2026-12-11:

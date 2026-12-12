@@ -77,6 +77,45 @@ func assertRepoFileExists(_ relativePath: String, _ message: String) {
         message)
 }
 
+/// Pins a grounding doc's (cited file, anchor) table in both directions:
+/// every anchor must still be a substring of its cited file (a rename inside
+/// the file fails) AND the doc must still cite every cited path (deleting or
+/// re-pointing a citation fails). `docPath` names the doc in failure messages;
+/// `groundsKind` is the noun for what the doc grounds ("claim" / "entry").
+/// The caller decides whether `docText` is raw or `normalized(...)` text.
+/// The default `file`/`line` evaluate at the call site, so failures report at
+/// the calling test, not inside the helper. The licenses-doc and
+/// store-screenshots pins each carried a private copy of this loop; it lives
+/// here once so the both-directions semantics cannot drift apart.
+func assertAnchorTableResolvesBothDirections(
+    docPath: String,
+    docText: String,
+    groundsKind: String,
+    table: [(file: String, anchor: String)],
+    file: StaticString = #filePath,
+    line: UInt = #line
+) throws {
+    for (citedFile, anchor) in table {
+        let fileText = try readRepoText(citedFile)
+        XCTAssertTrue(
+            fileText.contains(anchor),
+            """
+            \(docPath) grounds a \(groundsKind) in \(citedFile)'s \(anchor), \
+            but that file no longer contains \(anchor) — the mechanism was \
+            renamed or removed; correct the doc to cite its successor.
+            """,
+            file: file, line: line)
+        XCTAssertTrue(
+            docText.contains(citedFile),
+            """
+            \(docPath) no longer cites \(citedFile), the source the \
+            \(anchor) \(groundsKind) names — the doc's citation was deleted \
+            or re-pointed; restore it or correct the doc.
+            """,
+            file: file, line: line)
+    }
+}
+
 /// Counts the lines of a checked-in file's text: the number of `\n` characters,
 /// plus one more when the text ends in an unfinished last line. The trailing
 /// newline that terminates a file is not a line of its own, so a 700-line file
