@@ -61,6 +61,21 @@ func makeMappedSession() throws -> (PadSession, Clock) {
     return (session, clock)
 }
 
+/// Builds a session as if relaunched from persisted bindings: a fresh
+/// store with `savedBindings` restored, unmapped, caller-controlled clock.
+/// The three relaunch pins in `PadSessionRemapTests` differ only in the
+/// bindings bytes they hand the session (cleared, saved, garbage).
+func makeSessionWithSavedBindings(_ savedBindings: Data) throws -> (PadSession, Clock) {
+    let clock = Clock()
+    let session = try PadSession(
+        sampleRate: 48000,
+        kitAssignment: KitAssignment.defaultKit.mapping,
+        now: { clock.time },
+        savedBindings: savedBindings
+    )
+    return (session, clock)
+}
+
 /// Builds a mapped session with both endpoints live and, at clock time
 /// 1.0, pads 0 and 3 flashing from mapped strikes of notes 1 and 4 on
 /// `endpoint`; asserts the preamble state before returning it.

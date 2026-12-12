@@ -73,13 +73,7 @@ final class PadSessionRemapTests: XCTestCase {
 
         // A relaunch built from those bytes routes strikes by auto-map,
         // not the old manual binding: note 5 → pad 4 (fifth ascending).
-        let clock = Clock()
-        let relaunched = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { clock.time },
-            savedBindings: cleared
-        )
+        let (relaunched, clock) = try makeSessionWithSavedBindings(cleared)
         autoMap(relaunched)
         clock.time = 1.0
         let outcome = relaunched.handle(PadEvent(note: 5, velocity: 100), from: endpoint)
@@ -112,13 +106,7 @@ final class PadSessionRemapTests: XCTestCase {
         let saved = try session.savedBindings()
 
         // Fresh session with saved bindings.
-        let clock = Clock()
-        let restored = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { clock.time },
-            savedBindings: saved
-        )
+        let (restored, clock) = try makeSessionWithSavedBindings(saved)
 
         // Feed notes 1–16 to trigger auto-map, then strike note 50.
         autoMap(restored)
@@ -131,13 +119,7 @@ final class PadSessionRemapTests: XCTestCase {
     }
 
     func testGarbageSavedBindingsBehavesLikeNil() throws {
-        let clock = Clock()
-        let session = try PadSession(
-            sampleRate: 48000,
-            kitAssignment: KitAssignment.defaultKit.mapping,
-            now: { clock.time },
-            savedBindings: Data("garbage".utf8)
-        )
+        let (session, clock) = try makeSessionWithSavedBindings(Data("garbage".utf8))
 
         // Feed 16 notes for auto-map.
         autoMap(session)
