@@ -21,29 +21,34 @@ final class AssetFreshnessTests: XCTestCase {
     // MARK: - App icon
 
     func testIconAssetsMatchGeneratorOutput() throws {
-        let generatedRoot = try runGenerator(script: "make_app_icon.swift")
-        let generated = generatedRoot.appendingPathComponent(
-            "DrumPad/Assets.xcassets/AppIcon.appiconset")
-        let checkedIn = repoRoot.appendingPathComponent(
-            "DrumPad/Assets.xcassets/AppIcon.appiconset")
-        try assertAssetSetMatches(
-            generatedDir: generated,
-            checkedInDir: checkedIn,
-            regenerate: "swift Tools/make_app_icon.swift")
+        try assertAssetSetFresh(script: "make_app_icon.swift",
+                                assetSet: "AppIcon.appiconset")
     }
 
     // MARK: - Launch screen
 
     func testLaunchScreenMatchesGeneratorOutput() throws {
-        let generatedRoot = try runGenerator(script: "make_launch_screen.swift")
+        try assertAssetSetFresh(script: "make_launch_screen.swift",
+                                assetSet: "LaunchScreen.imageset")
+    }
+
+    // MARK: - The freshness contract
+
+    /// Regenerates `Tools/<script>` from the temp copy and pins every asset
+    /// file it wrote against the checked-in set at
+    /// `DrumPad/Assets.xcassets/<assetSet>`. The two freshness tests differ
+    /// only in which generator and which set they pin, so the shared
+    /// path-building and regenerate hint live here once.
+    private func assertAssetSetFresh(script: String, assetSet: String) throws {
+        let generatedRoot = try runGenerator(script: script)
         let generated = generatedRoot.appendingPathComponent(
-            "DrumPad/Assets.xcassets/LaunchScreen.imageset")
+            "DrumPad/Assets.xcassets/\(assetSet)")
         let checkedIn = repoRoot.appendingPathComponent(
-            "DrumPad/Assets.xcassets/LaunchScreen.imageset")
+            "DrumPad/Assets.xcassets/\(assetSet)")
         try assertAssetSetMatches(
             generatedDir: generated,
             checkedInDir: checkedIn,
-            regenerate: "swift Tools/make_launch_screen.swift")
+            regenerate: "swift Tools/\(script)")
     }
 
     // MARK: - Running a generator from a temp copy
