@@ -36,6 +36,37 @@ final class PadSessionRecordTests: XCTestCase {
         XCTAssertEqual(other?.pad, 4)
     }
 
+    func testPendingLongPressDoesNotSuppressStrikesOfItsPad() throws {
+        let (session, clock) = try makeMappedSession()
+
+        // Long-press pad 3 below the 0.6 s threshold: pending, not recording.
+        XCTAssertEqual(session.record(pad: 3, at: 0), .pendingLongPress(pad: 3))
+        XCTAssertNil(session.recordingPad, "a pending press is not a recording")
+        XCTAssertFalse(session.isRecording)
+
+        // The GUI tap seam: a strike of the pending pad plays and flashes —
+        // the child's tap sounds its kit voice while the gesture waits to arm.
+        let struck = session.strike(pad: 3, velocity: 100)
+        XCTAssertNotNil(struck, "a pending long-press must not suppress its pad's strikes")
+        XCTAssertEqual(struck?.pad, 3)
+        XCTAssertTrue(session.isFlashing(pad: 3))
+
+        // The hardware seam: handle() of the pending pad's note (note 4 →
+        // pad 3) routes the same way.
+        let handled = session.handle(PadEvent(note: 4, velocity: 100), from: endpoint)
+        XCTAssertNotNil(handled)
+        XCTAssertEqual(handled?.pad, 3)
+
+        // The contrast the suppression guards rely on: once the gesture arms,
+        // the same strikes ARE suppressed — the guard reads recordingPad, which
+        // is nil only until the threshold.
+        XCTAssertNotNil(session.recordTick(now: 0.7))
+        XCTAssertTrue(session.isRecording)
+        clock.time = 1.0
+        XCTAssertNil(session.strike(pad: 3, velocity: 100))
+        XCTAssertNil(session.handle(PadEvent(note: 4, velocity: 100), from: endpoint))
+    }
+
     func testCommitRecordingMakesPadPlayOverride() throws {
         let (session, clock) = try makeArmedRecordingSession()
 
