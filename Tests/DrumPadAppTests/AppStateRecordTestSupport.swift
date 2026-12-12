@@ -238,6 +238,32 @@ func assertFreshGestureArmsAndCommits(_ kit: RecordKit) async {
     XCTAssertEqual(kit.audio.replaceCalls.count, 1)
     XCTAssertEqual(kit.audio.replaceCalls.first?.pad, 4)
 }
+
+/// The shared supersede tail of the two late-finalization capture tests
+/// (`testThrowingLateFinalization…` and `testRejectedLateCommit…`):
+/// after a newer pad-5 recording was armed while the first capture's
+/// finalization stalled — and then either threw or handed back a buffer
+/// the pool rejected — releasing it commits pad 5's buffer exactly once,
+/// clears the stale `lastCaptureFailed` flag, and ends the gesture.
+/// Resets the gated mic's `stopResult` to the valid default buffer first:
+/// the rejected-late-commit test had set an over-length one for its
+/// rejection scenario, while the throwing test's mic already defaults to
+/// this buffer (the reset is a no-op there).
+@MainActor
+func supersedeStaleFailureWithNewerRecording(_ state: AppState,
+                                                    _ mic: GatedFakeMic,
+                                                    _ audio: RecordingAudio,
+                                                    _ clock: Clock) async {
+    mic.stopResult = [0.5, -0.25]
+    clock.time = 2.6  // release clock past the minimum-duration floor
+    await state.recordRelease()
+    XCTAssertEqual(audio.replaceCalls.count, 1)
+    XCTAssertEqual(audio.replaceCalls.first?.pad, 5)
+    XCTAssertFalse(state.lastCaptureFailed,
+                   "the newer successful commit supersedes the stale failure")
+    XCTAssertNil(state.recordingPad)
+}
+
 /// A mic whose FIRST `stop()` suspends on a gate the test opens AFTER it
 /// starts, then THROWS once the gate opens: models a finalization that
 /// outlives the release call (the user arms a newer gesture during the

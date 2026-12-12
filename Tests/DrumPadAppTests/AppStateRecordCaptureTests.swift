@@ -133,13 +133,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
 
         // The pad-5 recording is untouched by the late throw: releasing it
         // commits its buffer and clears the stale failure flag.
-        clock.time = 2.6  // release clock past the minimum-duration floor
-        await state.recordRelease()
-        XCTAssertEqual(audio.replaceCalls.count, 1)
-        XCTAssertEqual(audio.replaceCalls.first?.pad, 5)
-        XCTAssertFalse(state.lastCaptureFailed,
-                       "the newer successful commit supersedes the stale failure")
-        XCTAssertNil(state.recordingPad)
+        await supersedeStaleFailureWithNewerRecording(state, mic, audio, clock)
     }
 
     /// The background abort discards its capture: the finalization is
@@ -361,14 +355,7 @@ final class AppStateRecordCaptureTests: XCTestCase {
 
         // The pad-5 recording supersedes the reported loss: a successful
         // commit clears the stale flag.
-        mic.stopResult = [0.5, -0.25]
-        clock.time = 2.6  // release clock past the minimum-duration floor
-        await state.recordRelease()
-        XCTAssertEqual(audio.replaceCalls.count, 1)
-        XCTAssertEqual(audio.replaceCalls.first?.pad, 5)
-        XCTAssertFalse(state.lastCaptureFailed,
-                       "the newer successful commit supersedes the stale failure")
-        XCTAssertNil(state.recordingPad)
+        await supersedeStaleFailureWithNewerRecording(state, mic, audio, clock)
     }
 
     // MARK: - Real capture backend shape
