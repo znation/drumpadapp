@@ -179,6 +179,66 @@ final class CIWorkflowTests: XCTestCase {
                             + "docs block = \(docsCommand)")
     }
 
+    /// The fenced command block in `docs/m5-release.md` §2 that follows the
+    /// "Headless Xcode build, exactly as" prose, normalized; nil when the
+    /// docs file, the prose, or a fenced block after it is missing. Shaped
+    /// like `documentedHeadlessBuildCommand()` with the path and prose
+    /// anchor swapped.
+    private func m5RunbookHeadlessBuildCommand() -> String? {
+        guard let text = try? readRepoText("docs/m5-release.md") else { return nil }
+        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
+        guard let proseIndex = lines.firstIndex(where: {
+            $0.contains("Headless Xcode build, exactly as")
+        }) else { return nil }
+        guard let openIndex = lines[(proseIndex + 1)...].firstIndex(where: {
+            $0.trimmingCharacters(in: .whitespaces).hasPrefix("```")
+        }) else { return nil }
+        var block: [String] = []
+        for line in lines[(openIndex + 1)...] {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { break }
+            block.append(line)
+        }
+        guard !block.isEmpty else { return nil }
+        return normalizedCommand(block.joined(separator: "\n"))
+    }
+
+    /// The headless Xcode build command the M5 shipping runbook tells a
+    /// human to run is identical to the one CI runs: the workflow's
+    /// `xcodebuild` `run:` line and the runbook's fenced §2 block are
+    /// normalized the same way (continuations joined, whitespace collapsed)
+    /// and compared, so editing either side without the other turns
+    /// `swift test` red — the shipping pass a human follows at submission
+    /// stays the gate CI actually enforces.
+    func testM5RunbookHeadlessBuildMatchesCi() throws {
+        let xcodeRunLines = codeLines(try loadWorkflowText())
+            .filter { $0.contains("run:") && $0.contains("xcodebuild") }
+        XCTAssertEqual(xcodeRunLines.count, 1,
+                       "CI: exactly one `run:` line may carry `xcodebuild`; "
+                        + "found \(xcodeRunLines.count)")
+        let ciCommand = try XCTUnwrap(
+            xcodeRunLines.first.flatMap { line -> String? in
+                guard let colon = line.range(of: "run:") else { return nil }
+                return normalizedCommand(
+                    String(line[colon.upperBound...])
+                        .trimmingCharacters(in: .whitespaces))
+            },
+            "CI: the `xcodebuild` `run:` line must strip its `run: ` prefix "
+                + "to a command")
+        let docsCommand = try XCTUnwrap(
+            m5RunbookHeadlessBuildCommand(),
+            "docs: docs/m5-release.md §2 must carry a fenced command block "
+                + "following the \"Headless Xcode build, exactly as\" prose")
+        XCTAssertTrue(docsCommand.contains("xcodebuild"),
+                      "docs: the fenced block after \"Headless Xcode build, "
+                          + "exactly as\" must be the xcodebuild command; "
+                          + "found \(docsCommand)")
+        XCTAssertEqual(ciCommand, docsCommand,
+                       "CI: the headless build command in docs/m5-release.md "
+                            + "§2 must be identical to the one CI runs; "
+                            + "workflow run: line = \(ciCommand); "
+                            + "docs block = \(docsCommand)")
+    }
+
     /// Both triggers fire: a `push` restricted to the `main` branch and a
     /// `pull_request` trigger. A workflow that only fires on one of them
     /// leaves the other path unguarded on GitHub.
