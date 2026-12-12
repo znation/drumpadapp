@@ -138,11 +138,7 @@ final class InvariantMethodCitationTests: XCTestCase {
         for dir in ["Sources", "Tests"] {
             declared.formUnion(try declaredNamesUnder(repoRoot.appendingPathComponent(dir).path))
         }
-        let docsDir = repoRoot.appendingPathComponent("docs")
-        let docURLs = try FileManager.default.contentsOfDirectory(at: docsDir, includingPropertiesForKeys: nil)
-            .filter { $0.lastPathComponent.hasPrefix("invariants")
-                        && $0.lastPathComponent.hasSuffix(".md") }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let docURLs = try invariantsDocURLs()
 
         var total = 0
         var missing: [String] = []

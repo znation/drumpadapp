@@ -48,6 +48,22 @@ func loadPlist(_ relativePath: String) throws -> [String: Any] {
     return dict
 }
 
+/// The checked-in `docs/invariants*.md` file URLs, sorted by name —
+/// enumerated from `docs/` so a new per-subsystem invariants file is picked
+/// up without a list to drift. The citation, method-citation, and
+/// test-tree-policy pins each carried a private copy of this enumeration;
+/// it lives here once so the filter and the sort order cannot drift apart.
+/// `InvariantsIndexTests` deliberately keeps its own name-based variant
+/// (it pins link names, not URLs) — do not merge the two.
+func invariantsDocURLs() throws -> [URL] {
+    let docsDir = repoRoot.appendingPathComponent("docs")
+    return try FileManager.default.contentsOfDirectory(
+        at: docsDir, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasPrefix("invariants")
+                    && $0.lastPathComponent.hasSuffix(".md") }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+}
+
 /// Whitespace-normalizes a text: splits on whitespace/newline boundaries,
 /// drops empty segments, and joins with single spaces. The M5-runbook and
 /// store-screenshot pin files use it for their doc-vs-code substring matches

@@ -33,17 +33,6 @@ final class TestTreePolicyTests: XCTestCase {
         return result
     }
 
-    /// The checked-in `docs/invariants*.md` file URLs, sorted — enumerated
-    /// from `docs/` so a new per-subsystem file is picked up without a list
-    /// to drift (same walk `InvariantsIndexTests` does).
-    private func invariantsDocURLs() throws -> [URL] {
-        let docsDir = repoRoot.appendingPathComponent("docs")
-        return try FileManager.default.contentsOfDirectory(at: docsDir, includingPropertiesForKeys: nil)
-            .filter { $0.lastPathComponent.hasPrefix("invariants")
-                        && $0.lastPathComponent.hasSuffix(".md") }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-    }
-
     /// Every `.swift` file under `Tests/` stays under `testsFileLineCap`
     /// lines, so the test tree cannot re-grow into a monolith: a future
     /// cluster bolted onto one themed file fails the suite here, naming the
