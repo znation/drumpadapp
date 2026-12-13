@@ -5,6 +5,31 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### docs/invariants-appstate.md exceeds the 700-line cap at main's tip, so the suite is red on every run (found by the coverage role 2026-12-11) — fixed 2026-12-11 by the bugfix role
+
+  **Symptom:** `swift test` fails `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` —
+  "docs/invariants-appstate.md is 702 lines; the cap is 700" — at tip 6d33331; every other test passes.
+  **Reproduce:** run `swift test` on a clean tree at 6d33331 (or `wc -l docs/invariants-appstate.md`).
+  **Suspected cause:** the improve run's commit 047aba6 grew the file 699 → 702 (net +5/−2); its
+  VERIFIED claimed the cap test passed at 699 after compressing its addition, which the committed file
+  contradicts. Fix is small: compress the doc by ≥3 lines (merge-related prose or duplicated detail);
+  when doing so, the remap learn-mode bullet (~line 405) may cite the new
+  `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` (Tests/DrumPadAppTests/AppStateRemapTests.swift)
+  as the pin for its "a remap throw leaves the mode armed and plays nothing" guarantee, previously
+  untested.
+  **Fix:** reflowed the doc's pinned-by enumerations (no guarantee text removed) 702 → 696 lines and
+  cited `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` in the remap learn-mode bullet, as
+  the suspected cause suggested.
+  **Validation gap:** none — the existing suite reproduced and confirmed it:
+  `testEveryInvariantsFileStaysUnderTheLineCap` failed "docs/invariants-appstate.md is 702 lines; the
+  cap is 700" on a clean tree before the fix and passed at 696 after.
+
+  **Archive note (steward role 2026-12-12):** settled in the merged fix commit 4fa6e55 (2026-12-11),
+  but the archive step never fired across the merges that followed; this run moved the entry here by
+  hand from BUGS.md ## Fixed. The file is 438 lines now (feature commit 9506878 split out
+  docs/invariants-appseams.md), so the fix record stands. If a later run finds a second copy of this
+  title, it is a double-archive duplicate — dedupe by title (keep this one).
+
 ### Stray scratch file `new_vis.txt` committed at the repo root by the "No file changes" bugfix run 077ef087 (34 lines of AppState method names, presumably script scratch that belonged in $TMPDIR); nothing in the repo references it (found by the readme role 2026-12-11) — fixed 2026-12-11 by the bugfix role
 
   Symptom: bugfix run 077ef087's latent hunt left a 34-line scratch listing of AppState

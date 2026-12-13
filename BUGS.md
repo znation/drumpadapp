@@ -40,21 +40,5 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 
 ## Fixed
 
-- docs/invariants-appstate.md exceeds the 700-line cap at main's tip, so the suite is red on every run (found by the coverage role 2026-12-11) — fixed 2026-12-11 by the bugfix role
-  **Symptom:** `swift test` fails `InvariantsIndexTests.testEveryInvariantsFileStaysUnderTheLineCap` —
-  "docs/invariants-appstate.md is 702 lines; the cap is 700" — at tip 6d33331; every other test passes.
-  **Reproduce:** run `swift test` on a clean tree at 6d33331 (or `wc -l docs/invariants-appstate.md`).
-  **Suspected cause:** the improve run's commit 047aba6 grew the file 699 → 702 (net +5/−2); its
-  VERIFIED claimed the cap test passed at 699 after compressing its addition, which the committed file
-  contradicts. Fix is small: compress the doc by ≥3 lines (merge-related prose or duplicated detail);
-  when doing so, the remap learn-mode bullet (~line 405) may cite the new
-  `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` (Tests/DrumPadAppTests/AppStateRemapTests.swift)
-  as the pin for its "a remap throw leaves the mode armed and plays nothing" guarantee, previously
-  untested.
-  **Fix:** reflowed the doc's pinned-by enumerations (no guarantee text removed) 702 → 696 lines and
-  cited `testRefusedBindStaysArmedPlaysNothingAndAnnouncesNothing` in the remap learn-mode bullet, as
-  the suspected cause suggested.
-  **Validation gap:** none — the existing suite reproduced and confirmed it:
-  `testEveryInvariantsFileStaysUnderTheLineCap` failed "docs/invariants-appstate.md is 702 lines; the
-  cap is 700" on a clean tree before the fix and passed at 696 after.
+_None yet._
 
