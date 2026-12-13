@@ -378,14 +378,9 @@ final class MIDILinkStartTests: XCTestCase {
     /// for every backend that relies on the defaults, so each one is
     /// pinned here at its documented contract value.
     func testOmittedEnumerationAndConnectClosuresDefaultToInertNoOps() throws {
-        // Only the required members: everything below this line comes from
-        // the struct's member defaults.
-        let backend = MIDILinkBackend(
-            createClient: { _, _ in (noErr, 0xBEEF) },
-            createPort: { _, _, _ in (noErr, 0x1234) },
-            disposeClient: { _ in },
-            sourceCount: { 1 }
-        )
+        // The backend supplies only the required members: everything the
+        // assertions below read comes from the struct's member defaults.
+        let backend = makeInertMemberDefaultBackend()
 
         // "`nil` when the index is out of range or the endpoint vanished
         // under the enumeration" — the default answers unknown for any index.
@@ -425,12 +420,7 @@ final class MIDILinkStartTests: XCTestCase {
         let state = try makeState(clock: Clock())
         let link = MIDILink(
             appState: state,
-            backend: MIDILinkBackend(
-                createClient: { _, _ in (noErr, 0xBEEF) },
-                createPort: { _, _, _ in (noErr, 0x1234) },
-                disposeClient: { _ in },
-                sourceCount: { 1 }
-            )
+            backend: makeInertMemberDefaultBackend()
         )
         link.start()
 
@@ -441,6 +431,21 @@ final class MIDILinkStartTests: XCTestCase {
         link.rescan()
         XCTAssertEqual(state.connectionStatus, .disconnected,
                        "the default nil source is an enumeration gap, not a connection")
+    }
+
+    /// A MIDILinkBackend supplying only the four required members, so the
+    /// five omitted closures fall back to the struct's member defaults —
+    /// the defaults pinned by
+    /// `testOmittedEnumerationAndConnectClosuresDefaultToInertNoOps` and
+    /// exercised through rescan() by
+    /// `testRescanTreatsDefaultSourceAsAnIncompleteEnumerationGap`.
+    private func makeInertMemberDefaultBackend() -> MIDILinkBackend {
+        MIDILinkBackend(
+            createClient: { _, _ in (noErr, 0xBEEF) },
+            createPort: { _, _, _ in (noErr, 0x1234) },
+            disposeClient: { _ in },
+            sourceCount: { 1 }
+        )
     }
 }
 
