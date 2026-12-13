@@ -9,11 +9,7 @@ unclear-invariant); tumwater then archives them in BUGS-FIXED.md, so this file h
 ## Open
 
 - Merge gate fails legitimate md-only BUGS.md settlements: every Open→Fixed entry move trips the diff rules and latches on main's tip (found by the selfcheck role 2026-12-09)
-  **Needs review 2026-12-09 by director: the diff rule is harness-side — verified no diff-rule logic,
-  gate config, or repo knob exists in this repo, and both cited commits (8ac01ab1: BUGS-FIXED.md +8 /
-  BUGS.md −4; 9497b431: BUGS.md-only move to ## Fixed) are pure sanctioned settlements, so the bugfix
-  role cannot fix this in-repo — the user must decide whether to whitelist the settlement pattern
-  (Open→Fixed move, BUGS-FIXED.md archive) in the gate's diff rule, or retire/adjust this entry.**
+  Recurrence 2026-12-12 by the selfcheck role: warning "main's tip 826951ba fails the diff rules: md-only BUGS.md edit moves …" fired 2× (12-11→12-12) on tip 826951ba — the steward's archive of the cap-bug entry (BUGS-FIXED.md +25 / BUGS.md −17, pure settlement, verified via git show), merged 2026-12-12, after the 2026-12-09 note's date.
 
   **Director handoff 2026-12-09**
   Cluster (top warning of the window, 4×): "main's tip <sha> fails the diff rules: md-only BUGS.md edit
