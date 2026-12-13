@@ -367,5 +367,80 @@ final class MIDILinkStartTests: XCTestCase {
                        "the refused source is retried, not treated as connected")
         XCTAssertEqual(state.connectionStatus, .connected)
     }
+
+    /// The source-enumeration and connect-path closures the struct omits
+    /// default to inert no-ops (the struct doc's stated policy): `source`
+    /// and `stringProperty` answer "unknown" (`nil`), never evidence of
+    /// absence, and the connect path (`connectSource`/`disconnectSource`)
+    /// answers `noErr` while `releaseSourceIdentity` does nothing. A test
+    /// backend that exercises none of them may omit them; if a default
+    /// ever stops being inert, the connect path silently changes behavior
+    /// for every backend that relies on the defaults, so each one is
+    /// pinned here at its documented contract value.
+    func testOmittedEnumerationAndConnectClosuresDefaultToInertNoOps() throws {
+        // Only the required members: everything below this line comes from
+        // the struct's member defaults.
+        let backend = MIDILinkBackend(
+            createClient: { _, _ in (noErr, 0xBEEF) },
+            createPort: { _, _, _ in (noErr, 0x1234) },
+            disposeClient: { _ in },
+            sourceCount: { 1 }
+        )
+
+        // "`nil` when the index is out of range or the endpoint vanished
+        // under the enumeration" — the default answers unknown for any index.
+        XCTAssertNil(backend.source(0),
+                     "the default source must answer unknown (nil), not a ref")
+        XCTAssertNil(backend.source(99))
+
+        // "`nil` when the read fails or the value is not a string" — the
+        // default read fails, so callers treat the source as unknown.
+        XCTAssertNil(backend.stringProperty(0x11, kMIDIPropertyUniqueID),
+                     "the default stringProperty read must fail (nil)")
+        XCTAssertNil(backend.stringProperty(0x11, kMIDIPropertyName))
+
+        // "returns the OSStatus (0 = connected)" — the default connect and
+        // disconnect report success without touching CoreMIDI.
+        XCTAssertEqual(backend.connectSource(0x1234, 0x11, nil), noErr,
+                       "the default connectSource must report noErr")
+        XCTAssertEqual(backend.disconnectSource(0x1234, 0x11), noErr,
+                       "the default disconnectSource must report noErr")
+
+        // The default release is a no-op: it must not crash or trap on any
+        // refCon, including a non-nil one — a backend that never connected
+        // has nothing to release, and the default must not try.
+        backend.releaseSourceIdentity(nil)
+        let fakeRefCon = UnsafeMutableRawPointer.allocate(byteCount: 8, alignment: 8)
+        defer { fakeRefCon.deallocate() }
+        backend.releaseSourceIdentity(fakeRefCon)
+    }
+
+    /// The same defaults, exercised through `rescan()`'s real caller: a
+    /// backend whose `sourceCount` lists one source but omits the rest gets
+    /// the default `source`, which answers `nil` — rescan() must treat that
+    /// as the incomplete-enumeration gap it documents (skip the index,
+    /// connect nothing, evict nothing) rather than crashing or reporting a
+    /// vanished endpoint.
+    func testRescanTreatsDefaultSourceAsAnIncompleteEnumerationGap() throws {
+        let state = try makeState(clock: Clock())
+        let link = MIDILink(
+            appState: state,
+            backend: MIDILinkBackend(
+                createClient: { _, _ in (noErr, 0xBEEF) },
+                createPort: { _, _, _ in (noErr, 0x1234) },
+                disposeClient: { _ in },
+                sourceCount: { 1 }
+            )
+        )
+        link.start()
+
+        // The listed index yields the default nil source: the enumeration is
+        // incomplete, so the pass returns without connecting or evicting —
+        // the status dot stays disconnected rather than reporting a
+        // vanished or unknown endpoint.
+        link.rescan()
+        XCTAssertEqual(state.connectionStatus, .disconnected,
+                       "the default nil source is an enumeration gap, not a connection")
+    }
 }
 
