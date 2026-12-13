@@ -319,6 +319,7 @@ final class MIDILinkTests: XCTestCase {
 
     /// A backend that captures the procs `start()` installs instead of
     /// discarding them (the start tests' fake does), and counts enumerations.
+    /// The enumeration/connect-path closures are the seam's inert defaults.
     private func makeCallbackBackend(_ recorder: CallbackRecorder) -> MIDILinkBackend {
         MIDILinkBackend(
             createClient: { notify, refCon in
@@ -336,12 +337,7 @@ final class MIDILinkTests: XCTestCase {
                 recorder.sourceCountCalls += 1
                 recorder.onSourceCount?()
                 return 0
-            },
-            source: { _ in nil },
-            stringProperty: { _, _ in nil },
-            connectSource: { _, _, _ in noErr },
-            disconnectSource: { _, _ in noErr },
-            releaseSourceIdentity: { _ in }
+            }
         )
     }
 

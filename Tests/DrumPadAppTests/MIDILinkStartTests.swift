@@ -53,12 +53,7 @@ final class MIDILinkStartTests: XCTestCase {
             disposeClient: { ref in
                 recorder.disposedClients.append(ref)
             },
-            sourceCount: { 0 },
-            source: { _ in nil },
-            stringProperty: { _, _ in nil },
-            connectSource: { _, _, _ in noErr },
-            disconnectSource: { _, _ in noErr },
-            releaseSourceIdentity: { _ in }
+            sourceCount: { 0 }
         )
     }
 

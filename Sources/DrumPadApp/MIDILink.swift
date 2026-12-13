@@ -27,7 +27,10 @@ final class SourceIdentity {
 /// closures so the failure paths (client or port creation refused) are
 /// testable host-side without hardware — the same seam precedent as
 /// `RemapStore`/`MicCapture`. `MIDILinkBackend.makeLive()` wraps the real
-/// `MIDIClientCreate`/`MIDIInputPortCreate`/`MIDIClientDispose`.
+/// `MIDIClientCreate`/`MIDIInputPortCreate`/`MIDIClientDispose`. The source-
+/// enumeration and connect-path closures default to inert no-ops: a test
+/// backend that does not exercise them omits them; `makeLive()` and any
+/// backend that does exercise them passes every member explicitly.
 struct MIDILinkBackend {
     /// Creates the client, installing `notify` with `refCon`; returns the
     /// status and the client ref (0 on failure).
@@ -44,25 +47,26 @@ struct MIDILinkBackend {
     var sourceCount: () -> Int
     /// The source at `index` (`MIDIGetSource`); `nil` when the index is
     /// out of range or the endpoint vanished under the enumeration.
-    var source: (Int) -> MIDIEndpointRef?
+    var source: (Int) -> MIDIEndpointRef? = { _ in nil }
     /// Reads one string property of a source endpoint
     /// (`MIDIObjectGetStringProperty`); `nil` when the read fails or the
     /// value is not a string. Bluetooth MIDI endpoints flake, so this must
     /// stay honest about failure — callers treat `nil` as "unknown", never
     /// as evidence of absence.
-    var stringProperty: (MIDIEndpointRef, CFString) -> String?
+    var stringProperty: (MIDIEndpointRef, CFString) -> String? = { _, _ in nil }
     /// Connects the port to one source endpoint, passing `identity`'s
     /// opaque pointer as the connection refCon
     /// (`MIDIPortConnectSource`); returns the OSStatus (0 = connected).
     var connectSource: (MIDIPortRef, MIDIEndpointRef, UnsafeMutableRawPointer?) -> OSStatus
+        = { _, _, _ in noErr }
     /// Disconnects the port from one source endpoint
     /// (`MIDIPortDisconnectSource`); returns the OSStatus.
-    var disconnectSource: (MIDIPortRef, MIDIEndpointRef) -> OSStatus
+    var disconnectSource: (MIDIPortRef, MIDIEndpointRef) -> OSStatus = { _, _ in noErr }
     /// Releases the connection refCon handed to `connectSource` — the
     /// `SourceIdentity` was created +1 retained for CoreMIDI, so the link
     /// owns the release when the connection ends (without it, every
     /// reconnect of a flaky endpoint leaks one identity object).
-    var releaseSourceIdentity: (UnsafeMutableRawPointer?) -> Void
+    var releaseSourceIdentity: (UnsafeMutableRawPointer?) -> Void = { _ in }
 
     /// The real CoreMIDI calls. A factory, not a `static let`: the closure
     /// members are not `Sendable`, so a shared static would trip
