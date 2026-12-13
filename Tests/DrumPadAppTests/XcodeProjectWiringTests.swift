@@ -23,29 +23,19 @@ import XCTest
 /// is a contract with Xcode, not a source file to parse.
 final class XcodeProjectWiringTests: XCTestCase {
     /// The project file's text; a missing or unreadable file is drift too, so
-    /// each test fails with a message naming the path rather than surfacing a
-    /// raw read error.
-    private func loadProjectText() throws -> String {
-        guard let text = try? readRepoText("DrumPad.xcodeproj/project.pbxproj") else {
-            XCTFail("Xcode project: DrumPad.xcodeproj/project.pbxproj must exist "
-                + "and be readable UTF-8 text; it is missing or unreadable under "
-                + "the repo root")
-            return ""
-        }
-        return text
+    /// the shared guard fails with a message naming the path rather than
+    /// surfacing a raw read error.
+    private func loadProjectText() -> String {
+        readRepoTextOrXCTFail("DrumPad.xcodeproj/project.pbxproj",
+                              label: "Xcode project")
     }
 
     /// The shared scheme's text, loaded the same way — the scheme is the build
     /// target `CIWorkflowTests.testXcodeBuildRunsAfterTest` pins CI to run.
-    private func loadSchemeText() throws -> String {
-        guard let text = try? readRepoText(
-            "DrumPad.xcodeproj/xcshareddata/xcschemes/DrumPad.xcscheme") else {
-            XCTFail("Xcode project: DrumPad.xcodeproj/xcshareddata/xcschemes/"
-                + "DrumPad.xcscheme must exist and be readable UTF-8 text; it is "
-                + "missing or unreadable under the repo root")
-            return ""
-        }
-        return text
+    private func loadSchemeText() -> String {
+        readRepoTextOrXCTFail(
+            "DrumPad.xcodeproj/xcshareddata/xcschemes/DrumPad.xcscheme",
+            label: "Xcode project")
     }
 
     /// The project file's lines, trimmed of indentation: pbxproj build
@@ -63,7 +53,7 @@ final class XcodeProjectWiringTests: XCTestCase {
     /// fallback stays off (a `YES` flip would silently replace the pinned
     /// manifest with Xcode's defaults).
     func testAppTargetConsumesThePinnedInfoPlist() throws {
-        let lines = trimmedLines(try loadProjectText())
+        let lines = trimmedLines(loadProjectText())
         XCTAssertEqual(
             lines.filter { $0.hasPrefix("INFOPLIST_FILE = ") },
             ["INFOPLIST_FILE = DrumPad/Info.plist;",
@@ -87,7 +77,7 @@ final class XcodeProjectWiringTests: XCTestCase {
     /// docs/ios-app.md's "iPad-only" — widening the device family would ship
     /// an untested iPhone layout.
     func testAppTargetIsIPadOnly() throws {
-        let lines = trimmedLines(try loadProjectText())
+        let lines = trimmedLines(loadProjectText())
         XCTAssertEqual(
             lines.filter { $0.hasPrefix("TARGETED_DEVICE_FAMILY = ") },
             ["TARGETED_DEVICE_FAMILY = 2;",
@@ -103,7 +93,7 @@ final class XcodeProjectWiringTests: XCTestCase {
     /// in RootView.swift / GrownUpsSheet.swift) rely on it — a lowered floor
     /// builds but crashes or fails review on older devices.
     func testDeploymentFloorIsSeventeen() throws {
-        let lines = trimmedLines(try loadProjectText())
+        let lines = trimmedLines(loadProjectText())
         let floors = lines.filter { $0.hasPrefix("IPHONEOS_DEPLOYMENT_TARGET = ") }
         XCTAssertFalse(
             floors.isEmpty,
@@ -127,7 +117,7 @@ final class XcodeProjectWiringTests: XCTestCase {
     /// dropping the group (or the target's reference to it) would silently
     /// exclude new sources from the app.
     func testAppSourcesStayFileSystemSynchronized() throws {
-        let text = try loadProjectText()
+        let text = loadProjectText()
         let lines = trimmedLines(text)
         let groupLines = lines.filter {
             $0.contains("isa = PBXFileSystemSynchronizedRootGroup")
@@ -170,7 +160,7 @@ final class XcodeProjectWiringTests: XCTestCase {
     /// `xcodebuild -project DrumPad.xcodeproj -scheme DrumPad`) must still
     /// resolve to the `DrumPad` target producing `DrumPad.app`.
     func testSharedSchemeBuildsTheAppTarget() throws {
-        let text = try loadSchemeText()
+        let text = loadSchemeText()
         XCTAssertTrue(
             text.contains("BlueprintName = \"DrumPad\""),
             "DrumPad.xcodeproj/xcshareddata/xcschemes/DrumPad.xcscheme: the "

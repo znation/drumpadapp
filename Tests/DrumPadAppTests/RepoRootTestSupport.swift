@@ -29,6 +29,29 @@ func readRepoText(_ relativePath: String) throws -> String {
                encoding: .utf8)
 }
 
+/// Reads a checked-in text file at `relativePath` (repo-root-relative),
+/// reporting a missing or unreadable file as a test failure that names
+/// `label` and the path, and returning empty text so the caller's pins fail
+/// loudly instead of surfacing a raw read error. The Xcode-project and CI-
+/// workflow pin files each carried a private copy of this guard; it lives
+/// here once so the failure wording cannot drift apart between them. The
+/// default `file`/`line` evaluate at the call site, so failures report at the
+/// calling loader, not inside the helper.
+func readRepoTextOrXCTFail(
+    _ relativePath: String,
+    label: String,
+    file: StaticString = #filePath,
+    line: UInt = #line
+) -> String {
+    guard let text = try? readRepoText(relativePath) else {
+        XCTFail("\(label): \(relativePath) must exist and be readable UTF-8 text; "
+            + "it is missing or unreadable under the repo root",
+            file: file, line: line)
+        return ""
+    }
+    return text
+}
+
 /// Parses a checked-in plist at `relativePath` (repo-root-relative) into a
 /// top-level dictionary. A file that fails to parse is drift too, so the
 /// failure names the manifest rather than surfacing a raw parse error. The

@@ -17,15 +17,10 @@ import XCTest
 /// mentioned only in a comment does not satisfy the pin.
 final class CIWorkflowTests: XCTestCase {
     /// The workflow file's text; a missing or unreadable file is drift too,
-    /// so each test fails with a message naming the path rather than
+    /// so the shared guard fails with a message naming the path rather than
     /// surfacing a raw read error.
-    private func loadWorkflowText() throws -> String {
-        guard let text = try? readRepoText(".github/workflows/ci.yml") else {
-            XCTFail("CI: .github/workflows/ci.yml must exist and be readable "
-                + "UTF-8 text; it is missing or unreadable under the repo root")
-            return ""
-        }
-        return text
+    private func loadWorkflowText() -> String {
+        readRepoTextOrXCTFail(".github/workflows/ci.yml", label: "CI")
     }
 
     /// The workflow's non-comment lines: YAML comments (`#` after optional
@@ -39,7 +34,7 @@ final class CIWorkflowTests: XCTestCase {
 
     /// The workflow file exists — the whole pin is moot without it.
     func testWorkflowFileExists() throws {
-        XCTAssertFalse(try loadWorkflowText().isEmpty,
+        XCTAssertFalse(loadWorkflowText().isEmpty,
                        "CI: .github/workflows/ci.yml is missing or empty")
     }
 
@@ -47,7 +42,7 @@ final class CIWorkflowTests: XCTestCase {
     /// uses AppKit-adjacent APIs, so a Linux or Windows runner cannot run
     /// the check and the suite.
     func testRunnerIsMacOS() throws {
-        let lines = codeLines(try loadWorkflowText())
+        let lines = codeLines(loadWorkflowText())
         let runsOn = lines.filter { $0.contains("runs-on:") }
         XCTAssertEqual(runsOn.count, 1,
                        "CI: the workflow must have exactly one `runs-on:` key "
@@ -63,7 +58,7 @@ final class CIWorkflowTests: XCTestCase {
     /// `swift test`. Matching is against `run:` lines only, so a step named
     /// or commented without a `run:` command does not satisfy the pin.
     func testBuildThenTestRunSteps() throws {
-        let runLines = codeLines(try loadWorkflowText())
+        let runLines = codeLines(loadWorkflowText())
             .filter { $0.contains("run:") }
         let buildIndex = try XCTUnwrap(
             runLines.firstIndex { $0.contains("swift build") },
@@ -87,7 +82,7 @@ final class CIWorkflowTests: XCTestCase {
     /// excluded), so a step mentioned only in a comment does not satisfy the
     /// pin.
     func testXcodeBuildRunsAfterTest() throws {
-        let runLines = codeLines(try loadWorkflowText())
+        let runLines = codeLines(loadWorkflowText())
             .filter { $0.contains("run:") }
         let testIndex = try XCTUnwrap(
             runLines.firstIndex { $0.contains("swift test") },
@@ -158,7 +153,7 @@ final class CIWorkflowTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let xcodeRunLines = codeLines(try loadWorkflowText())
+        let xcodeRunLines = codeLines(loadWorkflowText())
             .filter { $0.contains("run:") && $0.contains("xcodebuild") }
         XCTAssertEqual(xcodeRunLines.count, 1,
                        "CI: exactly one `run:` line may carry `xcodebuild`; "
@@ -213,7 +208,7 @@ final class CIWorkflowTests: XCTestCase {
     /// `pull_request` trigger. A workflow that only fires on one of them
     /// leaves the other path unguarded on GitHub.
     func testTriggersOnPushToMainAndPullRequest() throws {
-        let lines = codeLines(try loadWorkflowText())
+        let lines = codeLines(loadWorkflowText())
         XCTAssertTrue(lines.contains { $0.contains("push:") },
                       "CI: the workflow must trigger on `push:`")
         XCTAssertTrue(
