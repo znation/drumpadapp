@@ -49,38 +49,33 @@ final class RemapPersistenceTests: XCTestCase {
 
     func testDecodeBindingDataRejectsOutOfPadRangeValues() {
         // [Int: Int] decodes any JSON object; out-of-range pads are garbage.
-        XCTAssertThrowsError(
-            try RemapPersistence.decodeBindingData(Data("{\"60\": 16}".utf8))
-        ) { error in
-            guard case PadGridError.invalidBindings(let reason) = error else {
-                return XCTFail("expected invalidBindings, got \(error)")
-            }
-            // The reason renders the pad bound from the single definition
-            // (`padRangeText`, "0...15"), never a fresh literal — same
-            // wording convention as the PadErrors descriptions.
-            XCTAssertEqual(reason, "pad 16 outside 0...15")
-        }
+        // The reason renders the pad bound from the single definition
+        // (`padRangeText`, "0...15"), never a fresh literal — same wording
+        // convention as the PadErrors descriptions.
+        assertDecodeBindingDataRejects("{\"60\": 16}", reason: "pad 16 outside 0...15")
     }
 
     func testDecodeBindingDataRejectsNegativeNoteKeys() {
-        XCTAssertThrowsError(
-            try RemapPersistence.decodeBindingData(Data("{\"-1\": 2}".utf8))
-        ) { error in
-            guard case PadGridError.invalidBindings(let reason) = error else {
-                return XCTFail("expected invalidBindings, got \(error)")
-            }
-            XCTAssertEqual(reason, "note -1 outside 0...127")
-        }
+        assertDecodeBindingDataRejects("{\"-1\": 2}", reason: "note -1 outside 0...127")
     }
 
     func testDecodeBindingDataRejectsNotesAboveMIDIRange() {
+        assertDecodeBindingDataRejects("{\"128\": 2}", reason: "note 128 outside 0...127")
+    }
+
+    /// Asserts `decodeBindingData` rejects `json` by throwing
+    /// `PadGridError.invalidBindings` with exactly `reason`. Failures report
+    /// at the calling test, not inside the helper.
+    private func assertDecodeBindingDataRejects(_ json: String, reason: String,
+                                                file: StaticString = #filePath,
+                                                line: UInt = #line) {
         XCTAssertThrowsError(
-            try RemapPersistence.decodeBindingData(Data("{\"128\": 2}".utf8))
+            try RemapPersistence.decodeBindingData(Data(json.utf8))
         ) { error in
-            guard case PadGridError.invalidBindings(let reason) = error else {
-                return XCTFail("expected invalidBindings, got \(error)")
+            guard case PadGridError.invalidBindings(let actualReason) = error else {
+                return XCTFail("expected invalidBindings, got \(error)", file: file, line: line)
             }
-            XCTAssertEqual(reason, "note 128 outside 0...127")
+            XCTAssertEqual(actualReason, reason, file: file, line: line)
         }
     }
 }
